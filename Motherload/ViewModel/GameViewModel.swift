@@ -1,0 +1,435 @@
+//
+//  GameViewModel.swift
+//  Motherload
+//
+//  Single source of truth shared by SwiftUI and the SpriteKit scene.
+//
+
+import Foundation
+import CoreGraphics
+import Combine
+
+// MARK: - Touch input
+
+/// Plain box the SwiftUI controls write into and the scene drains every frame.
+/// Everything happens on the main thread, so no locking is needed.
+final class InputState {
+    enum Action {
+        case dynamite
+        case plasticExplosive
+        case reserveFuel
+        case hullRepair
+        case teleporter
+        case respawn
+        case newGame
+    }
+
+    /// x: -1 left … 1 right, y: -1 down … 1 up
+    var direction: CGVector = .zero
+    private var queued: [Action] = []
+
+    func push(_ action: Action) {
+        queued.append(action)
+    }
+
+    func drain() -> [Action] {
+        guard !queued.isEmpty else { return [] }
+        let actions = queued
+        queued.removeAll(keepingCapacity: true)
+        return actions
+    }
+
+    func reset() {
+        direction = .zero
+        queued.removeAll()
+    }
+}
+
+// MARK: - View model
+
+final class GameViewModel: ObservableObject {
+
+    // Persisted
+    @Published private(set) var save: SaveData
+
+    // Live telemetry written by the scene
+    @Published var fuel: Double = 0
+    @Published var hull: Double = 0
+    @Published var depth: Double = 0
+    @Published var isAtSurface: Bool = true
+    @Published var statusMessage: String? = nil
+    @Published var bossHealth: Double = Boss.health
+    @Published var bossActive: Bool = false
+    @Published var hasStarted: Bool = false
+    @Published var nearBuilding: BuildingKind? = nil
+
+    // Modal presentation
+    @Published var activeBuilding: BuildingKind? = nil
+    @Published var activeTransmission: Transmission? = nil
+    @Published var showingVictory: Bool = false
+    @Published var showingGameOver: Bool = false
+    @Published var showingMenu: Bool = true
+
+    // Audio
+    @Published var isMuted: Bool {
+        didSet {
+            save.muted = isMuted
+            AudioEngine.shared.isMuted = isMuted
+            SaveStore.save(save)
+        }
+    }
+
+    let input = InputState()
+    private var statusToken = 0
+
+    init() {
+        let loaded = SaveStore.load() ?? SaveData()
+        save = loaded
+        isMuted = loaded.muted
+        AudioEngine.shared.isMuted = loaded.muted
+        // Fuel and hull are restored by the scene on its first frame.
+    }
+
+    // MARK: Cargo & derived stats
+
+    var cargoWeight: Int {
+        save.cargo.reduce(0) { partial, entry in
+            guard let ore = OreKind(rawValue: entry.key) else { return partial }
+            return partial + ore.weight * entry.value
+        }
+    }
+
+    var cargoUnitCount: Int {
+        save.cargo.values.reduce(0, +)
+    }
+
+    var cargoCapacity: Int { Int(UpgradeCategory.cargoBay.value(forTier: tier(.cargoBay))) }
+    var maxFuel: Double { UpgradeCategory.fuelTank.value(forTier: tier(.fuelTank)) }
+    var maxHull: Double { UpgradeCategory.hull.value(forTier: tier(.hull)) }
+    var drillPower: Double { UpgradeCategory.drill.value(forTier: tier(.drill)) }
+    var topSpeed: CGFloat { CGFloat(UpgradeCategory.engine.value(forTier: tier(.engine)) * 0.55) }
+    var heatTolerance: Double { UpgradeCategory.radiator.value(forTier: tier(.radiator)) }
+    var money: Int { save.money }
+    var maxDepth: Double { save.maxDepth }
+
+    func tier(_ category: UpgradeCategory) -> Int {
+        save.tiers[category.rawValue] ?? 0
+    }
+
+    func count(_ kind: ConsumableKind) -> Int {
+        save.consumables[kind.rawValue] ?? 0
+    }
+
+    /// Ambient rock temperature at a given depth, in °C.
+    func temperature(at depth: Double) -> Double { depth / 50.0 }
+
+    var isOverheated: Bool { temperature(at: depth) > heatTolerance }
+
+    var cargoCapacityFraction: Double {
+        let cap = max(1, cargoCapacity)
+        return min(1.0, Double(cargoWeight) / Double(cap))
+    }
+
+    var fuelFraction: Double { max(0, min(1, fuel / max(1, maxFuel))) }
+    var hullFraction: Double { max(0, min(1, hull / max(1, maxHull))) }
+
+    var isModalPresented: Bool {
+        activeBuilding != nil || activeTransmission != nil || showingVictory || showingGameOver
+    }
+
+    // MARK: Session flow
+
+    func beginGame() {
+        showingMenu = false
+        hasStarted = true
+        if fuel <= 0 { fuel = maxFuel }
+        if hull <= 0 { hull = maxHull }
+        save.runs = max(1, save.runs)
+        SaveStore.save(save)
+    }
+
+    func startNewGame() {
+        SaveStore.clear()
+        save = SaveData()
+        AudioEngine.shared.isMuted = isMuted
+        fuel = maxFuel
+        hull = maxHull
+        depth = 0
+        bossHealth = Boss.health
+        bossActive = false
+        activeBuilding = nil
+        activeTransmission = nil
+        showingVictory = false
+        showingGameOver = false
+        showingMenu = false
+        hasStarted = true
+        input.reset()
+        input.push(.newGame)
+        SaveStore.save(save)
+    }
+
+    func saveProgress() {
+        SaveStore.save(save)
+    }
+
+    // MARK: Telemetry from the scene
+
+    func reportDepth(_ depth: Double, atSurface: Bool) {
+        if abs(self.depth - depth) > 0.5 { self.depth = depth }
+        if self.isAtSurface != atSurface { self.isAtSurface = atSurface }
+    }
+
+    func setBossHealth(_ value: Double) {
+        bossHealth = max(0, min(Boss.health, value))
+        bossActive = true
+    }
+
+    func clearBoss() {
+        bossActive = false
+        bossHealth = Boss.health
+    }
+
+    // MARK: Status lines
+
+    func flash(_ message: String) {
+        statusToken += 1
+        let token = statusToken
+        statusMessage = message
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.2) { [weak self] in
+            guard let self, self.statusToken == token else { return }
+            self.statusMessage = nil
+        }
+    }
+
+    // MARK: Cargo / fuel / hull mutations
+
+    @discardableResult
+    func collect(_ ore: OreKind) -> Bool {
+        guard cargoWeight + ore.weight <= cargoCapacity else {
+            flash("Cargo bay full — \(ore.displayName) left behind")
+            return false
+        }
+        save.cargo[ore.rawValue, default: 0] += 1
+        // keep the published object in sync for the HUD
+        objectWillChange.send()
+        return true
+    }
+
+    func consumeFuel(_ amount: Double) {
+        guard amount > 0 else { return }
+        fuel = max(0, fuel - amount)
+    }
+
+    func refillFuel(fraction: Double = 1.0) {
+        fuel = min(maxFuel, fuel + maxFuel * fraction)
+    }
+
+    @discardableResult
+    func damageHull(_ amount: Double) -> Bool {
+        guard amount > 0 else { return false }
+        hull = max(0, hull - amount)
+        if hull <= 0 {
+            endRun()
+            return true
+        }
+        return false
+    }
+
+    func endRun() {
+        guard !showingGameOver else { return }
+        input.reset()
+        AudioEngine.shared.play(.explosion, volume: 1.0)
+        SaveStore.save(save)
+        showingGameOver = true
+    }
+
+    // MARK: Transmissions
+
+    func checkTransmission(depth: Double) {
+        guard activeTransmission == nil, activeBuilding == nil else { return }
+        for transmission in Transmissions.all where depth >= transmission.depth {
+            if !save.seenTransmissions.contains(transmission.id) {
+                save.seenTransmissions.append(transmission.id)
+                SaveStore.save(save)
+                activeTransmission = transmission
+                AudioEngine.shared.play(.transmission)
+                return
+            }
+        }
+    }
+
+    func dismissTransmission() {
+        activeTransmission = nil
+    }
+
+    // MARK: Consumables
+
+    @discardableResult
+    func useConsumable(_ kind: ConsumableKind) -> Bool {
+        let owned = count(kind)
+        guard owned > 0 else {
+            flash("No \(kind.displayName) left — the Junk Shop sells them")
+            return false
+        }
+        save.consumables[kind.rawValue] = owned - 1
+        objectWillChange.send()
+        return true
+    }
+
+    @discardableResult
+    func buy(_ kind: ConsumableKind) -> Bool {
+        guard save.money >= kind.price else {
+            flash("Not enough cash for \(kind.displayName)")
+            return false
+        }
+        save.money -= kind.price
+        save.consumables[kind.rawValue, default: 0] += 1
+        AudioEngine.shared.play(.purchase)
+        SaveStore.save(save)
+        return true
+    }
+
+    // MARK: Surface services
+
+    @discardableResult
+    func buyFuel(fraction: Double = 1.0) -> Bool {
+        let missing = maxFuel - fuel
+        guard missing > 0.5 else {
+            flash("Tank is already full")
+            return false
+        }
+        let litres = min(missing, maxFuel * fraction)
+        let price = max(10, Int(litres * 2.0))
+        guard save.money >= price else {
+            flash("Not enough cash to refuel")
+            return false
+        }
+        save.money -= price
+        fuel += litres
+        AudioEngine.shared.play(.refuel)
+        SaveStore.save(save)
+        flash("Refuelled \(Int(litres)) L for $\(price)")
+        return true
+    }
+
+    @discardableResult
+    func repairHull() -> Bool {
+        let missing = maxHull - hull
+        guard missing > 0.5 else {
+            flash("Hull is already pristine")
+            return false
+        }
+        let price = max(10, Int(missing * 4.0))
+        guard save.money >= price else {
+            flash("Not enough cash for repairs")
+            return false
+        }
+        save.money -= price
+        hull = maxHull
+        AudioEngine.shared.play(.repair)
+        SaveStore.save(save)
+        flash("Hull repaired for $\(price)")
+        return true
+    }
+
+    func cargoValue() -> Int {
+        save.cargo.reduce(0) { partial, entry in
+            guard let ore = OreKind(rawValue: entry.key) else { return partial }
+            return partial + ore.value * entry.value
+        }
+    }
+
+    @discardableResult
+    func sellCargo() -> Int {
+        let total = cargoValue()
+        guard total > 0 else {
+            flash("The processor has nothing to buy")
+            return 0
+        }
+        save.money += total
+        save.totalEarned += total
+        save.cargo.removeAll()
+        objectWillChange.send()
+        AudioEngine.shared.play(.sale)
+        SaveStore.save(save)
+        flash("Cargo sold for $\(total)")
+        return total
+    }
+
+    @discardableResult
+    func buyUpgrade(_ category: UpgradeCategory) -> Bool {
+        let current = tier(category)
+        guard current < UpgradeCategory.maxTier else {
+            flash("\(category.displayName) is already at the top tier")
+            return false
+        }
+        let price = category.price(forTier: current + 1)
+        guard save.money >= price else {
+            flash("Not enough cash — \(category.displayName) tier \(current + 1) costs $\(price)")
+            return false
+        }
+        save.money -= price
+        save.tiers[category.rawValue] = current + 1
+        AudioEngine.shared.play(.upgrade)
+        if category == .fuelTank { fuel = maxFuel }
+        if category == .hull { hull = maxHull }
+        SaveStore.save(save)
+        flash("\(category.displayName) upgraded to tier \(current + 1)")
+        return true
+    }
+
+    // MARK: Scene coordination
+
+    var hasSavedGame: Bool { save.worldSeed != 0 }
+
+    func setNearBuilding(_ kind: BuildingKind?) {
+        if nearBuilding != kind { nearBuilding = kind }
+    }
+
+    func updateDepth(_ depth: Double, atSurface: Bool) {
+        if abs(self.depth - depth) > 0.5 { self.depth = depth }
+        if isAtSurface != atSurface { isAtSurface = atSurface }
+        if depth > save.maxDepth { save.maxDepth = depth }
+    }
+
+    func storeWorld(seed: UInt64, mined: [Int]) {
+        save.worldSeed = seed
+        save.minedTiles = mined
+        SaveStore.save(save)
+    }
+
+    func addFuel(_ amount: Double) {
+        fuel = min(maxFuel, fuel + amount)
+    }
+
+    func heal(_ amount: Double) {
+        hull = min(maxHull, hull + amount)
+    }
+
+    /// Back to the surface after a breach (cargo lost) or a victory (cargo kept).
+    func respawn(loseCargo: Bool) {
+        if loseCargo { save.cargo.removeAll() }
+        fuel = maxFuel
+        hull = maxHull
+        showingGameOver = false
+        showingVictory = false
+        activeBuilding = nil
+        activeTransmission = nil
+        input.reset()
+        input.push(.respawn)
+        SaveStore.save(save)
+    }
+
+    // MARK: Victory
+
+    func defeatBoss(bounty: Int) {
+        guard !showingVictory else { return }
+        save.money += bounty
+        save.totalEarned += bounty
+        save.defeatedBoss = true
+        input.reset()
+        SaveStore.save(save)
+        AudioEngine.shared.play(.victory)
+        showingVictory = true
+    }
+}

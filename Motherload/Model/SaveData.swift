@@ -1,0 +1,72 @@
+//
+//  SaveData.swift
+//  Motherload
+//
+//  Everything the miner owns, stored as JSON in the app's Documents folder.
+//
+
+import Foundation
+
+struct SaveData: Codable {
+    var version: Int = 1
+    var money: Int = 0
+    var tiers: [String: Int] = [:]
+    var consumables: [String: Int] = [:]
+    var cargo: [String: Int] = [:]
+    var maxDepth: Double = 0
+    var seenTransmissions: [Int] = []
+    var defeatedBoss: Bool = false
+    var totalEarned: Int = 0
+    var runs: Int = 1
+    var muted: Bool = false
+    var worldSeed: UInt64 = 0
+    var minedTiles: [Int] = []
+
+    init() {}
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        version = try c.decodeIfPresent(Int.self, forKey: .version) ?? 1
+        money = try c.decodeIfPresent(Int.self, forKey: .money) ?? 0
+        tiers = try c.decodeIfPresent([String: Int].self, forKey: .tiers) ?? [:]
+        consumables = try c.decodeIfPresent([String: Int].self, forKey: .consumables) ?? [:]
+        cargo = try c.decodeIfPresent([String: Int].self, forKey: .cargo) ?? [:]
+        maxDepth = try c.decodeIfPresent(Double.self, forKey: .maxDepth) ?? 0
+        seenTransmissions = try c.decodeIfPresent([Int].self, forKey: .seenTransmissions) ?? []
+        defeatedBoss = try c.decodeIfPresent(Bool.self, forKey: .defeatedBoss) ?? false
+        totalEarned = try c.decodeIfPresent(Int.self, forKey: .totalEarned) ?? 0
+        runs = try c.decodeIfPresent(Int.self, forKey: .runs) ?? 1
+        muted = try c.decodeIfPresent(Bool.self, forKey: .muted) ?? false
+        worldSeed = try c.decodeIfPresent(UInt64.self, forKey: .worldSeed) ?? 0
+        minedTiles = try c.decodeIfPresent([Int].self, forKey: .minedTiles) ?? []
+    }
+}
+
+enum SaveStore {
+    private static var fileURL: URL {
+        let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        return dir.appendingPathComponent("motherload_save.json")
+    }
+
+    static func load() -> SaveData? {
+        guard let data = try? Data(contentsOf: fileURL) else { return nil }
+        return try? JSONDecoder().decode(SaveData.self, from: data)
+    }
+
+    static func save(_ data: SaveData) {
+        do {
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = .prettyPrinted
+            let encoded = try encoder.encode(data)
+            try encoded.write(to: fileURL, options: .atomic)
+        } catch {
+            #if DEBUG
+            print("Motherload: save failed — \(error)")
+            #endif
+        }
+    }
+
+    static func clear() {
+        try? FileManager.default.removeItem(at: fileURL)
+    }
+}
