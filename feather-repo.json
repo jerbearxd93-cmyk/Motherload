@@ -1,0 +1,32 @@
+{
+  "name": "Motherload",
+  "identifier": "com.example.motherload.source",
+  "subtitle": "A Mars mining pod and a very deep mine",
+  "apps": [
+    {
+      "name": "Motherload",
+      "bundleIdentifier": "com.example.motherload",
+      "developerName": "Motherload",
+      "subtitle": "Dig for ore on Mars",
+      "localizedDescription": "A portrait mining game set under the surface of Mars. Fly your pod through a tile-based mine stretching from the surface to 7,000 feet, drill sideways and down, haul ore and artifacts up to the Mineral Processor, and spend the profits on drill, hull, engine, fuel tank, radiator and cargo bay upgrades. Gas pockets, lava and fall damage all cost hull, and Mr. Natas keeps talking the deeper you go. His guardian is waiting at the bottom of the mine.",
+      "version": "1.0.0",
+      "versionDate": "1970-01-01T00:00:00Z",
+      "versionDescription": "Template. scripts/generate_feed.py writes the real feed, with the build's downloadURL and byte size, when the workflow runs.",
+      "downloadURL": "https://github.com/jerbearxd93-cmyk/Motherload/releases/download/v1.0.0/Motherload.ipa",
+      "size": 0,
+      "minOSVersion": "16.0",
+      "tintColor": "#FF8C1A",
+      "category": "games",
+      "versions": [
+        {
+          "version": "1.0.0",
+          "versionDate": "1970-01-01T00:00:00Z",
+          "versionDescription": "Template. scripts/generate_feed.py writes the real feed, with the build's downloadURL and byte size, when the workflow runs.",
+          "downloadURL": "https://github.com/jerbearxd93-cmyk/Motherload/releases/download/v1.0.0/Motherload.ipa",
+          "size": 0,
+          "minOSVersion": "16.0"
+        }
+      ]
+    }
+  ]
+}

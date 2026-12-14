@@ -2,8 +2,17 @@ name: Build IPA
 
 on:
   push:
+    branches: ["**"]
+    tags: ["v*"]
   pull_request:
   workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-ipa-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build:
@@ -14,6 +23,11 @@ jobs:
     steps:
       - name: Check out
         uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
 
       - name: Install XcodeGen
         run: brew install xcodegen
@@ -45,8 +59,76 @@ jobs:
           zip -qr Motherload.ipa Payload
           rm -rf Payload
 
-      - name: Upload IPA
+      - name: Compute feed metadata
+        id: meta
+        run: |
+          set -euo pipefail
+          REPO="${GITHUB_REPOSITORY}"
+          if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+            TAG="${GITHUB_REF_NAME}"
+            VERSION="${TAG#v}"
+            DOWNLOAD_URL="https://github.com/${REPO}/releases/download/${TAG}/Motherload.ipa"
+            echo "is_release=true" >> "$GITHUB_OUTPUT"
+          else
+            TAG=""
+            VERSION="1.0.${GITHUB_RUN_NUMBER}"
+            DOWNLOAD_URL="https://github.com/${REPO}/actions/runs/${GITHUB_RUN_ID}"
+            echo "is_release=false" >> "$GITHUB_OUTPUT"
+          fi
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "download_url=${DOWNLOAD_URL}" >> "$GITHUB_OUTPUT"
+          echo "version_date=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
+
+      - name: Fetch previous feed
+        if: steps.meta.outputs.is_release == 'true'
+        continue-on-error: true
+        run: |
+          git fetch --depth=1 origin feed
+          git show origin/feed:feather-repo.json > previous-feed.json
+
+      - name: Generate Feather repository feed
+        run: |
+          set -euo pipefail
+          python3 scripts/generate_feed.py \
+            --ipa Motherload.ipa \
+            --output feather-repo.json \
+            --version "${{ steps.meta.outputs.version }}" \
+            --version-date "${{ steps.meta.outputs.version_date }}" \
+            --download-url "${{ steps.meta.outputs.download_url }}" \
+            --previous previous-feed.json
+          python3 -m json.tool feather-repo.json > /dev/null
+
+      - name: Create GitHub release
+        if: steps.meta.outputs.is_release == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          TAG="${{ steps.meta.outputs.tag }}"
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release upload "$TAG" Motherload.ipa --clobber
+          else
+            gh release create "$TAG" Motherload.ipa \
+              --title "Motherload ${TAG}" \
+              --notes "Unsigned Motherload build for Feather and AltStore. Download Motherload.ipa and sign it with your own certificate."
+          fi
+
+      - name: Publish feed branch
+        if: steps.meta.outputs.is_release == 'true'
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout --orphan feed
+          git add -f feather-repo.json
+          git commit -m "Publish Feather feed for ${GITHUB_REF_NAME}"
+          git push --force "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git" feed
+
+      - name: Upload IPA and feed
         uses: actions/upload-artifact@v4
         with:
           name: Motherload-unsigned
-          path: Motherload.ipa
+          path: |
+            Motherload.ipa
+            feather-repo.json
