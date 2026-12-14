@@ -14,15 +14,79 @@ import UIKit
 enum PixelArtFactory {
 
     private static var cache: [String: SKTexture] = [:]
+    private static var framesCache: [String: [SKTexture]] = [:]
+
+    // MARK: - Bundle assets
+
+    /// Looks for a shipped PNG under the name the sprite is known by:
+    /// `Sprites/pod.png`, `Art/pod.png`, or `pod.png` anywhere in the bundle.
+    /// Returns nil when the build has no such asset, so the procedural art runs.
+    static func bundledImage(_ name: String) -> UIImage? {
+        for candidate in ["Sprites/\(name)", "Art/\(name)", name] {
+            if let image = UIImage(named: candidate) {
+                return image
+            }
+        }
+        // Fall back to a flat search, covering asset-catalog and subfolder layouts.
+        if let url = Bundle.main.url(forResource: name, withExtension: "png"),
+           let data = try? Data(contentsOf: url) {
+            return UIImage(data: data)
+        }
+        return nil
+    }
+
+    /// Loads an animation strip (a PNG of equal-width frames laid out left to
+    /// right) and cuts it into one texture per frame. Falls back to the
+    /// procedural texture when the strip is missing, returning a single frame.
+    static func animation(_ name: String, frames: Int, fallback: SKTexture) -> [SKTexture] {
+        let key = "\(name)#\(frames)"
+        if let cached = framesCache[key] { return cached }
+
+        guard frames > 1, let image = bundledImage(name) else {
+            let single = [fallback]
+            framesCache[key] = single
+            return single
+        }
+
+        let size = image.size
+        let frameWidth = (size.width * image.scale) / CGFloat(frames)
+        let frameHeight = size.height * image.scale
+        guard let cgImage = image.cgImage,
+              frameWidth >= 1,
+              Int(frameWidth) * frames <= cgImage.width else {
+            let single = [fallback]
+            framesCache[key] = single
+            return single
+        }
+
+        var textures: [SKTexture] = []
+        for index in 0..<frames {
+            let rect = CGRect(x: CGFloat(index) * frameWidth, y: 0,
+                              width: frameWidth, height: frameHeight)
+            guard let cropped = cgImage.cropping(to: rect) else { continue }
+            let frame = SKTexture(cgImage: cropped,
+                                  size: CGSize(width: frameWidth / image.scale,
+                                               height: frameHeight / image.scale))
+            frame.filteringMode = .nearest
+            textures.append(frame)
+        }
+        guard textures.count == frames else {
+            framesCache[key] = [fallback]
+            return [fallback]
+        }
+        framesCache[key] = textures
+        return textures
+    }
 
     // MARK: - Generic helpers
 
     /// Returns a bundle PNG when one exists, otherwise a procedural texture.
+    /// Bundle art always keeps nearest-neighbour filtering so pixel art stays crisp.
     static func texture(_ name: String, pixels: Int = 16, draw: (CGContext, Int) -> Void) -> SKTexture {
         if let cached = cache[name] { return cached }
 
         let texture: SKTexture
-        if let image = UIImage(named: name) {
+        if let image = bundledImage(name) {
             texture = SKTexture(image: image)
         } else {
             texture = render(pixels: pixels, draw: draw)
@@ -245,8 +309,7 @@ enum PixelArtFactory {
         }
     }
 
-    static func boss() -> SKTexture {
-        texture("boss", pixels: 32) { ctx, n in
+    static func boss() -> SKTexture {        texture("boss", pixels: 32) { ctx, n in
             fill(ctx, 0, 0, n, n, .clear)
             let carapace = rgb(74, 52, 92)
             let plate = rgb(112, 78, 138)

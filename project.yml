@@ -18,6 +18,12 @@ targets:
     deploymentTarget: "16.0"
     sources:
       - path: Motherload
+        excludes:
+          - "Art"
+      # Art is copied as a folder so bundles dropped in are packaged without
+      # having to regenerate or edit this spec.
+      - path: Motherload/Art
+        type: folder
     info:
       path: Config/Info.plist
       properties:

@@ -114,6 +114,15 @@ final class GameScene: SKScene {
         flameNode.position = CGPoint(x: 0, y: -18)
         flameNode.zPosition = -1
         flameNode.isHidden = true
+
+        // A bundled thruster.png strip animates; without one the procedural glow stands in.
+        let frames = PixelArtFactory.animation("thruster",
+                                               frames: 3,
+                                               fallback: PixelArtFactory.glow())
+        if frames.count > 1 {
+            flameNode.colorBlendFactor = 0
+            flameNode.run(SKAction.repeatForever(SKAction.animate(with: frames, timePerFrame: 0.08)))
+        }
         podNode.addChild(flameNode)
     }
 
@@ -216,19 +225,25 @@ final class GameScene: SKScene {
         let thrusting = input.dy > 0.25 && model.fuel > 0.01
         let atSurface = isAtSurface
 
+        // Holding down while standing on rock locks the pod over the tile it
+        // is cutting, so drilling lines up instead of sliding the pod away.
+        let aligned = alignForDrilling(input, step)
+
         // Vertical: thrust, gravity, or resting on the ground.
         if thrusting {
             velocity.dy = min(Tuning.maxRise, velocity.dy + Tuning.thrustUp * step)
             model.consumeFuel(Tuning.thrustFuelPerSecond * dt)
-        } else if grounded {
+        } else if grounded || aligned != nil {
             velocity.dy = 0
         } else {
             velocity.dy = max(-Tuning.maxFall, velocity.dy - Tuning.gravity * step)
         }
 
-        // Horizontal: instant on the ground, eased in the air.
+        // Horizontal: instant on the ground, eased in the air, none while locked.
         let targetX = input.dx * model.topSpeed
-        if grounded {
+        if aligned != nil {
+            velocity.dx = 0
+        } else if grounded {
             velocity.dx = targetX
         } else {
             velocity.dx += (targetX - velocity.dx) * min(1, step * 3)
@@ -238,7 +253,6 @@ final class GameScene: SKScene {
             model.consumeFuel(Tuning.idleFuelPerSecond * dt)
         }
 
-        // Drilling: pushing into rock cuts it, pushing down digs straight down.
         var drilling = false
         if model.fuel > 0.01, let candidate = drillCandidate(input) {
             let index = MineWorld.index(col: candidate.col, row: candidate.row)
@@ -249,6 +263,10 @@ final class GameScene: SKScene {
             let kind = world.kind(col: candidate.col, row: candidate.row)
             let breakTime = max(0.12, Double(kind.hardness) * 0.42 / model.drillPower)
             drillProgress += dt / breakTime
+            // The pod creeps into the hole it is cutting.
+            if aligned != nil {
+                podNode.position = aligned!
+            }
             tileNodes[index]?.alpha = CGFloat(1 - 0.5 * min(1, drillProgress))
             model.consumeFuel(Tuning.drillFuelPerSecond * dt)
             drilling = true
@@ -257,6 +275,7 @@ final class GameScene: SKScene {
                 breakTile(col: candidate.col, row: candidate.row)
             }
         } else {
+            if let aligned { podNode.position = aligned }
             clearDrillTarget()
         }
 
@@ -359,23 +378,67 @@ final class GameScene: SKScene {
         let hh = Tuning.podHalfHeight
         var candidates: [(col: Int, row: Int)] = []
 
-        if abs(input.dx) > 0.35 {
+        // Sideways: only while travelling level, and only against rock the pod can cut.
+        if abs(input.dx) > 0.35 && abs(input.dy) < 0.45 {
             let side: CGFloat = input.dx > 0 ? 1 : -1
             let col = World.col(forX: position.x + side * (hw + 2))
             for y in [position.y, position.y + hh - 3, position.y - hh + 3] {
                 candidates.append((col: col, row: World.row(forY: y)))
             }
         }
+        // Downward works from any height, including the surface layer.
         if input.dy < -0.35 {
             let row = World.row(forY: position.y - hh - 2)
-            // The surface is bedrock: the pod never digs its own floor away.
-            if row > 0 {
-                for x in [position.x, position.x - hw + 3, position.x + hw - 3] {
-                    candidates.append((col: World.col(forX: x), row: row))
-                }
+            for x in [position.x, position.x - hw + 3, position.x + hw - 3] {
+                candidates.append((col: World.col(forX: x), row: row))
             }
         }
         return candidates.first { world.isDrillable(col: $0.col, row: $0.row) }
+    }
+
+    /// Where the pod should sit so its drill is centred on the tile it is cutting.
+    /// Sliding happens over a few frames so the pod eases into line instead of
+    /// teleporting, and the returned point is used in place of the collision sweep
+    /// while drilling so clamping can never shove the pod off its tile.
+    private func alignForDrilling(_ input: CGVector, _ step: CGFloat) -> CGPoint? {
+        var position = podNode.position
+        let hw = Tuning.podHalfWidth
+        let hh = Tuning.podHalfHeight
+        let alignSpeed: CGFloat = 420
+
+        // Straight down: centre the pod on the column beneath it.
+        if input.dy < -0.35 {
+            let row = World.row(forY: position.y - hh - 2)
+            let col = World.col(forX: position.x)
+            if world.isDrillable(col: col, row: row) {
+                let targetX = tileCenter(col: col, row: row).x
+                let delta = targetX - position.x
+                if abs(delta) <= alignSpeed * step {
+                    position.x = targetX
+                } else {
+                    position.x += delta > 0 ? alignSpeed * step : -alignSpeed * step
+                }
+                return position
+            }
+        }
+
+        // Sideways: line up with the centre of the row being cut.
+        if abs(input.dx) > 0.35 && abs(input.dy) < 0.45 {
+            let side: CGFloat = input.dx > 0 ? 1 : -1
+            let col = World.col(forX: position.x + side * (hw + 2))
+            let row = World.row(forY: position.y)
+            if world.isDrillable(col: col, row: row) {
+                let targetY = tileCenter(col: col, row: row).y
+                let delta = targetY - position.y
+                if abs(delta) <= alignSpeed * step {
+                    position.y = targetY
+                } else {
+                    position.y += delta > 0 ? alignSpeed * step : -alignSpeed * step
+                }
+                return position
+            }
+        }
+        return nil
     }
 
     private func clearDrillTarget() {
