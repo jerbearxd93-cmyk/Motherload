@@ -6,13 +6,26 @@ on:
     tags: ["v*"]
   pull_request:
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Publish a release as this tag (for example v1.0.0). Leave empty to only build."
+        required: false
+        default: ""
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: build-ipa-${{ github.ref }}
   cancel-in-progress: true
+
+env:
+  # Everything public lives here: the release with Motherload.ipa and the feed.
+  # The game repository itself stays private.
+  FEED_REPO: jerbearxd93-cmyk/motherload-feed
+  APP_NAME: Motherload
+  IPA_NAME: Motherload.ipa
+  FEED_FILE: feather-repo.json
 
 jobs:
   build:
@@ -63,67 +76,102 @@ jobs:
         id: meta
         run: |
           set -euo pipefail
-          REPO="${GITHUB_REPOSITORY}"
+          TAG=""
           if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
             TAG="${GITHUB_REF_NAME}"
+          elif [[ -n "${{ inputs.release_tag }}" ]]; then
+            TAG="${{ inputs.release_tag }}"
+          fi
+
+          if [[ -n "$TAG" ]]; then
             VERSION="${TAG#v}"
-            DOWNLOAD_URL="https://github.com/${REPO}/releases/download/${TAG}/Motherload.ipa"
+            DOWNLOAD_URL="https://github.com/${FEED_REPO}/releases/download/${TAG}/${IPA_NAME}"
             echo "is_release=true" >> "$GITHUB_OUTPUT"
           else
-            TAG=""
             VERSION="1.0.${GITHUB_RUN_NUMBER}"
-            DOWNLOAD_URL="https://github.com/${REPO}/actions/runs/${GITHUB_RUN_ID}"
+            DOWNLOAD_URL="https://github.com/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
             echo "is_release=false" >> "$GITHUB_OUTPUT"
           fi
+
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
           echo "download_url=${DOWNLOAD_URL}" >> "$GITHUB_OUTPUT"
           echo "version_date=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
 
+      - name: Check publishing token
+        if: steps.meta.outputs.is_release == 'true'
+        env:
+          FEED_TOKEN: ${{ secrets.MOTHERLOAD_FEED_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${FEED_TOKEN}" ]]; then
+            echo "::error::Tag ${GITHUB_REF_NAME} needs a publishing token. Create a fine-grained personal access token with Contents: Read and write (plus Administration: Read and write to let this job create the feed repository) on ${FEED_REPO}, then add it as the repository secret MOTHERLOAD_FEED_TOKEN."
+            exit 1
+          fi
+
       - name: Fetch previous feed
         if: steps.meta.outputs.is_release == 'true'
         continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.MOTHERLOAD_FEED_TOKEN }}
         run: |
-          git fetch --depth=1 origin feed
-          git show origin/feed:feather-repo.json > previous-feed.json
+          gh api "repos/${FEED_REPO}/contents/${FEED_FILE}?ref=main" --jq .content | base64 -d > previous-feed.json
 
       - name: Generate Feather repository feed
         run: |
           set -euo pipefail
           python3 scripts/generate_feed.py \
-            --ipa Motherload.ipa \
-            --output feather-repo.json \
+            --ipa "${IPA_NAME}" \
+            --output "${FEED_FILE}" \
             --version "${{ steps.meta.outputs.version }}" \
             --version-date "${{ steps.meta.outputs.version_date }}" \
             --download-url "${{ steps.meta.outputs.download_url }}" \
+            --release-repo "${FEED_REPO}" \
+            --tag "${{ steps.meta.outputs.tag }}" \
             --previous previous-feed.json
-          python3 -m json.tool feather-repo.json > /dev/null
+          python3 -m json.tool "${FEED_FILE}" > /dev/null
 
-      - name: Create GitHub release
+      - name: Ensure public feed repository
         if: steps.meta.outputs.is_release == 'true'
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.MOTHERLOAD_FEED_TOKEN }}
+        run: |
+          set -euo pipefail
+          if ! gh repo view "${FEED_REPO}" --json name > /dev/null 2>&1; then
+            gh repo create "${FEED_REPO}" --public \
+              --description "Feather and AltStore source feed for Motherload. Unsigned builds."
+          fi
+
+      - name: Create GitHub release on the feed repository
+        if: steps.meta.outputs.is_release == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.MOTHERLOAD_FEED_TOKEN }}
         run: |
           set -euo pipefail
           TAG="${{ steps.meta.outputs.tag }}"
-          if gh release view "$TAG" > /dev/null 2>&1; then
-            gh release upload "$TAG" Motherload.ipa --clobber
+          if gh release view "$TAG" --repo "${FEED_REPO}" > /dev/null 2>&1; then
+            gh release upload "$TAG" "${IPA_NAME}" --repo "${FEED_REPO}" --clobber
           else
-            gh release create "$TAG" Motherload.ipa \
+            gh release create "$TAG" "${IPA_NAME}" \
+              --repo "${FEED_REPO}" \
               --title "Motherload ${TAG}" \
               --notes "Unsigned Motherload build for Feather and AltStore. Download Motherload.ipa and sign it with your own certificate."
           fi
 
-      - name: Publish feed branch
+      - name: Publish feed to the public repository
         if: steps.meta.outputs.is_release == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.MOTHERLOAD_FEED_TOKEN }}
         run: |
           set -euo pipefail
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git checkout --orphan feed
-          git add -f feather-repo.json
-          git commit -m "Publish Feather feed for ${GITHUB_REF_NAME}"
-          git push --force "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git" feed
+          CONTENT=$(base64 < "${FEED_FILE}" | tr -d '\n')
+          SHA=$(gh api "repos/${FEED_REPO}/contents/${FEED_FILE}?ref=main" --jq .sha 2>/dev/null || true)
+          gh api --method PUT "repos/${FEED_REPO}/contents/${FEED_FILE}" \
+            -f message="Publish feed for ${{ steps.meta.outputs.tag }}" \
+            -f content="${CONTENT}" \
+            -f branch=main \
+            ${SHA:+-f sha="$SHA"} > /dev/null
+          echo "Feed: https://raw.githubusercontent.com/${FEED_REPO}/main/${FEED_FILE}"
 
       - name: Upload IPA and feed
         uses: actions/upload-artifact@v4

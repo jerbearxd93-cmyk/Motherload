@@ -12,8 +12,7 @@
       "version": "1.0.0",
       "versionDate": "1970-01-01T00:00:00Z",
       "versionDescription": "Template. scripts/generate_feed.py writes the real feed, with the build's downloadURL and byte size, when the workflow runs.",
-      "downloadURL": "https://github.com/jerbearxd93-cmyk/Motherload/releases/download/v1.0.0/Motherload.ipa",
-      "size": 0,
+      "downloadURL": "https://github.com/jerbearxd93-cmyk/motherload-feed/releases/download/v1.0.0/Motherload.ipa",
       "minOSVersion": "16.0",
       "tintColor": "#FF8C1A",
       "category": "games",
@@ -22,7 +21,7 @@
           "version": "1.0.0",
           "versionDate": "1970-01-01T00:00:00Z",
           "versionDescription": "Template. scripts/generate_feed.py writes the real feed, with the build's downloadURL and byte size, when the workflow runs.",
-          "downloadURL": "https://github.com/jerbearxd93-cmyk/Motherload/releases/download/v1.0.0/Motherload.ipa",
+          "downloadURL": "https://github.com/jerbearxd93-cmyk/motherload-feed/releases/download/v1.0.0/Motherload.ipa",
           "size": 0,
           "minOSVersion": "16.0"
         }

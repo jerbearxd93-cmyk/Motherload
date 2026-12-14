@@ -55,7 +55,8 @@ def parse_args(argv):
     parser.add_argument("--ipa", required=True, help="path to the built .ipa")
     parser.add_argument("--output", default="feather-repo.json", help="feed file to write")
     parser.add_argument("--download-url", help="direct URL of the .ipa")
-    parser.add_argument("--repo", help="owner/repo, used to derive the download URL")
+    parser.add_argument("--release-repo", help="public owner/repo that hosts the release, used to derive the download URL")
+    parser.add_argument("--repo", help="alias for --release-repo")
     parser.add_argument("--tag", help="release tag, used to derive the download URL")
     parser.add_argument("--version", default="1.0", help="CFBundleShortVersionString")
     parser.add_argument("--version-date", help="ISO 8601 date, defaults to now")
@@ -67,10 +68,12 @@ def parse_args(argv):
 def resolve_download_url(args):
     if args.download_url:
         return args.download_url
-    if args.repo and args.tag:
+    repo = args.release_repo or args.repo
+    if repo and args.tag:
         return "https://github.com/{0}/releases/download/{1}/Motherload.ipa".format(
-            args.repo, args.tag)
-    raise SystemExit("Pass --download-url, or both --repo and --tag.")
+            repo, args.tag)
+    raise SystemExit(
+        "Pass --download-url, or --release-repo and --tag so the URL can be derived.")
 
 
 def load_previous(path):
