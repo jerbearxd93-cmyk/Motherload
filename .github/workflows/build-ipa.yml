@@ -140,6 +140,8 @@ jobs:
             --download-url "${{ steps.meta.outputs.download_url }}" \
             --release-repo "${FEED_REPO}" \
             --tag "${{ steps.meta.outputs.tag }}" \
+            --feed-branch main \
+            --icon-output icon.png \
             --previous previous-feed.json
           python3 -m json.tool "${FEED_FILE}" > /dev/null
 
@@ -181,14 +183,22 @@ jobs:
           GH_TOKEN: ${{ secrets.MOTHERLOAD_FEED_TOKEN }}
         run: |
           set -euo pipefail
-          CONTENT=$(base64 < "${FEED_FILE}" | tr -d '\n')
-          SHA=$(gh api "repos/${FEED_REPO}/contents/${FEED_FILE}?ref=main" --jq .sha 2>/dev/null || true)
-          gh api --method PUT "repos/${FEED_REPO}/contents/${FEED_FILE}" \
-            -f message="Publish feed for ${{ steps.meta.outputs.tag }}" \
-            -f content="${CONTENT}" \
-            -f branch=main \
-            ${SHA:+-f sha="$SHA"} > /dev/null
+          publish_file() {
+            local file="$1"
+            local content sha
+            content=$(base64 < "$file" | tr -d '\n')
+            sha=$(gh api "repos/${FEED_REPO}/contents/$file?ref=main" --jq .sha 2>/dev/null || true)
+            gh api --method PUT "repos/${FEED_REPO}/contents/$file" \
+              -f message="Publish $file for ${{ steps.meta.outputs.tag }}" \
+              -f content="$content" \
+              -f branch=main \
+              ${sha:+-f sha="$sha"} > /dev/null
+            echo "Published $file"
+          }
+          publish_file "${FEED_FILE}"
+          publish_file icon.png
           echo "Feed: https://raw.githubusercontent.com/${FEED_REPO}/main/${FEED_FILE}"
+          echo "Icon: https://raw.githubusercontent.com/${FEED_REPO}/main/icon.png"
 
       - name: Upload IPA and feed
         uses: actions/upload-artifact@v4
@@ -197,3 +207,4 @@ jobs:
           path: |
             Motherload.ipa
             feather-repo.json
+            icon.png
