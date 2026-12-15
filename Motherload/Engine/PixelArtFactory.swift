@@ -64,9 +64,11 @@ enum PixelArtFactory {
             let rect = CGRect(x: CGFloat(index) * frameWidth, y: 0,
                               width: frameWidth, height: frameHeight)
             guard let cropped = cgImage.cropping(to: rect) else { continue }
-            let frame = SKTexture(cgImage: cropped,
-                                  size: CGSize(width: frameWidth / image.scale,
-                                               height: frameHeight / image.scale))
+            // Wrap the slice back into a UIImage: SKTexture(image:) is the only
+            // initialiser that accepts arbitrary crop sizes.
+            let frameImage = UIImage(cgImage: cropped, scale: image.scale,
+                                     orientation: image.imageOrientation)
+            let frame = SKTexture(image: frameImage)
             frame.filteringMode = .nearest
             textures.append(frame)
         }

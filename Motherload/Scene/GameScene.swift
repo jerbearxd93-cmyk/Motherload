@@ -264,8 +264,8 @@ final class GameScene: SKScene {
             let breakTime = max(0.12, Double(kind.hardness) * 0.42 / model.drillPower)
             drillProgress += dt / breakTime
             // The pod creeps into the hole it is cutting.
-            if aligned != nil {
-                podNode.position = aligned!
+            if let aligned {
+                podNode.position = aligned
             }
             tileNodes[index]?.alpha = CGFloat(1 - 0.5 * min(1, drillProgress))
             model.consumeFuel(Tuning.drillFuelPerSecond * dt)
