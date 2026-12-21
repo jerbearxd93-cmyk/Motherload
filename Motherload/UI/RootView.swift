@@ -139,7 +139,8 @@ struct HUDView: View {
                                   tint: Color(red: 0.93, green: 0.22, blue: 0.26))
                         TankMeter(label: "Fuel", fraction: model.fuelFraction,
                                   value: Int(model.fuel),
-                                  tint: Color(red: 0.86, green: 0.66, blue: 0.22))
+                                  tint: Color(red: 0.86, green: 0.66, blue: 0.22),
+                                  levelMarks: true)
                         Text(model.save.totalEarned.formatted())
                             .font(.system(size: 14, weight: .heavy, design: .rounded))
                             .foregroundColor(.yellow)
@@ -213,6 +214,9 @@ struct TankMeter: View {
     let fraction: Double
     let value: Int
     let tint: Color
+    /// The original marks the fuel tank with an F at the top and an E at the
+    /// bottom, so how much is left reads at a glance.
+    var levelMarks: Bool = false
 
     var body: some View {
         VStack(spacing: 1) {
@@ -226,6 +230,20 @@ struct TankMeter: View {
                     .stroke(Color.white.opacity(0.5), lineWidth: 1)
             }
             .frame(width: 22, height: 34)
+            .overlay(alignment: .leading) {
+                if levelMarks {
+                    VStack(spacing: 0) {
+                        Text("F")
+                        Spacer(minLength: 0)
+                        Text("E")
+                    }
+                    .font(.system(size: 8, weight: .heavy, design: .monospaced))
+                    .foregroundColor(.white)
+                    .shadow(color: .black.opacity(0.8), radius: 1, x: 0, y: 1)
+                    .padding(.leading, 4)
+                    .padding(.vertical, 3)
+                }
+            }
             .overlay(alignment: .topTrailing) {
                 Text("\(value)")
                     .font(.system(size: 9, weight: .heavy, design: .monospaced))
