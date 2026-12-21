@@ -1,0 +1,78 @@
+name: Survey recoded assets
+
+# Pulls the Motherload Re:Coded gameplay scripts and asset listing into the
+# repository so the port can be compared against the original and finished.
+# Run by pushing a change to scripts/survey-recoded.txt.
+on:
+  push:
+    paths:
+      - "scripts/survey-recoded.txt"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: survey-recoded
+  cancel-in-progress: false
+
+jobs:
+  survey:
+    name: List assets and copy scripts from Motherload Re:Coded
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Clone Motherload Re:Coded
+        run: git clone --depth 1 https://gitlab.com/Nemael/motherload-recorded.git recoded
+
+      - name: Copy the scripts
+        run: |
+          set -euo pipefail
+          rm -rf recoded-review
+          mkdir -p recoded-review/Scripts
+          cd recoded/Assets/MyScripts
+          find . -name '*.cs' | while read -r file; do
+            mkdir -p "../../../recoded-review/Scripts/$(dirname "$file")"
+            cp "$file" "../../../recoded-review/Scripts/$file"
+          done
+          cd ../../..
+          echo "Copied $(find recoded-review/Scripts -name '*.cs' | wc -l) scripts"
+
+      - name: Write the asset listing
+        run: |
+          set -euo pipefail
+          {
+            echo "# Files in Assets/Resources (without .meta), size and path"
+            find recoded/Assets/Resources -type f ! -name '*.meta' -printf '%s %P\n' | sort -k2
+            echo
+            echo "# Other files at the top of Assets"
+            find recoded/Assets -maxdepth 1 -type f -printf '%s %P\n' | sort -k2
+            echo
+            echo "# Sound files"
+            find recoded/Assets -type f \( -iname '*.wav' -o -iname '*.mp3' -o -iname '*.ogg' -o -iname '*.aif' -o -iname '*.aiff' \) -printf '%s %P\n' | sort -k2
+            echo
+            echo "# Font files"
+            find recoded -type f \( -iname '*.ttf' -o -iname '*.otf' \) -printf '%s %P\n' | sort -k2
+            echo
+            echo "# Icon files"
+            find recoded -type f \( -iname '*icon*' -o -iname '*.icns' -o -iname '*.ico' \) ! -name '*.meta' -printf '%s %P\n' | sort -k2
+            echo
+            echo "# Project settings"
+            find recoded/ProjectSettings -maxdepth 1 -type f ! -name '*.meta' -printf '%s %P\n' | sort -k2
+          } > recoded-review/_listing.txt
+          wc -l recoded-review/_listing.txt
+
+      - name: Commit the review copy
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add recoded-review
+          if git diff --cached --quiet; then
+            echo "Nothing new to review"
+          else
+            git commit -m "Copy the Motherload Re:Coded scripts and asset listing for review"
+            git push
+          fi
