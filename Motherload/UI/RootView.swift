@@ -440,10 +440,11 @@ struct OverlayCard<Content: View>: View {
 
 struct MenuView: View {
     @EnvironmentObject var model: GameViewModel
+    @State private var selection = 0
 
     var body: some View {
         GeometryReader { geo in
-            let monitorWidth = min(geo.size.width - 24, 380)
+            let monitorWidth = min(geo.size.width * 0.66, 280)
             let monitorHeight = monitorWidth * 142 / 215
             ZStack {
                 Color.black
@@ -455,7 +456,9 @@ struct MenuView: View {
                         .resizable()
                         .scaledToFit()
                         .frame(width: geo.size.width)
-                        .frame(width: geo.size.width, height: geo.size.height, alignment: .top)
+                        .frame(width: geo.size.width, height: geo.size.height,
+                               alignment: .top)
+                        .padding(.top, geo.size.height * 0.02)
                 } else {
                     Text("MOTHERLOAD")
                         .font(.system(size: 40, weight: .black, design: .rounded))
@@ -464,47 +467,55 @@ struct MenuView: View {
                         .frame(width: geo.size.width, height: geo.size.height, alignment: .top)
                 }
 
-                // The original's CRT monitor holding the menu, as large as fits.
-                ZStack {
+                // The original's CRT monitor sits over the pod on the left, with
+                // the picked line lit by a green bar.
+                ZStack(alignment: .leading) {
                     if let monitor = PixelArtFactory.bundledImage("menu_title") {
                         Image(uiImage: monitor)
                             .resizable()
                             .scaledToFit()
                             .frame(width: monitorWidth, height: monitorHeight)
                     }
-                    VStack(alignment: .leading, spacing: 10) {
-                        MenuChoice("NEW GAME") {
-                            model.startNewGame()
+                    VStack(alignment: .leading, spacing: 8) {
+                        MenuChoice("NEW GAME", selected: selection == 0) {
+                            choose(0) { model.startNewGame() }
                         }
-                        MenuChoice("LOAD GAME", dimmed: !model.hasSavedGame) {
-                            model.beginGame()
+                        MenuChoice("LOAD GAME", selected: selection == 1,
+                                    dimmed: !model.hasSavedGame) {
+                            choose(1) { model.beginGame() }
                         }
-                        MenuChoice("INSTRUCTIONS") {
-                            model.showingHelp = true
+                        MenuChoice("INSTRUCTIONS", selected: selection == 2) {
+                            choose(2) { model.showingHelp = true }
                         }
                     }
-                    .offset(x: -monitorWidth * 0.086, y: monitorHeight * 0.071)
+                    .padding(.leading, monitorWidth * 0.14)
                 }
                 .frame(width: monitorWidth, height: monitorHeight)
-                .padding(.leading, 8)
-                .padding(.bottom, 10)
-                .frame(width: geo.size.width, height: geo.size.height, alignment: .bottomLeading)
+                .position(x: geo.size.width * 0.425, y: geo.size.height * 0.40)
 
                 Text(version)
-                    .font(.system(size: 13, weight: .heavy, design: .monospaced))
-                    .foregroundColor(.white)
-                    .padding(.trailing, 14)
-                    .padding(.bottom, 14)
-                    .frame(width: geo.size.width, height: geo.size.height, alignment: .bottomTrailing)
+                    .font(.system(size: 12, weight: .heavy, design: .monospaced))
+                    .foregroundColor(Color(red: 0.35, green: 0.95, blue: 0.35))
+                    .position(x: geo.size.width - 42, y: geo.size.height * 0.045)
             }
             .frame(width: geo.size.width, height: geo.size.height)
         }
         .ignoresSafeArea()
     }
 
+    /// A tap picks a menu line; a second tap on the lit line takes it, the way
+    /// the original's cursor and Enter do.
+    private func choose(_ index: Int, action: () -> Void) {
+        if selection == index {
+            action()
+        } else {
+            selection = index
+        }
+    }
+
     private var version: String {
         let short = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.1"
-        return "v\(short)"
+        return "V\(short)"
     }
 }
 
@@ -527,14 +538,17 @@ struct StarField: View {
     }
 }
 
-/// A green menu line inside the original's CRT monitor.
+/// A menu line inside the original's CRT monitor, lit by a green bar when picked.
 struct MenuChoice: View {
     private let title: String
+    private let selected: Bool
     private let dimmed: Bool
     private let action: () -> Void
 
-    init(_ title: String, dimmed: Bool = false, action: @escaping () -> Void) {
+    init(_ title: String, selected: Bool = false, dimmed: Bool = false,
+         action: @escaping () -> Void) {
         self.title = title
+        self.selected = selected
         self.dimmed = dimmed
         self.action = action
     }
@@ -542,9 +556,18 @@ struct MenuChoice: View {
     var body: some View {
         Button(action: action) {
             Text(title)
-                .font(.system(size: 20, weight: .heavy, design: .monospaced))
-                .foregroundColor(Color(red: 0.35, green: 0.95, blue: 0.35)
-                    .opacity(dimmed ? 0.35 : 1))
+                .font(.system(size: 14, weight: .heavy, design: .monospaced))
+                .foregroundColor(selected
+                    ? Color(red: 0.04, green: 0.22, blue: 0.08)
+                    : Color(red: 0.35, green: 0.95, blue: 0.35).opacity(dimmed ? 0.35 : 1))
+                .padding(.horizontal, 5)
+                .padding(.vertical, 3)
+                .background(
+                    RoundedRectangle(cornerRadius: 3, style: .continuous)
+                        .fill(selected
+                            ? Color(red: 0.35, green: 0.95, blue: 0.35)
+                            : Color.clear)
+                )
         }
         .buttonStyle(.plain)
         .disabled(dimmed)
