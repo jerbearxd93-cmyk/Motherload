@@ -82,9 +82,11 @@ final class GameScene: SKScene {
     }
 
     private func buildSurface() {
+        buildMothership()
         for kind in BuildingKind.allCases {
-            let building = SKSpriteNode(texture: PixelArtFactory.building(kind),
-                                        size: CGSize(width: 64, height: 64))
+            let footprint = PixelArtFactory.buildingTiles(kind)
+            let size = CGSize(width: footprint.width * tile, height: footprint.height * tile)
+            let building = SKSpriteNode(texture: PixelArtFactory.building(kind), size: size)
             building.anchorPoint = CGPoint(x: 0.5, y: 0)
             building.position = CGPoint(x: CGFloat(kind.column) * tile + tile / 2, y: 0)
             building.zPosition = 5
@@ -94,24 +96,37 @@ final class GameScene: SKScene {
             label.fontSize = 9
             label.fontColor = kind.tint
             label.verticalAlignmentMode = .bottom
-            label.position = CGPoint(x: 0, y: 68)
+            label.position = CGPoint(x: 0, y: size.height + 4)
             building.addChild(label)
 
             worldNode.addChild(building)
         }
     }
 
+    /// The mother ship the pod launches from, when its art is bundled.
+    private func buildMothership() {
+        guard let texture = PixelArtFactory.mothership() else { return }
+        // The art is 300x88 pixels at 50 pixels a tile: six tiles wide.
+        let width = tile * 6
+        let ship = SKSpriteNode(texture: texture,
+                                size: CGSize(width: width, height: width * 88 / 300))
+        ship.anchorPoint = CGPoint(x: 0.5, y: 1)
+        ship.position = CGPoint(x: surfaceSpawn.x, y: tile * 4)
+        ship.zPosition = -5
+        worldNode.addChild(ship)
+    }
+
     private func buildPod() {
         podNode.texture = PixelArtFactory.pod()
-        podNode.size = CGSize(width: 24, height: 24)
+        podNode.size = CGSize(width: 42, height: 42)
         podNode.zPosition = 20
         worldNode.addChild(podNode)
 
         flameNode.texture = PixelArtFactory.glow()
-        flameNode.size = CGSize(width: 22, height: 22)
+        flameNode.size = CGSize(width: 20, height: 20)
         flameNode.color = UIColor(red: 1, green: 0.6, blue: 0.2, alpha: 1)
         flameNode.colorBlendFactor = 1
-        flameNode.position = CGPoint(x: 0, y: -18)
+        flameNode.position = CGPoint(x: 0, y: -21)
         flameNode.zPosition = -1
         flameNode.isHidden = true
 
@@ -121,9 +136,34 @@ final class GameScene: SKScene {
                                                fallback: PixelArtFactory.glow())
         if frames.count > 1 {
             flameNode.colorBlendFactor = 0
-            flameNode.run(SKAction.repeatForever(SKAction.animate(with: frames, timePerFrame: 0.08)))
+            flameNode.run(SKAction.repeatForever(SKAction.animate(with: frames,
+                                                                    timePerFrame: 0.08,
+                                                                    resize: false)))
         }
         podNode.addChild(flameNode)
+        setPodAnimation(.flying)
+    }
+
+    /// Which animation the pod sprite plays: flying with its drill spinning, or
+    /// cutting down through the ground.
+    private enum PodAnimation: Equatable {
+        case flying, drilling
+    }
+
+    private var podAnimation: PodAnimation?
+
+    private func setPodAnimation(_ wanted: PodAnimation) {
+        guard wanted != podAnimation else { return }
+        podAnimation = wanted
+        podNode.removeAction(forKey: "pod")
+        let frames = wanted == .drilling ? PixelArtFactory.drillFrames() : PixelArtFactory.podFrames()
+        podNode.texture = frames[0]
+        guard frames.count > 1 else { return }
+        let time: TimeInterval = wanted == .drilling ? 0.06 : 0.09
+        podNode.run(SKAction.repeatForever(SKAction.animate(with: frames,
+                                                            timePerFrame: time,
+                                                            resize: false)),
+                    withKey: "pod")
     }
 
     private var surfaceSpawn: CGPoint {
@@ -267,7 +307,17 @@ final class GameScene: SKScene {
             if let aligned {
                 podNode.position = aligned
             }
-            tileNodes[index]?.alpha = CGFloat(1 - 0.5 * min(1, drillProgress))
+            if drillProgress >= 0.5 {
+                // Halfway through, the original swaps in the partially dug sprite.
+                let cut: PixelArtFactory.Cut = input.dy < -0.35 ? .down : (input.dx < 0 ? .left : .right)
+                let half = PixelArtFactory.halfway(cut)
+                if let node = tileNodes[index], node.texture !== half {
+                    node.texture = half
+                    node.alpha = 1
+                }
+            } else {
+                tileNodes[index]?.alpha = CGFloat(1 - 0.5 * min(1, drillProgress))
+            }
             model.consumeFuel(Tuning.drillFuelPerSecond * dt)
             drilling = true
             if drillProgress >= 1 {
@@ -304,6 +354,7 @@ final class GameScene: SKScene {
         flameNode.isHidden = !thrusting
         setDrillLoop(drilling)
         setThrustLoop(thrusting)
+        setPodAnimation(drilling ? .drilling : .flying)
 
         if model.fuelFraction < 0.15 && !atSurface {
             lowFuelTimer -= dt
@@ -443,7 +494,12 @@ final class GameScene: SKScene {
 
     private func clearDrillTarget() {
         if let target = drillTarget {
-            tileNodes[target]?.alpha = 1
+            let col = target % World.cols
+            let row = target / World.cols
+            if let node = tileNodes[target] {
+                node.texture = texture(for: world.tile(col: col, row: row), col: col, row: row)
+                node.alpha = 1
+            }
         }
         drillTarget = nil
         drillProgress = 0
@@ -475,7 +531,7 @@ final class GameScene: SKScene {
 
     private func handleCleared(_ cell: Tile, col: Int, row: Int) {
         let center = tileCenter(col: col, row: row)
-        tileNodes.removeValue(forKey: MineWorld.index(col: col, row: row))?.removeFromParent()
+        dropTileNodes(around: col, row: row)
         autosaveDirty = true
         spawnBurst(at: center, color: particleColor(for: cell.kind), count: 6, speed: 90)
 
@@ -563,7 +619,6 @@ final class GameScene: SKScene {
             for col in minCol...maxCol {
                 let index = MineWorld.index(col: col, row: row)
                 let cell = world.tiles[index]
-                guard cell.kind != .empty else { continue }
                 visible.insert(index)
                 if tileNodes[index] == nil {
                     addTileNode(index: index, col: col, row: row, cell: cell)
@@ -594,10 +649,14 @@ final class GameScene: SKScene {
         if let ore = cell.ore {
             return PixelArtFactory.ore(ore)
         }
-        let variant = (col * 7 + row * 13) % 3
+        // The original rolls its dirt and lava variants over five and three.
+        let variant = (col * 7 + row * 13) % 5
         switch cell.kind {
         case .dirt:
-            return row == 0 ? PixelArtFactory.surfaceGround() : PixelArtFactory.dirt(variant)
+            if row == 0 {
+                return PixelArtFactory.surfaceGround(variant, underBuilding: isUnderBuilding(col))
+            }
+            return PixelArtFactory.dirt(variant)
         case .hardRock:
             return PixelArtFactory.hardRock(variant)
         case .boulder:
@@ -605,11 +664,55 @@ final class GameScene: SKScene {
         case .gas:
             return PixelArtFactory.gas()
         case .lava:
-            return PixelArtFactory.lava()
+            return PixelArtFactory.lava(variant)
         case .bedrock:
             return PixelArtFactory.bedrock()
         case .empty:
-            return PixelArtFactory.dirt(variant)
+            if row >= Boss.chamberRow {
+                return PixelArtFactory.blank()
+            }
+            return PixelArtFactory.tunnel(tunnelCode(col: col, row: row))
+        }
+    }
+
+    /// Which of the original tunnel backdrops belongs in a dug-out cell: one bit
+    /// per neighbour, earth on one side and open ground on the other, read
+    /// clockwise from the top-left corner the way the original game does.
+    private func tunnelCode(col: Int, row: Int) -> Int {
+        let offsets = [(-1, -1), (0, -1), (1, -1), (-1, 0), (1, 0), (-1, 1), (0, 1), (1, 1)]
+        var bits = 0
+        for (dCol, dRow) in offsets {
+            bits = bits << 1
+            if world.kind(col: col + dCol, row: row + dRow) != .empty {
+                bits |= 1
+            }
+        }
+        return PixelArtFactory.tunnelTile(bits)
+    }
+
+    /// True when a surface column is under one of the buildings, which the
+    /// original paves instead of leaving as grass.
+    private func isUnderBuilding(_ col: Int) -> Bool {
+        for kind in BuildingKind.allCases {
+            let footprint = PixelArtFactory.buildingTiles(kind)
+            let minCol = kind.column - Int(footprint.width) / 2
+            let maxCol = minCol + Int(footprint.width) - 1
+            if col >= minCol, col <= maxCol { return true }
+        }
+        return false
+    }
+
+    /// Drops the sprite of a cleared tile and of the eight tiles around it, so
+    /// the tunnel backdrop and the earth walls around the new hole are redrawn.
+    private func dropTileNodes(around col: Int, row: Int) {
+        for dRow in -1...1 {
+            for dCol in -1...1 {
+                let c = col + dCol
+                let r = row + dRow
+                guard c >= 0, c < World.cols, r >= 0, r < World.rows else { continue }
+                let index = MineWorld.index(col: c, row: r)
+                tileNodes.removeValue(forKey: index)?.removeFromParent()
+            }
         }
     }
 
@@ -762,7 +865,8 @@ final class GameScene: SKScene {
     }
 
     private func spawnBoss() {
-        let node = SKSpriteNode(texture: PixelArtFactory.boss(), size: CGSize(width: 96, height: 96))
+        // The original guardian is a 150x200 sprite: three tiles wide, four tall.
+        let node = SKSpriteNode(texture: PixelArtFactory.boss(), size: CGSize(width: 90, height: 120))
         node.position = CGPoint(x: World.widthPoints / 2, y: (chamberTop + chamberBottom) / 2)
         node.zPosition = 15
         worldNode.addChild(node)

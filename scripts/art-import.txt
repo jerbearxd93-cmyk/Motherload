@@ -1,0 +1,54 @@
+# Source sprites from the Motherload Re:Coded Unity project, which the author
+# built from the visual assets of the original Flash game:
+#   https://gitlab.com/Nemael/motherload-recorded  (public)
+#
+# Format: <path inside the Re:Coded project>|<file name to install in Motherload/Art>
+Blocks/Dirt1.png|dirt_0.png
+Blocks/Dirt2.png|dirt_1.png
+Blocks/Dirt3.png|dirt_2.png
+Blocks/Dirt4.png|dirt_3.png
+Blocks/Dirt5.png|dirt_4.png
+Blocks/Rock1.jpg|hardrock_0.png
+Blocks/Rock2.jpg|hardrock_1.png
+Blocks/Rock3.jpg|hardrock_2.png
+Blocks/Rock2.jpg|boulder_0.png
+Blocks/Rock3.jpg|boulder_1.png
+Blocks/Gas.png|gas.png
+Blocks/Lava1.jpg|lava_0.png
+Blocks/Lava2.jpg|lava_1.png
+Blocks/Lava3.jpg|lava_2.png
+Blocks/Darkness.png|bedrock.png
+Blocks/Grass1.png|grass_0.png
+Blocks/Grass2.png|grass_1.png
+Blocks/Pavement0.png|pavement_0.png
+Blocks/Pavement1.png|pavement_1.png
+Blocks/Pavement2.png|pavement_2.png
+Blocks/BlockHalfwayDugUp.png|half_up.png
+Blocks/BlockHalfwayDugDown.png|half_down.png
+Blocks/BlockHalfwayDugLeft.png|half_left.png
+Blocks/BlockHalfwayDugRight.png|half_right.png
+Blocks/Empty.png|blank.png
+Blocks/Ironium.png|ore_ironium.png
+Blocks/Bronzium.png|ore_bronzium.png
+Blocks/Silverium.png|ore_silverium.png
+Blocks/Goldium.png|ore_goldium.png
+Blocks/Platinium.png|ore_platinum.png
+Blocks/Einsteinium.png|ore_einsteinium.png
+Blocks/Emerald.png|ore_emerald.png
+Blocks/Ruby.png|ore_ruby.png
+Blocks/Diamond.png|ore_diamond.png
+Blocks/Amazonite.png|ore_amazonite.png
+Blocks/Dinosaur Bones.png|ore_dinosaurBones.png
+Blocks/Religious Artifact.png|ore_religiousArtifact.png
+Blocks/Martian Skeleton.png|ore_martianSkeleton.png
+Mothership/Mothership.png|mothership.png
+PlayerAnimations/FlyingBladeRotating/405.png|pod_0.png
+PlayerAnimations/FlyingBladeRotating/407.png|pod_1.png
+PlayerAnimations/FlyingBladeRotating/409.png|pod_2.png
+PlayerAnimations/FlyingBladeRotating/411.png|pod_3.png
+PlayerAnimations/FlyingBladeRotating/413.png|pod_4.png
+PlayerAnimations/DrillingDown/444.png|drill_0.png
+PlayerAnimations/DrillingDown/446.png|drill_1.png
+PlayerAnimations/DrillingDown/448.png|drill_2.png
+PlayerAnimations/DrillingDown/450.png|drill_3.png
+BossAnimation/P2Standing/1755.png|boss.png

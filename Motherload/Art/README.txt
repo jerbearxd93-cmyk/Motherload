@@ -1,40 +1,51 @@
 Art assets
 ==========
 
-Drop the real sprite PNGs in this folder and they are picked up automatically:
-the Xcode project copies `Motherload/Art` into `Motherload.app` as a folder
-reference, so no code change or project regeneration is needed.
+These are the sprites of the original Motherload, taken from the Motherload
+Re:Coded Unity project, which its author rebuilt from the visual assets of the
+original Flash game:
 
-Naming, as looked up by `PixelArtFactory.bundledImage(_:)`:
+  https://gitlab.com/Nemael/motherload-recorded  (public)
 
-  pod.png            24x24   the mining pod
-  boss.png           32x32   Mr. Natas' final guardian
-  dirt.png           16x16   plain dirt tile
-  hardrock.png       16x16   hard rock tile
-  boulder.png        16x16   undrillable boulder
-  gas.png            16x16   gas pocket
-  lava.png           16x16   lava pocket
-  bedrock.png        16x16   bedrock floor
-  ore_ironium.png    ...     one per ore, see the names below
-  building_fuelStation.png   32x32 surface buildings
-  building_mineralProcessor.png
-  building_junkShop.png
-  building_upgradeShop.png
+The sprites are installed by the "Import original art" workflow
+(.github/workflows/import-art.yml) from the manifest in
+scripts/art-import.txt, which lists each source sprite and the name it is
+installed under here. Push a change to that manifest to re-import them.
 
-Ore sprite names (the raw values of `OreKind`):
-  ore_ironium.png, ore_bronzium.png, ore_silverium.png, ore_goldium.png,
-  ore_platinum.png, ore_einsteinium.png, ore_emerald.png, ore_ruby.png,
-  ore_diamond.png, ore_amazonite.png, ore_dinosaurBones.png,
-  ore_religiousArtifact.png, ore_martianSkeleton.png
+The Xcode project copies `Motherload/Art` into `Motherload.app` as a folder
+reference, so no code change or project regeneration is needed for the sprites
+to be packaged. `PixelArtFactory.bundledImage(_:)` looks for every sprite as
+`Art/<name>.png` first, with nearest-neighbour filtering so the pixel art stays
+crisp.
 
-Animation strips (optional) are a single row of equal frames, read left to
-right:
-  drill.png          4 frames   drilling effect
-  thruster.png       3 frames   thruster flame
+Naming, as looked up by PixelArtFactory:
 
-Anything missing falls back to the procedural pixel art in PixelArtFactory,
-so the app always builds and looks complete.
+  dirt_0.png .. dirt_4.png        Dirt1 .. Dirt5      50x50  dirt
+  hardrock_0.png .. _2.png        Rock1 .. Rock3      50x50  grey rock
+  boulder_0.png, boulder_1.png    Rock2, Rock3        50x50  undrillable rock
+  gas.png                         Gas                 50x50  gas pocket
+  lava_0.png .. lava_2.png        Lava1 .. Lava3      50x50  lava pocket
+  bedrock.png                     Darkness            50x50  floor of the mine
+  grass_0.png, grass_1.png        Grass1, Grass2      50x50  surface topsoil
+  pavement_0.png .. _2.png        Pavement0 .. 2      50x50  paved ground
+  blank.png                       Empty               50x50  fully open air
+  half_up/down/left/right.png     BlockHalfwayDug*    50x50  partially dug tile
+  tunnel_0.png .. tunnel_46.png   DirtConnectors      50x50  dug tunnel backdrop
+  ore_<kind>.png                  each mineral        50x50  ore tiles
+  shop_101.png .. shop_136.png    Shop101 .. Shop136  50x50  surface buildings
+  mothership.png                  Mothership          300x88 the mother ship
+  pod_0.png .. pod_4.png          FlyingBladeRotating 70x70  pod, drill spinning
+  drill_0.png .. drill_3.png      DrillingDown        70x70  pod, drilling down
+  boss.png                        P2Standing          150x200 Mr. Natas
 
-Source candidate: jerbearxd93-cmyk/motherload-recoded-extract currently holds
-only an extraction workflow and no image files, so the art must be produced
-from the original game archive before it can be copied here.
+Every animation frame is its own file in the original, so the frames are listed
+by name rather than sliced from a strip. The four surface buildings are drawn as
+tile grids in the original tile map, so PixelArtFactory stitches their tiles
+together: the fuel station is Shop125..Shop130, the mineral processor
+Shop110..Shop121, the junk shop Shop101..Shop109 and the upgrade shop
+Shop131..Shop136. A dug cell is backed by the tunnel sprite the original picks
+from the eight cells around it (PixelArtFactory.tunnelTile(_:)), so tunnels keep
+the walls of the ground around them.
+
+Anything missing falls back to the procedural pixel art in PixelArtFactory, so
+the app always builds and looks complete.

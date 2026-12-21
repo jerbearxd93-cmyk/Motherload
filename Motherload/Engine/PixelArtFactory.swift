@@ -4,7 +4,9 @@
 //
 //  Every sprite is drawn procedurally into a tiny bitmap and scaled up with
 //  nearest-neighbour filtering, which gives crisp pixel art with no assets.
-//  If a PNG with the same name is shipped in the bundle it is used instead.
+//  The original Motherload sprites ship in Motherload/Art and are used instead
+//  whenever they are in the bundle: tiles, ores, the pod and its drill, the
+//  surface shops, the mother ship and Mr. Natas.
 //
 
 import Foundation
@@ -19,20 +21,50 @@ enum PixelArtFactory {
     // MARK: - Bundle assets
 
     /// Looks for a shipped PNG under the name the sprite is known by:
-    /// `Sprites/pod.png`, `Art/pod.png`, or `pod.png` anywhere in the bundle.
+    /// `Art/<name>.png`, `Sprites/<name>.png`, or `<name>.png` in the bundle.
     /// Returns nil when the build has no such asset, so the procedural art runs.
     static func bundledImage(_ name: String) -> UIImage? {
-        for candidate in ["Sprites/\(name)", "Art/\(name)", name] {
+        var base = name
+        if base.hasSuffix(".png") { base = String(base.dropLast(4)) }
+        for folder in ["Art", "Sprites"] {
+            if let url = Bundle.main.url(forResource: base, withExtension: "png", subdirectory: folder),
+               let image = UIImage(contentsOfFile: url.path) {
+                return image
+            }
+        }
+        if let url = Bundle.main.url(forResource: base, withExtension: "png"),
+           let image = UIImage(contentsOfFile: url.path) {
+            return image
+        }
+        // Covers asset-catalog and other folder layouts.
+        for candidate in ["Art/\(base)", "Sprites/\(base)", base] {
             if let image = UIImage(named: candidate) {
                 return image
             }
         }
-        // Fall back to a flat search, covering asset-catalog and subfolder layouts.
-        if let url = Bundle.main.url(forResource: name, withExtension: "png"),
-           let data = try? Data(contentsOf: url) {
-            return UIImage(data: data)
-        }
         return nil
+    }
+
+    /// Loads one texture per bundled PNG. The original game keeps every
+    /// animation frame in a file of its own, so the frames are listed by name.
+    /// Falls back to the procedural texture when the files are missing.
+    static func animation(_ names: [String], fallback: SKTexture) -> [SKTexture] {
+        let key = names.joined(separator: "|")
+        if let cached = framesCache[key] { return cached }
+
+        var textures: [SKTexture] = []
+        for name in names {
+            guard let image = bundledImage(name) else { continue }
+            let frame = SKTexture(image: image)
+            frame.filteringMode = .nearest
+            textures.append(frame)
+        }
+        guard !textures.isEmpty else {
+            framesCache[key] = [fallback]
+            return [fallback]
+        }
+        framesCache[key] = textures
+        return textures
     }
 
     /// Loads an animation strip (a PNG of equal-width frames laid out left to
@@ -131,8 +163,9 @@ enum PixelArtFactory {
 
     // MARK: - Terrain
 
+    /// Original dirt has five variants, Dirt1..Dirt5.
     static func dirt(_ variant: Int) -> SKTexture {
-        texture("dirt_\(variant)", pixels: 16) { ctx, n in
+        texture("dirt_\(variant % 5)", pixels: 16) { ctx, n in
             let base = [rgb(112, 84, 58), rgb(102, 76, 52), rgb(122, 92, 64)][variant % 3]
             fill(ctx, 0, 0, n, n, base)
             for i in 0..<26 {
@@ -149,8 +182,9 @@ enum PixelArtFactory {
         }
     }
 
+    /// The grey rock of the original is Rock1..Rock3.
     static func hardRock(_ variant: Int) -> SKTexture {
-        texture("hardrock_\(variant)", pixels: 16) { ctx, n in
+        texture("hardrock_\(variant % 3)", pixels: 16) { ctx, n in
             let base = [rgb(74, 74, 82), rgb(66, 66, 74), rgb(82, 82, 92)][variant % 3]
             fill(ctx, 0, 0, n, n, base)
             // angular facets
@@ -167,7 +201,7 @@ enum PixelArtFactory {
     }
 
     static func boulder(_ variant: Int) -> SKTexture {
-        texture("boulder_\(variant)", pixels: 16) { ctx, n in
+        texture("boulder_\(variant % 2)", pixels: 16) { ctx, n in
             fill(ctx, 0, 0, n, n, rgb(112, 84, 58))
             let body = [rgb(96, 92, 88), rgb(88, 84, 82)][variant % 2]
             // rounded rock made of stacked rows
@@ -194,8 +228,9 @@ enum PixelArtFactory {
         }
     }
 
-    static func lava() -> SKTexture {
-        texture("lava", pixels: 16) { ctx, n in
+    /// Original lava has three variants, Lava1..Lava3.
+    static func lava(_ variant: Int = 0) -> SKTexture {
+        texture("lava_\(variant % 3)", pixels: 16) { ctx, n in
             fill(ctx, 0, 0, n, n, rgb(196, 62, 18))
             for i in 0..<10 {
                 let x = Int(hash(i, 9, 41) * 13)
@@ -208,6 +243,7 @@ enum PixelArtFactory {
         }
     }
 
+    /// The floor of the mine: the original draws its lowest rows as darkness.
     static func bedrock() -> SKTexture {
         texture("bedrock", pixels: 16) { ctx, n in
             fill(ctx, 0, 0, n, n, rgb(38, 36, 44))
@@ -217,6 +253,69 @@ enum PixelArtFactory {
                 fill(ctx, x, y, 2, 2, rgb(58, 54, 66))
             }
             fill(ctx, 0, 0, n, 2, rgb(24, 22, 30))
+        }
+    }
+
+    /// The backdrop of a dug-out cell. The original picks one of 47 sprites by
+    /// which of the eight neighbouring cells are still earth, so tunnels keep
+    /// the walls of the ground around them.
+    static func tunnel(_ code: Int) -> SKTexture {
+        texture("tunnel_\(code)", pixels: 16) { _, _ in
+            // Without the bundled tunnel art a dug cell simply stays open.
+        }
+    }
+
+    /// Which tunnel backdrop the original uses for a given ring of neighbours:
+    /// one bit per neighbour, set when that neighbour is still earth, read
+    /// clockwise from the top-left corner as the lowest of the eight bits.
+    private static let tunnelTiles: [Int] = [
+        0, 1, 16, 16, 2, 5, 16, 16, 17, 17, 28, 28, 20, 20, 28, 28,
+        19, 27, 29, 29, 19, 27, 29, 29, 40, 40, 42, 42, 40, 40, 42, 42,
+        4, 6, 26, 26, 9, 13, 26, 26, 17, 17, 28, 28, 20, 20, 28, 28,
+        22, 35, 37, 37, 22, 35, 37, 37, 40, 40, 42, 42, 40, 40, 42, 42,
+        18, 23, 41, 41, 24, 34, 41, 41, 31, 31, 43, 43, 38, 38, 43, 43,
+        30, 39, 44, 44, 30, 39, 44, 44, 45, 45, 46, 46, 45, 45, 46, 46,
+        18, 23, 41, 41, 24, 34, 41, 41, 31, 31, 43, 43, 38, 38, 43, 43,
+        30, 39, 44, 44, 30, 39, 44, 44, 45, 45, 46, 46, 45, 45, 46, 46,
+        3, 10, 21, 21, 8, 12, 21, 21, 25, 25, 36, 36, 33, 33, 36, 36,
+        19, 27, 29, 29, 19, 27, 29, 29, 40, 40, 42, 42, 40, 40, 42, 42,
+        7, 14, 32, 32, 11, 15, 32, 32, 25, 25, 36, 36, 33, 33, 36, 36,
+        22, 35, 37, 37, 22, 35, 37, 37, 40, 40, 42, 42, 40, 40, 42, 42,
+        18, 23, 41, 41, 24, 34, 41, 41, 31, 31, 43, 43, 38, 38, 43, 43,
+        30, 39, 44, 44, 30, 39, 44, 44, 45, 45, 46, 46, 45, 45, 46, 46,
+        18, 23, 41, 41, 24, 34, 41, 41, 31, 31, 43, 43, 38, 38, 43, 43,
+        30, 39, 44, 44, 30, 39, 44, 44, 45, 45, 46, 46, 45, 45, 46, 46,
+    ]
+
+    /// Translates the earth bits around a dug cell into the original sprite number.
+    static func tunnelTile(_ bits: Int) -> Int {
+        tunnelTiles[max(0, min(tunnelTiles.count - 1, bits))]
+    }
+
+    /// Fully open air, as used by the boss chamber.
+    static func blank() -> SKTexture {
+        texture("blank", pixels: 16) { _, _ in
+            // Empty by design.
+        }
+    }
+
+    /// Which way a tile is being cut, for the partially dug sprite.
+    enum Cut: String {
+        case up, down, left, right
+    }
+
+    /// The original shows a tile as hard rock with a hole opening in it once the
+    /// drill is halfway through.
+    static func halfway(_ cut: Cut) -> SKTexture {
+        texture("half_\(cut.rawValue)", pixels: 16) { ctx, n in
+            fill(ctx, 0, 0, n, n, rgb(112, 84, 58))
+            let hole = rgb(40, 30, 22, 0.55)
+            switch cut {
+            case .up: fill(ctx, 3, 0, n - 6, n / 2, hole)
+            case .down: fill(ctx, 3, n / 2, n - 6, n / 2, hole)
+            case .left: fill(ctx, 0, 3, n / 2, n - 6, hole)
+            case .right: fill(ctx, n / 2, 3, n / 2, n - 6, hole)
+            }
         }
     }
 
@@ -279,8 +378,9 @@ enum PixelArtFactory {
 
     // MARK: - Pod
 
+    /// The pod sprite, with its drill spinning, from the original game.
     static func pod() -> SKTexture {
-        texture("pod", pixels: 24) { ctx, n in
+        texture("pod_0", pixels: 24) { ctx, n in
             fill(ctx, 0, 0, n, n, .clear)
             let body = rgb(214, 162, 58)
             let dark = rgb(150, 104, 28)
@@ -311,7 +411,18 @@ enum PixelArtFactory {
         }
     }
 
-    static func boss() -> SKTexture {        texture("boss", pixels: 32) { ctx, n in
+    /// The pod flying with its drill spinning: five frames from the original.
+    static func podFrames() -> [SKTexture] {
+        animation((0..<5).map { "pod_\($0)" }, fallback: pod())
+    }
+
+    /// The pod cutting down through the ground: four frames from the original.
+    static func drillFrames() -> [SKTexture] {
+        animation((0..<4).map { "drill_\($0)" }, fallback: pod())
+    }
+
+    static func boss() -> SKTexture {
+        texture("boss", pixels: 32) { ctx, n in
             fill(ctx, 0, 0, n, n, .clear)
             let carapace = rgb(74, 52, 92)
             let plate = rgb(112, 78, 138)
@@ -345,51 +456,136 @@ enum PixelArtFactory {
 
     // MARK: - Surface buildings
 
-    static func building(_ kind: BuildingKind) -> SKTexture {
-        texture("building_\(kind.rawValue)", pixels: 32) { ctx, n in
-            fill(ctx, 0, 0, n, n, .clear)
-            let wall = rgb(206, 200, 188)
-            let roof = kind.tint.uiRGBA
-            let dark = rgb(96, 92, 88)
+    /// The four surface buildings are tile grids in the original game: each
+    /// building is a slice of the surface tile map, drawn from Shop101..Shop136.
+    /// Rows run top to bottom and an empty cell is left open.
+    private static let shopLayouts: [BuildingKind: [[Int?]]] = [
+        .fuelStation: [
+            [125, 126, 127],
+            [128, 129, 130],
+        ],
+        .mineralProcessor: [
+            [110, 111, 112, 113],
+            [114, 115, 116, 117],
+            [118, 119, 120, 121],
+        ],
+        .junkShop: [
+            [nil, nil, nil, 101],
+            [102, 103, 104, 105],
+            [106, 107, 108, 109],
+        ],
+        .upgradeShop: [
+            [131, 132, 133],
+            [134, 135, 136],
+        ],
+    ]
 
-            switch kind {
-            case .fuelStation:
-                fill(ctx, 4, 12, 24, 14, wall)
-                fill(ctx, 2, 8, 28, 5, roof)
-                fill(ctx, 8, 16, 6, 6, rgb(70, 78, 92))
-                fill(ctx, 18, 16, 6, 6, rgb(70, 78, 92))
-                fill(ctx, 6, 26, 4, 6, dark)
-                fill(ctx, 22, 26, 4, 6, dark)
-                fill(ctx, 14, 2, 4, 8, roof)
-                fill(ctx, 12, 0, 8, 3, roof)
-            case .mineralProcessor:
-                fill(ctx, 3, 10, 26, 16, wall)
-                fill(ctx, 1, 6, 30, 5, roof)
-                fill(ctx, 8, 14, 16, 8, rgb(70, 78, 92))
-                fill(ctx, 10, 16, 12, 1, rgb(160, 220, 255))
-                fill(ctx, 10, 19, 12, 1, rgb(160, 220, 255))
-                fill(ctx, 6, 26, 5, 6, dark)
-                fill(ctx, 21, 26, 5, 6, dark)
-            case .junkShop:
-                fill(ctx, 4, 13, 24, 13, wall)
-                fill(ctx, 2, 9, 28, 5, roof)
-                fill(ctx, 9, 17, 14, 6, rgb(70, 78, 92))
-                fill(ctx, 6, 26, 4, 6, dark)
-                fill(ctx, 22, 26, 4, 6, dark)
-                fill(ctx, 24, 4, 6, 6, rgb(180, 90, 60))
-                fill(ctx, 25, 2, 4, 3, rgb(200, 200, 200))
-            case .upgradeShop:
-                fill(ctx, 6, 9, 20, 17, wall)
-                fill(ctx, 4, 5, 24, 5, roof)
-                fill(ctx, 13, 0, 6, 6, roof)
-                fill(ctx, 11, 16, 10, 7, rgb(70, 78, 92))
-                fill(ctx, 15, 17, 2, 5, rgb(230, 240, 250))
-                fill(ctx, 9, 26, 4, 6, dark)
-                fill(ctx, 19, 26, 4, 6, dark)
-            }
-            // ground shadow line
-            fill(ctx, 0, 30, n, 2, rgb(52, 40, 32, 0.55))
+    /// Footprint of a building in tiles, matching the original tile grid.
+    static func buildingTiles(_ kind: BuildingKind) -> CGSize {
+        guard let rows = shopLayouts[kind], let first = rows.first else {
+            return CGSize(width: 2, height: 2)
         }
+        return CGSize(width: CGFloat(first.count), height: CGFloat(rows.count))
+    }
+
+    static func building(_ kind: BuildingKind) -> SKTexture {
+        let name = "building_\(kind.rawValue)"
+        if let cached = cache[name] { return cached }
+
+        let texture: SKTexture
+        if let composed = composedBuilding(kind) {
+            texture = composed
+        } else {
+            texture = render(pixels: 32) { ctx, n in drawBuilding(ctx, n, kind) }
+        }
+        texture.filteringMode = .nearest
+        cache[name] = texture
+        return texture
+    }
+
+    /// Stitches the original shop tiles into one building image. Returns nil
+    /// when the tiles are not in the bundle, so the procedural art runs.
+    private static func composedBuilding(_ kind: BuildingKind) -> SKTexture? {
+        guard let rows = shopLayouts[kind], let topRow = rows.first, !topRow.isEmpty else { return nil }
+
+        var tiles: [[UIImage?]] = []
+        for row in rows {
+            var line: [UIImage?] = []
+            for code in row {
+                guard let code else {
+                    line.append(nil)
+                    continue
+                }
+                guard let image = bundledImage("shop_\(code)") else { return nil }
+                line.append(image)
+            }
+            tiles.append(line)
+        }
+
+        let tilePixels: CGFloat = 50
+        let size = CGSize(width: CGFloat(topRow.count) * tilePixels,
+                          height: CGFloat(rows.count) * tilePixels)
+        let format = UIGraphicsImageRendererFormat.default()
+        format.scale = 1
+        format.opaque = false
+        let renderer = UIGraphicsImageRenderer(size: size, format: format)
+        let image = renderer.image { _ in
+            for (rowIndex, line) in tiles.enumerated() {
+                for (colIndex, tile) in line.enumerated() {
+                    tile?.draw(in: CGRect(x: CGFloat(colIndex) * tilePixels,
+                                          y: CGFloat(rowIndex) * tilePixels,
+                                          width: tilePixels, height: tilePixels))
+                }
+            }
+        }
+        let texture = SKTexture(image: image)
+        texture.filteringMode = .nearest
+        return texture
+    }
+
+    private static func drawBuilding(_ ctx: CGContext, _ n: Int, _ kind: BuildingKind) {
+        fill(ctx, 0, 0, n, n, .clear)
+        let wall = rgb(206, 200, 188)
+        let roof = kind.tint.uiRGBA
+        let dark = rgb(96, 92, 88)
+
+        switch kind {
+        case .fuelStation:
+            fill(ctx, 4, 12, 24, 14, wall)
+            fill(ctx, 2, 8, 28, 5, roof)
+            fill(ctx, 8, 16, 6, 6, rgb(70, 78, 92))
+            fill(ctx, 18, 16, 6, 6, rgb(70, 78, 92))
+            fill(ctx, 6, 26, 4, 6, dark)
+            fill(ctx, 22, 26, 4, 6, dark)
+            fill(ctx, 14, 2, 4, 8, roof)
+            fill(ctx, 12, 0, 8, 3, roof)
+        case .mineralProcessor:
+            fill(ctx, 3, 10, 26, 16, wall)
+            fill(ctx, 1, 6, 30, 5, roof)
+            fill(ctx, 8, 14, 16, 8, rgb(70, 78, 92))
+            fill(ctx, 10, 16, 12, 1, rgb(160, 220, 255))
+            fill(ctx, 10, 19, 12, 1, rgb(160, 220, 255))
+            fill(ctx, 6, 26, 5, 6, dark)
+            fill(ctx, 21, 26, 5, 6, dark)
+        case .junkShop:
+            fill(ctx, 4, 13, 24, 13, wall)
+            fill(ctx, 2, 9, 28, 5, roof)
+            fill(ctx, 9, 17, 14, 6, rgb(70, 78, 92))
+            fill(ctx, 6, 26, 4, 6, dark)
+            fill(ctx, 22, 26, 4, 6, dark)
+            fill(ctx, 24, 4, 6, 6, rgb(180, 90, 60))
+            fill(ctx, 25, 2, 4, 3, rgb(200, 200, 200))
+        case .upgradeShop:
+            fill(ctx, 6, 9, 20, 17, wall)
+            fill(ctx, 4, 5, 24, 5, roof)
+            fill(ctx, 13, 0, 6, 6, roof)
+            fill(ctx, 11, 16, 10, 7, rgb(70, 78, 92))
+            fill(ctx, 15, 17, 2, 5, rgb(230, 240, 250))
+            fill(ctx, 9, 26, 4, 6, dark)
+            fill(ctx, 19, 26, 4, 6, dark)
+        }
+        // ground shadow line
+        fill(ctx, 0, 30, n, 2, rgb(52, 40, 32, 0.55))
     }
 
     // MARK: - Surface dressing
@@ -401,16 +597,40 @@ enum PixelArtFactory {
         }
     }
 
-    static func surfaceGround() -> SKTexture {
-        texture("surface_ground", pixels: 16) { ctx, n in
+    /// The top row of the mine: grass on open ground and the paved apron that
+    /// the original lays under its surface buildings.
+    static func surfaceGround(_ variant: Int, underBuilding: Bool) -> SKTexture {
+        if underBuilding {
+            return texture("pavement_\(variant % 3)", pixels: 16) { ctx, n in
+                fill(ctx, 0, 0, n, n, rgb(118, 112, 104))
+                fill(ctx, 0, 0, n, 3, rgb(158, 150, 138))
+                fill(ctx, 0, n - 2, n, 2, rgb(78, 72, 66, 0.7))
+                for i in 0..<6 {
+                    let x = Int(hash(i, variant, 71) * Double(n - 1))
+                    fill(ctx, x, 3, 1, n - 5, rgb(98, 92, 86, 0.5))
+                }
+            }
+        }
+        return texture("grass_\(variant % 2)", pixels: 16) { ctx, n in
             fill(ctx, 0, 0, n, n, rgb(158, 96, 62))
             for i in 0..<20 {
                 let x = Int(hash(i, 21, 61) * Double(n))
                 let y = Int(hash(i, 23, 67) * Double(n))
                 fill(ctx, x, y, 2, 1, rgb(186, 120, 78, 0.7))
             }
-            fill(ctx, 0, 0, n, 1, rgb(206, 138, 92))
+            // grass along the top
+            fill(ctx, 0, 0, n, 3, rgb(96, 142, 64))
+            fill(ctx, 0, 0, n, 1, rgb(132, 190, 84))
+            fill(ctx, 0, 3, n, 1, rgb(72, 104, 48, 0.8))
         }
+    }
+
+    /// The mother ship at the surface, when the original art is bundled.
+    static func mothership() -> SKTexture? {
+        guard let image = bundledImage("mothership") else { return nil }
+        let texture = SKTexture(image: image)
+        texture.filteringMode = .nearest
+        return texture
     }
 
     static func particle() -> SKTexture {

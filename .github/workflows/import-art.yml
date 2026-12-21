@@ -1,0 +1,50 @@
+name: Import original art
+
+# Run when the sprite manifest changes. It clones the public Motherload Re:Coded
+# project, copies the original game sprites into Motherload/Art, commits them
+# and then starts a build of this repository.
+on:
+  push:
+    paths:
+      - "scripts/art-import.txt"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: import-art
+  cancel-in-progress: false
+
+jobs:
+  import:
+    name: Copy sprites from Motherload Re:Coded
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Clone Motherload Re:Coded
+        run: git clone --depth 1 https://gitlab.com/Nemael/motherload-recorded.git recoded
+
+      - name: Copy sprites into Motherload/Art
+        run: bash scripts/import_art.sh recoded
+
+      - name: Commit the sprites
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Motherload/Art
+          if git diff --cached --quiet; then
+            echo "Sprites are already imported"
+          else
+            git commit -m "Import the original Motherload sprites from Motherload Re:Coded"
+            git push
+          fi
+
+      - name: Start the IPA build
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh workflow run build-ipa.yml --ref main
