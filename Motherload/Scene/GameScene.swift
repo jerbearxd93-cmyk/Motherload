@@ -46,6 +46,12 @@ final class GameScene: SKScene {
     private var autosaveDirty = false
     private var lastTime: TimeInterval = 0
 
+    /// The camera's jolt after a blast: how long it still runs, how long it
+    /// started at, and how far it pushes the camera at the start.
+    private var shakeTime: Double = 0
+    private var shakeLength: Double = 0
+    private var shakeStrength: CGFloat = 0
+
     private var bossHP: Double = Boss.health
     private var bossTime: Double = 0
     private var bossStrikeCooldown: Double = 0
@@ -1045,6 +1051,9 @@ final class GameScene: SKScene {
         }
 
         spawnExplosion(at: center, radius: radius)
+        // The blast jolts the camera for a moment, harder for the bigger charge.
+        startShake(seconds: radius > 2.2 ? 0.4 : 0.28,
+                   strength: radius > 2.2 ? 9 : 5)
         AudioEngine.shared.play(.explosion)
         velocity.dy = max(velocity.dy, 200)
         grounded = false
@@ -1418,7 +1427,27 @@ final class GameScene: SKScene {
             position.x = World.widthPoints / 2
         }
         position.y = min(max(position.y, -(World.heightPoints - halfH)), halfH)
+
+        // The blast's jolt decays back to the camera's resting spot; while a
+        // shop or other overlay covers the scene it does not run.
+        let covered = model.showingMenu || model.showingIntro || model.isModalPresented
+        if covered {
+            shakeTime = 0
+        } else if shakeTime > 0 {
+            shakeTime = max(0, shakeTime - dt)
+            let decay = CGFloat(shakeTime / max(0.001, shakeLength))
+            let jolt = shakeStrength * decay * decay
+            position.x += CGFloat.random(in: -jolt...jolt)
+            position.y += CGFloat.random(in: -jolt...jolt)
+        }
         cameraNode.position = position
+    }
+
+    /// Starts a short decaying shake of the camera around the pod's spot.
+    private func startShake(seconds: Double, strength: CGFloat) {
+        shakeLength = seconds
+        shakeTime = seconds
+        shakeStrength = strength
     }
 
     // MARK: - Telemetry and surface
