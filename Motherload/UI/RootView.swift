@@ -143,7 +143,8 @@ struct HUDView: View {
                         TankMeter(label: "Fuel", fraction: model.fuelFraction,
                                   value: Int(model.fuel),
                                   tint: Color(red: 0.86, green: 0.66, blue: 0.22),
-                                  levelMarks: true)
+                                  levelMarks: true,
+                                  blinking: model.fuelFraction < 0.15 && !model.isAtSurface)
                         Text(model.save.totalEarned.formatted())
                             .font(.system(size: 14, weight: .heavy, design: .rounded))
                             .foregroundColor(.yellow)
@@ -220,6 +221,9 @@ struct TankMeter: View {
     /// The original marks the fuel tank with an F at the top and an E at the
     /// bottom, so how much is left reads at a glance.
     var levelMarks: Bool = false
+    /// True while the tank warns that it is low: it pulses dim and bright.
+    var blinking: Bool = false
+    @State private var dimmed = false
 
     var body: some View {
         VStack(spacing: 1) {
@@ -247,6 +251,7 @@ struct TankMeter: View {
                     .padding(.vertical, 3)
                 }
             }
+            .opacity(blinking && dimmed ? 0.35 : 1)
             .overlay(alignment: .topTrailing) {
                 Text("\(value)")
                     .font(.system(size: 9, weight: .heavy, design: .monospaced))
@@ -256,6 +261,24 @@ struct TankMeter: View {
             Text(label)
                 .font(.system(size: 8, weight: .heavy, design: .monospaced))
                 .foregroundColor(.white)
+        }
+        .onAppear { startPulseIfNeeded() }
+        .onChange(of: blinking) { _ in
+            if blinking {
+                startPulseIfNeeded()
+            } else {
+                withAnimation(.easeInOut(duration: 0.12)) {
+                    dimmed = false
+                }
+            }
+        }
+    }
+
+    /// Pulses the tank dim and bright twice a second while it is warning.
+    private func startPulseIfNeeded() {
+        guard blinking else { return }
+        withAnimation(.easeInOut(duration: 0.25).repeatForever(autoreverses: true)) {
+            dimmed = true
         }
     }
 }
