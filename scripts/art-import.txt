@@ -143,3 +143,6 @@ UI/upgradesShop/Cargo/Huge Bay.jpg|upgrade_cargoBay_2.png
 UI/upgradesShop/Cargo/Gigantic Bay.jpg|upgrade_cargoBay_3.png
 UI/upgradesShop/Cargo/Titanic Bay.jpg|upgrade_cargoBay_4.png
 UI/upgradesShop/Cargo/Leviathan Bay.jpg|upgrade_cargoBay_5.png
+
+# The blast, pod-break and guardian frames are listed in scripts/import_art.sh.
+# Re-run: install them for the animated explosions, hull breach and boss.

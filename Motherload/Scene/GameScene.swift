@@ -167,6 +167,7 @@ final class GameScene: SKScene {
     private var podAnimation: PodAnimation?
     /// True when the bundled pod frames already draw the thruster flame.
     private var podArtHasFlame = false
+    private var podBreaking = false
 
     private func setPodAnimation(_ wanted: PodAnimation) {
         guard wanted != podAnimation else { return }
@@ -242,6 +243,7 @@ final class GameScene: SKScene {
         refreshTiles()
         updateCamera(dt)
         updateSky(dt)
+        updatePodBreak()
     }
 
     // MARK: - Sky
@@ -300,6 +302,25 @@ final class GameScene: SKScene {
             moonNode.position = CGPoint(x: -110 + t * travel, y: horizon + sin(.pi * t) * rise * 0.8)
             moonNode.isHidden = false
             sunNode.isHidden = true
+        }
+    }
+
+    /// The original's pod breaks up on screen when its hull gives way.
+    private func updatePodBreak() {
+        guard model.podBreaking != podBreaking else { return }
+        podBreaking = model.podBreaking
+        if podBreaking {
+            let frames = PixelArtFactory.deathFrames()
+            guard frames.count > 1 else { return }
+            podNode.removeAction(forKey: "pod")
+            podNode.run(SKAction.repeatForever(SKAction.animate(with: frames,
+                                                                 timePerFrame: 0.05,
+                                                                 resize: false,
+                                                                 restore: false)),
+                        withKey: "pod")
+        } else {
+            podAnimation = nil
+            setPodAnimation(.flying)
         }
     }
 
@@ -678,7 +699,7 @@ final class GameScene: SKScene {
             }
         }
 
-        spawnBurst(at: center, color: UIColor(red: 1, green: 0.6, blue: 0.2, alpha: 1), count: 28, speed: 240)
+        spawnExplosion(at: center, radius: radius)
         AudioEngine.shared.play(.explosion)
         velocity.dy = max(velocity.dy, 200)
         grounded = false
@@ -687,6 +708,27 @@ final class GameScene: SKScene {
         if let node = boss, hypot(node.position.x - center.x, node.position.y - center.y) < 110 {
             damageBoss(bossDamage)
         }
+    }
+
+    /// Plays the original's animated blast, falling back to a burst of sparks
+    /// when the blast frames are not in the bundle.
+    private func spawnExplosion(at point: CGPoint, radius: CGFloat) {
+        let set = radius < 2 ? 0 : (radius < 2.4 ? 1 : 2)
+        let frames = PixelArtFactory.explosionFrames(set)
+        guard frames.count > 1 else {
+            spawnBurst(at: point, color: UIColor(red: 1, green: 0.6, blue: 0.2, alpha: 1),
+                       count: 28, speed: 240)
+            return
+        }
+        let span = radius * tile * 2
+        let node = SKSpriteNode(texture: frames[0], size: CGSize(width: span, height: span))
+        node.position = point
+        node.zPosition = 25
+        worldNode.addChild(node)
+        node.run(SKAction.sequence([
+            SKAction.animate(with: frames, timePerFrame: 0.04, resize: false, restore: false),
+            SKAction.removeFromParent(),
+        ]))
     }
 
     private func warpToSurface() {
@@ -1001,6 +1043,14 @@ final class GameScene: SKScene {
         node.position = CGPoint(x: World.widthPoints / 2, y: (chamberTop + chamberBottom) / 2)
         node.zPosition = 15
         worldNode.addChild(node)
+        let walk = PixelArtFactory.bossWalkFrames()
+        if walk.count > 1 {
+            node.run(SKAction.repeatForever(SKAction.animate(with: walk,
+                                                                timePerFrame: 0.12,
+                                                                resize: false,
+                                                                restore: true)),
+                     withKey: "walk")
+        }
         boss = node
         bossHP = Boss.health
         bossTime = 0

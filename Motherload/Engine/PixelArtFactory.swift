@@ -450,6 +450,26 @@ enum PixelArtFactory {
         animation((0..<4).map { "drill_\($0)" }, fallback: pod())
     }
 
+    /// The original's three animated explosions: 0 is the dynamite blast, 1 the
+    /// bigger C4 blast, 2 the blast that clears the boss hall.
+    static func explosionFrames(_ set: Int) -> [SKTexture] {
+        switch set {
+        case 0: return animation((0..<12).map { "boom_a_\($0)" }, fallback: glow())
+        case 1: return animation((0..<9).map { "boom_b_\($0)" }, fallback: glow())
+        default: return animation((0..<9).map { "boom_c_\($0)" }, fallback: glow())
+        }
+    }
+
+    /// The pod breaking up when its hull gives way, seventeen frames.
+    static func deathFrames() -> [SKTexture] {
+        animation((0..<17).map { "dies_\($0)" }, fallback: pod())
+    }
+
+    /// The guardian walking through its hall, ten frames.
+    static func bossWalkFrames() -> [SKTexture] {
+        animation((0..<10).map { "boss_walk_\($0)" }, fallback: boss())
+    }
+
     static func boss() -> SKTexture {
         texture("boss", pixels: 32) { ctx, n in
             fill(ctx, 0, 0, n, n, .clear)

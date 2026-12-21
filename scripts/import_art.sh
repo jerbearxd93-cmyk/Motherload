@@ -84,3 +84,36 @@ copy_audio "Sounds/Boss/P2Fireball.mp3" "sfx_bossfireball.mp3"
 
 echo "Imported $(find "$DEST" -name '*.png' | wc -l) sprites into $DEST"
 echo "Imported $(find "$AUDIO" -type f | wc -l) sounds into $AUDIO"
+
+# Explosions: the original's three animated blasts for dynamite and C4.
+i=0
+for n in 1669 1671 1673 1675 1677 1679 1681 1683 1685 1687 1689 1691; do
+    copy "Assets/Resources/ExplosionAnimations/Explosion1/$n.png" "boom_a_$i.png"
+    i=$((i + 1))
+done
+i=0
+for n in 1694 1696 1698 1700 1702 1704 1706 1708 1710; do
+    copy "Assets/Resources/ExplosionAnimations/Explosion2/$n.png" "boom_b_$i.png"
+    i=$((i + 1))
+done
+i=0
+for n in 1713 1715 1717 1719 1721 1723 1725 1727 1729; do
+    copy "Assets/Resources/ExplosionAnimations/Explosion3/$n.png" "boom_c_$i.png"
+    i=$((i + 1))
+done
+
+# The pod breaking up when the hull gives way.
+i=0
+for n in $(seq -w 1 17); do
+    copy "Assets/Resources/PlayerAnimations/PlayerDestruction/PlayerDies$n.png" "dies_$i.png"
+    i=$((i + 1))
+done
+
+# The guardian walking through its hall.
+i=0
+for n in 1760 1762 1764 1766 1768 1770 1772 1774 1776 1778; do
+    copy "Assets/Resources/BossAnimation/P2Walking/$n.png" "boss_walk_$i.png"
+    i=$((i + 1))
+done
+
+echo "Imported $(find "$DEST" -name '*.png' | wc -l) sprites in total"

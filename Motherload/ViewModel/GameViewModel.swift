@@ -70,6 +70,7 @@ final class GameViewModel: ObservableObject {
     @Published var showingVictory: Bool = false
     @Published var showingGameOver: Bool = false
     @Published var showingMenu: Bool = true
+    @Published var podBreaking: Bool = false
     @Published var showingInventory: Bool = false
     @Published var showingHelp: Bool = false
     @Published var showingOptions: Bool = false
@@ -251,11 +252,16 @@ final class GameViewModel: ObservableObject {
     }
 
     func endRun() {
-        guard !showingGameOver else { return }
+        guard !showingGameOver, !podBreaking else { return }
         input.reset()
         AudioEngine.shared.play(.explosion, volume: 1.0)
         SaveStore.save(save)
-        showingGameOver = true
+        // Let the pod break up on screen before the breach card covers it.
+        podBreaking = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) { [weak self] in
+            self?.podBreaking = false
+            self?.showingGameOver = true
+        }
     }
 
     // MARK: Transmissions
@@ -430,6 +436,7 @@ final class GameViewModel: ObservableObject {
         hull = maxHull
         showingGameOver = false
         showingVictory = false
+        podBreaking = false
         activeBuilding = nil
         activeTransmission = nil
         input.reset()
