@@ -53,6 +53,8 @@ PlayerAnimations/DrillingDown/448.png|drill_2.png
 PlayerAnimations/DrillingDown/450.png|drill_3.png
 BossAnimation/P2Standing/1755.png|boss.png
 
+# Re-run to install the sounds too; the job now commits Motherload/Audio.
+
 # Main menu art
 MainMenu/229.jpg|menu_bg.png
 MainMenu/235.png|menu_title.png
