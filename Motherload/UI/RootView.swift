@@ -442,38 +442,82 @@ struct MenuView: View {
     @EnvironmentObject var model: GameViewModel
 
     var body: some View {
-        OverlayCard {
-            if let title = PixelArtFactory.bundledImage("menu_title") {
-                Image(uiImage: title)
-                    .resizable()
-                    .scaledToFit()
-                    .frame(maxWidth: 250)
-            } else {
-                Text("MOTHERLOAD")
-                    .font(.system(size: 36, weight: .black, design: .rounded))
-                    .foregroundColor(.orange)
-            }
-            Text("Dig for ore on Mars. Every foot pays, and every foot burns.")
-                .font(.subheadline)
-                .multilineTextAlignment(.center)
-                .foregroundColor(Color.white.opacity(0.8))
-            Button(model.hasSavedGame ? "Continue Digging" : "Start Digging") {
-                model.beginGame()
-            }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.large)
-            if model.hasSavedGame {
-                Button("New Game") {
-                    model.startNewGame()
+        ZStack {
+            Color.black.ignoresSafeArea()
+
+            VStack(spacing: 0) {
+                if let art = PixelArtFactory.bundledImage("menu_bg") {
+                    // The original's title art: the Motherload logo over the pod.
+                    Image(uiImage: art)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(maxWidth: .infinity)
+                } else {
+                    Text("MOTHERLOAD")
+                        .font(.system(size: 36, weight: .black, design: .rounded))
+                        .foregroundColor(.orange)
+                        .padding(.top, 60)
                 }
-                .buttonStyle(.bordered)
-                .controlSize(.large)
+                Spacer()
+                HStack(alignment: .bottom) {
+                    ZStack {
+                        if let monitor = PixelArtFactory.bundledImage("menu_title") {
+                            Image(uiImage: monitor)
+                                .resizable()
+                                .scaledToFit()
+                                .frame(width: 240, height: 158)
+                        }
+                        VStack(alignment: .leading, spacing: 8) {
+                            MenuChoice("NEW GAME") {
+                                model.startNewGame()
+                            }
+                            MenuChoice("LOAD GAME", dimmed: !model.hasSavedGame) {
+                                model.beginGame()
+                            }
+                            MenuChoice("INSTRUCTIONS") {
+                                model.showingHelp = true
+                            }
+                        }
+                        .offset(x: -18, y: 4)
+                    }
+                    Spacer()
+                    Text(version)
+                        .font(.system(size: 11, weight: .heavy, design: .monospaced))
+                        .foregroundColor(.white)
+                }
+                .padding(.horizontal, 16)
+                .padding(.bottom, 20)
             }
-            Text("Progress saves automatically each time you reach the surface.")
-                .font(.caption)
-                .multilineTextAlignment(.center)
-                .foregroundColor(.secondary)
         }
+    }
+
+    private var version: String {
+        let short = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.1"
+        return "v\(short)"
+    }
+}
+
+/// A green menu line inside the original's CRT monitor.
+struct MenuChoice: View {
+    private let title: String
+    private let dimmed: Bool
+    private let action: () -> Void
+
+    init(_ title: String, dimmed: Bool = false, action: @escaping () -> Void) {
+        self.title = title
+        self.dimmed = dimmed
+        self.action = action
+    }
+
+    var body: some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 14, weight: .heavy, design: .monospaced))
+                .foregroundColor(Color(red: 0.35, green: 0.95, blue: 0.35)
+                    .opacity(dimmed ? 0.35 : 1))
+        }
+        .buttonStyle(.plain)
+        .disabled(dimmed)
     }
 }
 
