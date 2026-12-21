@@ -751,6 +751,53 @@ enum PixelArtFactory {
         return texture
     }
 
+    /// The original's dust puff that lifts out of the hole as the drill cuts.
+    static func smoke() -> SKTexture {
+        texture("smoke", pixels: 8) { ctx, n in
+            ctx.setFillColor(rgb(214, 206, 196, 0.75).cgColor)
+            ctx.fillEllipse(in: CGRect(x: 1, y: 1, width: n - 2, height: n - 2))
+            ctx.setFillColor(rgb(160, 150, 138, 0.5).cgColor)
+            ctx.fillEllipse(in: CGRect(x: 2, y: 2, width: n - 4, height: n - 4))
+        }
+    }
+
+    /// A little chip of dirt the drill throws out.
+    static func chunk() -> SKTexture {
+        texture("chunk", pixels: 4) { ctx, n in
+            fill(ctx, 0, 0, n, n, rgb(120, 90, 62))
+            fill(ctx, 0, 0, n, 1, rgb(160, 124, 88))
+        }
+    }
+
+    /// The original's dirt chips: a sheet of 2 columns and 4 rows of 15×15
+    /// chips, which the loader slices. Falls back to the one drawn chip.
+    static func chunkFrames() -> [SKTexture] {
+        let key = "chunkFrames"
+        if let cached = framesCache[key] { return cached }
+
+        var frames: [SKTexture] = []
+        if let image = bundledImage("chunk"), let cg = image.cgImage {
+            let sheet = SKTexture(cgImage: cg)
+            sheet.filteringMode = .nearest
+            let cols = 2
+            let rows = 4
+            for row in 0..<rows {
+                for col in 0..<cols {
+                    let rect = CGRect(x: CGFloat(col) / CGFloat(cols),
+                                      y: CGFloat(row) / CGFloat(rows),
+                                      width: 1 / CGFloat(cols),
+                                      height: 1 / CGFloat(rows))
+                    let frame = SKTexture(rect: rect, in: sheet)
+                    frame.filteringMode = .nearest
+                    frames.append(frame)
+                }
+            }
+        }
+        if frames.isEmpty { frames = [chunk()] }
+        framesCache[key] = frames
+        return frames
+    }
+
     static func particle() -> SKTexture {
         texture("particle", pixels: 4) { ctx, n in
             fill(ctx, 0, 0, n, n, .white)

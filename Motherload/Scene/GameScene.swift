@@ -32,6 +32,7 @@ final class GameScene: SKScene {
     private var grounded = false
     private var drillTarget: Int?
     private var drillProgress: Double = 0
+    private var digDustTimer: Double = 0
     private var drillingLoop = false
     private var thrustingLoop = false
     private var lowFuelTimer: Double = 0
@@ -516,6 +517,13 @@ final class GameScene: SKScene {
                 tileNodes[index]?.alpha = CGFloat(1 - 0.5 * min(1, drillProgress))
             }
             model.consumeFuel(Tuning.drillFuelPerSecond * dt)
+            // Dust lifts out of the hole and chips of dirt fly off the drill.
+            digDustTimer -= dt
+            if digDustTimer <= 0 {
+                digDustTimer = 0.09
+                spawnDigDust()
+                spawnDirtChips()
+            }
             drilling = true
             if drillProgress >= 1 {
                 clearDrillTarget()
@@ -712,6 +720,7 @@ final class GameScene: SKScene {
         }
         drillTarget = nil
         drillProgress = 0
+        digDustTimer = 0
     }
 
     private func setDrillLoop(_ on: Bool) {
@@ -749,7 +758,10 @@ final class GameScene: SKScene {
                 if ore.isArtifact {
                     floatingText("+$\(ore.value) " + ore.displayName, at: center, color: ore.color)
                 } else {
-                    floatingText("+" + ore.displayName, at: center, color: ore.color)
+                    // The original pops the ore's cash value in yellow above its name.
+                    floatingText("\(ore.value)", at: CGPoint(x: center.x, y: center.y + 12),
+                                 color: .yellow)
+                    floatingText("+1 " + ore.displayName, at: center, color: ore.color)
                 }
                 AudioEngine.shared.play(.oreCollect)
             }
@@ -1007,6 +1019,42 @@ final class GameScene: SKScene {
             let fade = SKAction.fadeOut(withDuration: 0.5)
             let drop = SKAction.moveBy(x: 0, y: -26, duration: 0.5)
             particle.run(SKAction.sequence([SKAction.group([move, fade, drop]), SKAction.removeFromParent()]))
+        }
+    }
+
+    /// Grey dust that lifts out of the hole while the drill is cutting.
+    private func spawnDigDust() {
+        let dust = SKSpriteNode(texture: PixelArtFactory.smoke(), size: CGSize(width: 16, height: 16))
+        dust.alpha = 0.8
+        dust.position = CGPoint(x: podNode.position.x + CGFloat.random(in: -5...5),
+                                y: podNode.position.y + CGFloat.random(in: -4...4))
+        dust.zPosition = 29
+        worldNode.addChild(dust)
+
+        let drift = CGFloat.random(in: -12...12)
+        let lift = SKAction.moveBy(x: drift, y: CGFloat.random(in: 28...42), duration: 0.7)
+        let fade = SKAction.fadeOut(withDuration: 0.7)
+        dust.run(SKAction.sequence([SKAction.group([lift, fade]), SKAction.removeFromParent()]))
+    }
+
+    /// Little chips of dirt the drill throws out around the pod.
+    private func spawnDirtChips() {
+        let frames = PixelArtFactory.chunkFrames()
+        for _ in 0..<3 {
+            let chip = SKSpriteNode(texture: frames.randomElement(), size: CGSize(width: 6, height: 6))
+            chip.position = CGPoint(x: podNode.position.x + CGFloat.random(in: -6...6),
+                                    y: podNode.position.y + CGFloat.random(in: -6...6))
+            chip.zPosition = 29
+            chip.zRotation = CGFloat.random(in: 0..<(2 * CGFloat.pi))
+            worldNode.addChild(chip)
+
+            let angle = CGFloat.random(in: 0..<(2 * CGFloat.pi))
+            let throwOut = SKAction.moveBy(x: cos(angle) * 28, y: sin(angle) * 28, duration: 0.25)
+            let fall = SKAction.moveBy(x: 0, y: -32, duration: 0.4)
+            let fade = SKAction.fadeOut(withDuration: 0.4)
+            chip.run(SKAction.sequence([throwOut,
+                                        SKAction.group([fall, fade]),
+                                        SKAction.removeFromParent()]))
         }
     }
 
