@@ -188,10 +188,11 @@ final class GameScene: SKScene {
         setPodAnimation(.flying)
     }
 
-    /// Which animation the pod sprite plays: flying with its drill spinning, or
-    /// cutting down through the ground.
+    /// Which animation the pod sprite plays: flying with its rotor spinning,
+    /// cutting down through the ground, or the original's blade and drill
+    /// transitions as it rests at the surface and starts to dig.
     private enum PodAnimation: Equatable {
-        case flying, drilling
+        case flying, drilling, opening, ground, drillOut
     }
 
     private var podAnimation: PodAnimation?
@@ -205,10 +206,39 @@ final class GameScene: SKScene {
         guard wanted != podAnimation else { return }
         podAnimation = wanted
         podNode.removeAction(forKey: "pod")
-        let frames = wanted == .drilling ? PixelArtFactory.drillFrames() : PixelArtFactory.podFrames()
+        switch wanted {
+        case .flying:
+            loopPod(PixelArtFactory.podFrames(), time: 0.09)
+        case .drilling:
+            loopPod(PixelArtFactory.drillFrames(), time: 0.06)
+        case .ground:
+            loopPod(PixelArtFactory.groundFrames(), time: 0.11)
+        case .opening:
+            // The blades open out as the pod comes to rest at the surface.
+            podNode.run(SKAction.sequence([
+                SKAction.animate(with: PixelArtFactory.openFrames(),
+                                 timePerFrame: 0.045, resize: false, restore: false),
+                SKAction.repeatForever(SKAction.animate(with: PixelArtFactory.groundFrames(),
+                                                         timePerFrame: 0.11,
+                                                         resize: false,
+                                                         restore: true)),
+            ]), withKey: "pod")
+        case .drillOut:
+            // The drill comes out before the pod cuts down through the ground.
+            podNode.run(SKAction.sequence([
+                SKAction.animate(with: PixelArtFactory.drillOutFrames(),
+                                 timePerFrame: 0.05, resize: false, restore: false),
+                SKAction.repeatForever(SKAction.animate(with: PixelArtFactory.drillFrames(),
+                                                         timePerFrame: 0.06,
+                                                         resize: false,
+                                                         restore: true)),
+            ]), withKey: "pod")
+        }
+    }
+
+    private func loopPod(_ frames: [SKTexture], time: TimeInterval) {
         podNode.texture = frames[0]
         guard frames.count > 1 else { return }
-        let time: TimeInterval = wanted == .drilling ? 0.06 : 0.09
         podNode.run(SKAction.repeatForever(SKAction.animate(with: frames,
                                                             timePerFrame: time,
                                                             resize: false,
@@ -517,7 +547,18 @@ final class GameScene: SKScene {
         flameNode.isHidden = !thrusting || podArtHasFlame
         setDrillLoop(drilling)
         setThrustLoop(thrusting)
-        setPodAnimation(drilling ? .drilling : .flying)
+        if drilling {
+            // The drill comes out once, then keeps cutting.
+            if podAnimation != .drilling, podAnimation != .drillOut {
+                setPodAnimation(.drillOut)
+            }
+        } else if thrusting || !atSurface {
+            setPodAnimation(.flying)
+        } else if podAnimation == nil || podAnimation == .flying
+                    || podAnimation == .drilling || podAnimation == .drillOut {
+            // Coming to rest at the surface (or a shop) opens the blades.
+            setPodAnimation(.opening)
+        }
 
         if model.fuelFraction < 0.15 && !atSurface {
             lowFuelTimer -= dt

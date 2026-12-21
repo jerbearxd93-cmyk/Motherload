@@ -15,6 +15,7 @@ private struct ShopPanel<Content: View>: View {
     private let art: String
     private let aspect: CGFloat
     private let content: (CGSize) -> Content
+    @State private var shown = false
 
     init(art: String, aspect: CGFloat,
          @ViewBuilder content: @escaping (CGSize) -> Content) {
@@ -43,10 +44,17 @@ private struct ShopPanel<Content: View>: View {
                 }
                 .frame(width: width, height: height)
                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .scaleEffect(shown ? 1 : 0.8)
+                .opacity(shown ? 1 : 0)
             }
             .frame(width: geo.size.width, height: geo.size.height)
         }
         .ignoresSafeArea()
+        .onAppear {
+            withAnimation(.spring(response: 0.32, dampingFraction: 0.78)) {
+                shown = true
+            }
+        }
     }
 }
 

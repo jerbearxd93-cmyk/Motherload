@@ -450,6 +450,21 @@ enum PixelArtFactory {
         animation((0..<4).map { "drill_\($0)" }, fallback: pod())
     }
 
+    /// The drill coming out before the pod cuts down: nine frames.
+    static func drillOutFrames() -> [SKTexture] {
+        animation((0..<9).map { "drill_out_\($0)" }, fallback: pod())
+    }
+
+    /// The pod resting on the ground at the surface: eight frames.
+    static func groundFrames() -> [SKTexture] {
+        animation((0..<8).map { "ground_\($0)" }, fallback: pod())
+    }
+
+    /// The blades opening out as the pod comes to rest: twelve frames.
+    static func openFrames() -> [SKTexture] {
+        animation((0..<12).map { "open_\($0)" }, fallback: pod())
+    }
+
     /// The original's three animated explosions: 0 is the dynamite blast, 1 the
     /// bigger C4 blast, 2 the blast that clears the boss hall.
     static func explosionFrames(_ set: Int) -> [SKTexture] {

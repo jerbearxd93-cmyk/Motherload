@@ -146,3 +146,4 @@ UI/upgradesShop/Cargo/Leviathan Bay.jpg|upgrade_cargoBay_5.png
 
 # The blast, pod-break and guardian frames are listed in scripts/import_art.sh.
 # Re-run: install them for the animated explosions, hull breach and boss.
+# Also the pod's drill-out, ground and blade-opening frames.
