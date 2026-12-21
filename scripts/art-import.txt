@@ -53,6 +53,15 @@ PlayerAnimations/DrillingDown/448.png|drill_2.png
 PlayerAnimations/DrillingDown/450.png|drill_3.png
 BossAnimation/P2Standing/1755.png|boss.png
 
+# The original's flags on the surface row, plus the Treasure find.
+Blocks/Treasure.png|ore_treasure.png
+Blocks/Stalactite1.png|stalactite_0.png
+Blocks/Stalactite2.png|stalactite_1.png
+Blocks/Souls1.png|souls_0.png
+Blocks/Souls2.png|souls_1.png
+Blocks/Souls3.png|souls_2.png
+Blocks/Souls4.png|souls_3.png
+
 # Re-run to install the sounds too; the job now commits Motherload/Audio.
 
 # Main menu art

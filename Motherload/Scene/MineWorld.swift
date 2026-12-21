@@ -78,53 +78,95 @@ final class MineWorld {
 
     // MARK: - Generation
 
+    /// The original game's level generator: five rows of sky over a grass row,
+    /// the mine, a stalactite row, the blank boss hall, a row of souls and the
+    /// darkness at the very bottom.
     private static func generate(seed: UInt64) -> [Tile] {
         var rng = SeededGenerator(seed: seed)
         var grid = [Tile](repeating: Tile(kind: .empty), count: World.cols * World.rows)
 
         for row in 0..<World.rows {
-            let depth = World.feet(forRow: row)
             for col in 0..<World.cols {
                 let index = MineWorld.index(col: col, row: row)
-                if row >= World.bedrockRow {
-                    grid[index] = Tile(kind: .bedrock)
-                } else if row == 0 {
+                if row < World.surfaceRow {
+                    grid[index] = Tile(kind: .empty)
+                } else if row == World.surfaceRow {
                     grid[index] = Tile(kind: .dirt)
+                } else if row == World.stalactiteRow {
+                    grid[index] = Tile(kind: .stalactite)
+                } else if row > World.stalactiteRow, row < World.soulsRow {
+                    // The blank rows the original leaves open for the boss hall.
+                    grid[index] = Tile(kind: .empty)
+                } else if row == World.soulsRow {
+                    grid[index] = Tile(kind: .souls)
+                } else if row >= World.bedrockRow {
+                    grid[index] = Tile(kind: .bedrock)
                 } else {
-                    grid[index] = randomTile(depth: depth, rng: &rng)
+                    grid[index] = randomTile(row: row, rng: &rng)
                 }
-            }
-        }
-
-        // The boss chamber is an open hall at the bottom of the mine.
-        for row in Boss.chamberRow..<(Boss.chamberRow + Boss.chamberHeightRows) {
-            for col in 0..<World.cols {
-                grid[MineWorld.index(col: col, row: row)] = Tile(kind: .empty)
             }
         }
         return grid
     }
 
-    private static func randomTile(depth: Double, rng: inout SeededGenerator) -> Tile {
-        let roll = rng.nextUnit()
-        var edge = 0.0
+    /// Mostly dirt, one cell in four open, and deeper down rock, lava, gas and
+    /// the better minerals, as the original's generator rolls them.
+    private static func randomTile(row: Int, rng: inout SeededGenerator) -> Tile {
+        var value = 0
+        let mineralRate = 65
+        let height = Double(World.rows)
 
-        // Open caverns let the pod fly through the mine.
-        edge += 0.045
-        if roll < edge { return Tile(kind: .empty) }
+        if rng.nextInt(upperBound: 5) == 0 {
+            // Lucky: a mineral, a better one the luckier, or a rare find.
+            if rng.nextInt(upperBound: 5) == 0 {
+                if rng.nextInt(upperBound: 5) == 0 {
+                    if rng.nextInt(upperBound: 4) == 0 && row > 80 {
+                        value = rng.nextInt(upperBound: 4) + 16
+                    } else {
+                        value = min(rng.nextInt(upperBound: row / mineralRate) + 2 + 8, 15)
+                    }
+                } else {
+                    value = min(rng.nextInt(upperBound: row / mineralRate) + 2 + 7, 15)
+                }
+            } else {
+                value = min(rng.nextInt(upperBound: row / mineralRate) + 2 + 6, 15)
+            }
+        } else {
+            value = rng.nextInt(upperBound: 5) + 1
+            if Double(row) * 1.5 > height / 3 {
+                let chance = Int(((height - Double(row)) / height) * 15)
+                if rng.nextInt(upperBound: chance) == 0 {
+                    if Double(row) / 2 * 1.5 > height / 3, rng.nextInt(upperBound: 2) == 0 {
+                        if Double(row) / 3 * 1.5 > height / 3, rng.nextInt(upperBound: 2) == 0 {
+                            value = 31
+                        } else {
+                            value = 28 + rng.nextInt(upperBound: 3)
+                        }
+                    } else {
+                        value = 25 + rng.nextInt(upperBound: 3)
+                    }
+                }
+            }
+            if rng.nextInt(upperBound: 4) == 0 {
+                value = 0
+            }
+        }
+        return makeTile(for: value)
+    }
 
-        edge += depth > 120 ? 0.012 : 0
-        if roll < edge { return Tile(kind: .boulder) }
-
-        edge += depth > 300 ? 0.014 : 0
-        if roll < edge { return Tile(kind: .gas) }
-
-        edge += depth > 900 ? min(0.03, 0.01 + depth / 300_000) : 0
-        if roll < edge { return Tile(kind: .lava) }
-
-        let hardChance = min(0.55, 0.08 + depth / 9_000)
-        let kind: TileKind = rng.nextUnit() < hardChance ? .hardRock : .dirt
-        let ore = OreKind.roll(depth: depth, generator: &rng)
-        return Tile(kind: kind, ore: ore)
+    /// The original's block values: 1-5 dirt, 6-19 minerals and rare finds in
+    /// the order of its mineral list, 25-27 rock, 28-30 lava and 31 gas.
+    private static func makeTile(for value: Int) -> Tile {
+        switch value {
+        case 0: return Tile(kind: .empty)
+        case 1...5: return Tile(kind: .dirt)
+        case 6...19:
+            let ores = OreKind.allCases
+            return Tile(kind: .dirt, ore: ores[min(ores.count - 1, value - 6)])
+        case 25...27: return Tile(kind: .boulder)
+        case 28...30: return Tile(kind: .lava)
+        case 31: return Tile(kind: .gas)
+        default: return Tile(kind: .dirt)
+        }
     }
 }

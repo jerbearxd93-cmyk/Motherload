@@ -8,7 +8,8 @@
 import Foundation
 
 struct SaveData: Codable {
-    var version: Int = 1
+    /// Version 2 is the original 36 x 600 mine; older saves start a fresh mine.
+    var version: Int = 2
     var money: Int = 0
     var tiers: [String: Int] = [:]
     var consumables: [String: Int] = [:]
@@ -39,6 +40,17 @@ struct SaveData: Codable {
         muted = try c.decodeIfPresent(Bool.self, forKey: .muted) ?? false
         worldSeed = try c.decodeIfPresent(UInt64.self, forKey: .worldSeed) ?? 0
         minedTiles = try c.decodeIfPresent([Int].self, forKey: .minedTiles) ?? []
+
+        if version < 2 {
+            // The mine grew to the original's 36 x 600 rows to 10,000 feet and
+            // the transmissions were rewritten, so the old tunnels start over.
+            version = 2
+            worldSeed = 0
+            minedTiles = []
+            seenTransmissions = []
+            maxDepth = 0
+            defeatedBoss = false
+        }
     }
 }
 

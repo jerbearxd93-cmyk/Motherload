@@ -216,6 +216,35 @@ enum PixelArtFactory {
         }
     }
 
+    /// The original's stalactites hang over the boss hall, Stalactite1..2.
+    static func stalactite(_ variant: Int) -> SKTexture {
+        texture("stalactite_\(variant % 2)", pixels: 16) { ctx, n in
+            let base = [rgb(112, 84, 58), rgb(102, 76, 52)][variant % 2]
+            fill(ctx, 0, 0, n, n, base)
+            // earth with rock spikes hanging from the ceiling
+            for i in 0..<4 {
+                let x = 2 + i * 4
+                let depth = 5 + (i % 2) * 3
+                fill(ctx, x, 0, 2, depth, rgb(74, 74, 82))
+                fill(ctx, x, depth, 1, 2, rgb(96, 96, 106))
+            }
+            fill(ctx, 0, 0, n, 1, rgb(150, 118, 84, 0.30))
+        }
+    }
+
+    /// The original's row of souls sits under the boss hall, Souls1..4.
+    static func souls(_ variant: Int) -> SKTexture {
+        texture("souls_\(variant % 4)", pixels: 16) { ctx, n in
+            fill(ctx, 0, 0, n, n, rgb(64, 24, 28))
+            for i in 0..<6 {
+                let x = Int(hash(i, variant, 91) * 13)
+                let y = Int(hash(i, variant, 97) * 13)
+                fill(ctx, x, y, 3, 2, rgb(150, 44, 52, 0.8))
+            }
+            fill(ctx, 0, 0, n, 2, rgb(110, 32, 40, 0.6))
+        }
+    }
+
     static func gas() -> SKTexture {
         texture("gas", pixels: 16) { ctx, n in
             fill(ctx, 0, 0, n, n, rgb(78, 140, 88, 0.55))

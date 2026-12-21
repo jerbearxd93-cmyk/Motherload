@@ -83,12 +83,13 @@ final class GameScene: SKScene {
 
     private func buildSurface() {
         buildMothership()
+        let ground = World.yTop(forRow: World.surfaceRow)
         for kind in BuildingKind.allCases {
             let footprint = PixelArtFactory.buildingTiles(kind)
             let size = CGSize(width: footprint.width * tile, height: footprint.height * tile)
             let building = SKSpriteNode(texture: PixelArtFactory.building(kind), size: size)
             building.anchorPoint = CGPoint(x: 0.5, y: 0)
-            building.position = CGPoint(x: CGFloat(kind.column) * tile + tile / 2, y: 0)
+            building.position = CGPoint(x: (kind.column + 0.5) * tile, y: ground)
             building.zPosition = 5
 
             let label = SKLabelNode(fontNamed: "Menlo-Bold")
@@ -111,7 +112,7 @@ final class GameScene: SKScene {
         let ship = SKSpriteNode(texture: texture,
                                 size: CGSize(width: width, height: width * 88 / 300))
         ship.anchorPoint = CGPoint(x: 0.5, y: 1)
-        ship.position = CGPoint(x: surfaceSpawn.x, y: tile * 4)
+        ship.position = CGPoint(x: World.widthPoints / 2, y: 0)
         ship.zPosition = -5
         worldNode.addChild(ship)
     }
@@ -168,12 +169,14 @@ final class GameScene: SKScene {
                     withKey: "pod")
     }
 
+    /// Where the pod starts, in the air above the surface grass row.
     private var surfaceSpawn: CGPoint {
-        CGPoint(x: CGFloat(20) * tile + tile / 2, y: 40)
+        CGPoint(x: CGFloat(18) * tile + tile / 2,
+                y: World.yTop(forRow: World.surfaceRow) + tile * 2)
     }
 
     private var isAtSurface: Bool {
-        podNode.position.y > -tile / 2
+        podNode.position.y > World.yTop(forRow: World.surfaceRow)
     }
 
     private var chamberTop: CGFloat { -CGFloat(Boss.chamberRow) * tile }
@@ -618,7 +621,7 @@ final class GameScene: SKScene {
         velocity = .zero
         grounded = false
         let x = CGFloat.random(in: tile...(World.widthPoints - tile))
-        podNode.position = CGPoint(x: x, y: 40)
+        podNode.position = CGPoint(x: x, y: surfaceSpawn.y)
         cameraNode.position = podNode.position
         autosaveDirty = true
         AudioEngine.shared.play(.transmission, volume: 0.6)
@@ -685,7 +688,7 @@ final class GameScene: SKScene {
         let variant = (col * 7 + row * 13) % 5
         switch cell.kind {
         case .dirt:
-            if row == 0 {
+            if row == World.surfaceRow {
                 return PixelArtFactory.surfaceGround(variant, underBuilding: isUnderBuilding(col))
             }
             return PixelArtFactory.dirt(variant)
@@ -699,8 +702,14 @@ final class GameScene: SKScene {
             return PixelArtFactory.lava(variant)
         case .bedrock:
             return PixelArtFactory.bedrock()
+        case .stalactite:
+            return PixelArtFactory.stalactite(variant)
+        case .souls:
+            return PixelArtFactory.souls(variant)
         case .empty:
-            if row >= Boss.chamberRow {
+            // The sky and the blank boss hall stay open; dug cells get the
+            // original's earth-wall backdrop.
+            if row < World.surfaceRow || row >= Boss.chamberRow {
                 return PixelArtFactory.blank()
             }
             return PixelArtFactory.tunnel(tunnelCode(col: col, row: row))
@@ -727,7 +736,8 @@ final class GameScene: SKScene {
     private func isUnderBuilding(_ col: Int) -> Bool {
         for kind in BuildingKind.allCases {
             let footprint = PixelArtFactory.buildingTiles(kind)
-            let minCol = kind.column - Int(footprint.width) / 2
+            let centre = kind.column + 0.5
+            let minCol = Int(floor(centre - footprint.width / 2))
             let maxCol = minCol + Int(footprint.width) - 1
             if col >= minCol, col <= maxCol { return true }
         }
@@ -758,7 +768,7 @@ final class GameScene: SKScene {
             return UIColor(red: 0.4, green: 0.9, blue: 0.5, alpha: 1)
         case .lava:
             return UIColor(red: 1, green: 0.5, blue: 0.15, alpha: 1)
-        case .bedrock:
+        case .bedrock, .stalactite, .souls:
             return .gray
         }
     }
@@ -840,7 +850,11 @@ final class GameScene: SKScene {
 
     private func nearBuilding(atSurface: Bool, x: CGFloat) -> BuildingKind? {
         guard atSurface else { return nil }
-        return BuildingKind.allCases.first { abs(x - (CGFloat($0.column) * tile + tile / 2)) < 56 }
+        return BuildingKind.allCases.first { kind in
+            let footprint = PixelArtFactory.buildingTiles(kind)
+            let centre = (kind.column + 0.5) * tile
+            return abs(x - centre) < footprint.width * tile / 2 + 12
+        }
     }
 
     // MARK: - Boss

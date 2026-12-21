@@ -15,31 +15,38 @@ enum World {
     /// Size of one grid cell in points.
     static let tile: CGFloat = 30
     /// How many cells wide the mine is.
-    static let cols: Int = 40
-    /// Feet of depth represented by one cell.
-    static let feetPerTile: CGFloat = 20
+    static let cols: Int = 36
+    /// Rows of sky above the surface grass row.
+    static let surfaceRow: Int = 5
+    /// Feet of depth represented by one cell: the original mine is 10,000 feet.
+    static let feetPerTile: CGFloat = 10_000.0 / 600.0
     /// Deepest point of the mine.
-    static let maxFeet: Double = 7000
-    /// Row above which everything is bedrock (the floor of the world).
-    static let bedrockRow: Int = 350
+    static let maxFeet: Double = 10_000
+    /// The stalactite row that hangs over the boss hall.
+    static let stalactiteRow: Int = 588
+    /// The row of souls under the boss hall.
+    static let soulsRow: Int = 595
+    /// Row where the floor of the world, the original's darkness, begins.
+    static let bedrockRow: Int = 596
     /// Total rows, including the bedrock floor.
-    static let rows: Int = 354
+    static let rows: Int = 600
 
     static var widthPoints: CGFloat { CGFloat(cols) * tile }
     static var heightPoints: CGFloat { CGFloat(rows) * tile }
 
-    /// Top edge (in scene coordinates) of a row. Row 0 starts just below the surface.
+    /// Top edge (in scene coordinates) of a row. Row 0 is the top of the sky.
     static func yTop(forRow row: Int) -> CGFloat { -CGFloat(row) * tile }
 
     static func row(forY y: CGFloat) -> Int { Int(floor(-y / tile)) }
     static func col(forX x: CGFloat) -> Int { Int(floor(x / tile)) }
 
+    /// Depth in feet below the surface grass row.
     static func feet(forY y: CGFloat) -> Double {
-        max(0, Double(-y / tile) * Double(feetPerTile))
+        max(0, (Double(-y / tile) - Double(surfaceRow)) * Double(feetPerTile))
     }
 
     static func feet(forRow row: Int) -> Double {
-        (Double(row) + 0.5) * Double(feetPerTile)
+        max(0, (Double(row) + 0.5 - Double(surfaceRow)) * Double(feetPerTile))
     }
 }
 
@@ -53,13 +60,15 @@ enum TileKind: Int, Codable {
     case gas = 4
     case lava = 5
     case bedrock = 6
+    case stalactite = 7
+    case souls = 8
 
     var isSolid: Bool { self != .empty }
 
     var drillable: Bool {
         switch self {
         case .dirt, .hardRock, .gas, .lava: return true
-        case .empty, .boulder, .bedrock: return false
+        case .empty, .boulder, .bedrock, .stalactite, .souls: return false
         }
     }
 
@@ -69,7 +78,7 @@ enum TileKind: Int, Codable {
         case .hardRock: return 2.6
         case .gas: return 0.55
         case .lava: return 1.7
-        case .boulder, .bedrock, .empty: return 999
+        case .boulder, .bedrock, .stalactite, .souls, .empty: return 999
         }
     }
 }
@@ -111,8 +120,8 @@ enum OreKind: String, Codable, CaseIterable, Identifiable {
     case amazonite
     case dinosaurBones
     case treasure
-    case religiousArtifact
     case martianSkeleton
+    case religiousArtifact
 
     var id: String { rawValue }
 
@@ -542,13 +551,14 @@ enum BuildingKind: String, Codable, CaseIterable, Identifiable {
         }
     }
 
-    /// Column of the building on the surface.
-    var column: Int {
+    /// Column of the building on the surface, at the original game's shops:
+    /// the fuel station on the left, then the processor, junk shop and upgrader.
+    var column: CGFloat {
         switch self {
-        case .fuelStation: return 5
-        case .mineralProcessor: return 13
-        case .junkShop: return 26
-        case .upgradeShop: return 34
+        case .fuelStation: return 4
+        case .mineralProcessor: return 11.5
+        case .junkShop: return 23.5
+        case .upgradeShop: return 31
         }
     }
 }
@@ -580,39 +590,39 @@ enum Transmissions {
 
         Don't forget to refuel - Good Luck!
         """),
-        Transmission(id: 1, depth: 350, speaker: "Mr. Natas", picture: "dialog_natas", message: """
+        Transmission(id: 1, depth: 500, speaker: "Mr. Natas", picture: "dialog_natas", message: """
         Good!  I see you're adapting well to the Martian soil!
 
         Here's a little something to help you on your way.
         """),
-        Transmission(id: 2, depth: 700, speaker: "Mr. Natas", picture: "dialog_natas", message: """
+        Transmission(id: 2, depth: 1_000, speaker: "Mr. Natas", picture: "dialog_natas", message: """
         Congratulations on reaching a depth of 1000 ft!  I've wired you a bonus for your excellent work.
 
         We're picking up some heavy vibrations from the planet core - They seem to be causing some earthquakes.  They also seem to be causing some garbled and misdirected transmissions - just ignore them.
 
         Keep up the good work!
         """),
-        Transmission(id: 3, depth: 1_225, speaker: "Unidentified Source", picture: "dialog_static", message: """
+        Transmission(id: 3, depth: 1_750, speaker: "Unidentified Source", picture: "dialog_static", message: """
 
         The eyes... oh my god, THE EYES!!!
         """),
-        Transmission(id: 4, depth: 1_470, speaker: "Martian Digging Pod #3422-2", picture: "dialog_miner", message: """
+        Transmission(id: 4, depth: 2_100, speaker: "Martian Digging Pod #3422-2", picture: "dialog_miner", message: """
         I'm suprised to find another signal around here... I'm the only miner who hasn't disappeared in the past three years.  Next week, I finally get to retire, wealthy, to the moons of jupiter with my wife and three daughters.
         """),
-        Transmission(id: 5, depth: 1_750, speaker: "Unidentified Source", picture: "dialog_static", message: """
+        Transmission(id: 5, depth: 2_500, speaker: "Unidentified Source", picture: "dialog_static", message: """
         Is anyone there?!  I need help badly!!  I can't feel my legs - Oh god, he's coming back..
 
         OH NO!! PLEASE HELP ME!!! AAAHHHHGGGK!.
         """),
-        Transmission(id: 6, depth: 2_170, speaker: "Martian Digging Pod #3422-2", picture: "dialog_miner", message: """
+        Transmission(id: 6, depth: 3_100, speaker: "Martian Digging Pod #3422-2", picture: "dialog_miner", message: """
         How are you making out, kid? I know you're new here, so I though I'd give you a tip; make sure you don't neglect your radiator.  I ran into a Lava pocket a few moments ago, but my twin turbines dissipated the heat amazingly and my hull was barely damaged - Probably saved my life.
         """),
-        Transmission(id: 7, depth: 2_450, speaker: "Mr. Natas", picture: "dialog_natas", message: """
+        Transmission(id: 7, depth: 3_500, speaker: "Mr. Natas", picture: "dialog_natas", message: """
         Once again, congratulations!  You've made it farther than even I anticipated...
 
         Anyways, I've sent you another bonus. One more thing - Your altimeter is only rated for a depth of around 6000 ft.  After that, you'll need to turn back. Really - it's just too dangerous.
         """),
-        Transmission(id: 8, depth: 2_870, speaker: "Martian Digging Pod #3422-2", picture: "dialog_miner", message: """
+        Transmission(id: 8, depth: 4_100, speaker: "Martian Digging Pod #3422-2", picture: "dialog_miner", message: """
         Trapped... in a crevasse.
 
         Earthquake damaged my drill and I'm out fuel.
@@ -623,25 +633,25 @@ enum Transmissions {
 
         what? YOU!?? what are you doing dow-AAARGH!
         """),
-        Transmission(id: 9, depth: 3_150, speaker: "Martian Digging Pod #10043", picture: "dialog_static", message: """
+        Transmission(id: 9, depth: 4_500, speaker: "Martian Digging Pod #10043", picture: "dialog_static", message: """
         Oh BABY!!! THIS IS IT!!! I HIT THE MOTHERLOAD!!!!! I'm rich, I'm FILTHY rich!!
 
         Hey, what the!??  NO!   IT CAN'T BE!!!!  OH GOD!!
         """),
-        Transmission(id: 10, depth: 4_340, speaker: "Mr. Natas", picture: "dialog_natas", message: """
+        Transmission(id: 10, depth: 6_200, speaker: "Mr. Natas", picture: "dialog_natas", message: """
         You are violating the terms of your employment!  Turn back immediately!
         """),
-        Transmission(id: 11, depth: 4_900, speaker: "Mr. Natas", picture: "dialog_natas", message: """
+        Transmission(id: 11, depth: 7_000, speaker: "Mr. Natas", picture: "dialog_natas", message: """
         Return to the surface immediately or you'll be terminated... er... as in fired!
         """),
-        Transmission(id: 12, depth: 6_720, speaker: "Mr. Natas", picture: "dialog_natas", message: """
+        Transmission(id: 12, depth: 9_742, speaker: "Mr. Natas", picture: "dialog_natas", message: """
         HAHAHA!! YOU FOOL!!!
 
         I told you to turn back... now I have no choice but to kill you.  You've served my factories well, but I think I'll take my machine, my money, and your pathetic life now.
 
         SEE YOU IN HELL!!!
         """),
-        Transmission(id: 13, depth: 6_990, speaker: "Mr. Natas", picture: "dialog_natas", message: """
+        Transmission(id: 13, depth: 9_790, speaker: "Mr. Natas", picture: "dialog_natas", message: """
         MWAHAHAHA!  Imbecile!!
 
         You really think you can defeat me?
@@ -659,8 +669,9 @@ enum Boss {
     static let health: Double = 140
     static let bounty: Int = 250_000
     static let contactDamage: Double = 18
-    static let chamberRow: Int = 336
-    static let chamberHeightRows: Int = 12
+    /// The boss hall is the original's blank rows under the stalactites.
+    static let chamberRow: Int = 589
+    static let chamberHeightRows: Int = 6
 }
 
 // MARK: - Physics tuning
