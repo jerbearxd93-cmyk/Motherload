@@ -27,6 +27,7 @@ enum Sound: Hashable {
     case gasBurst
     case lavaHiss
     case drillHit
+    case type
 }
 
 enum LoopSound: Hashable, CaseIterable {
@@ -258,6 +259,7 @@ final class AudioEngine: ObservableObject {
         case .gasBurst: return nil
         case .lavaHiss: return "sfx_lava"
         case .drillHit: return "sfx_clink"
+        case .type: return "sfx_type"
         }
     }
 
@@ -471,6 +473,17 @@ final class AudioEngine: ObservableObject {
             let tone: Double = sin(2.0 * Double.pi * 260.0 * t) * 0.25
             let envelope: Double = pow(1.0 - progress, 3.0)
             return Float((click + tone) * envelope)
+        }
+
+        // The transmission's key clicks, one every third character: a quick
+        // high blip that stands in until the original's file plays.
+        let typeDuration: Double = 0.035
+        fxBuffers[.type] = makeBuffer(duration: typeDuration) { t in
+            let progress: Double = t / typeDuration
+            let click: Double = AudioEngine.noise(t, seed: 9.13) * 0.55
+            let tone: Double = sin(2.0 * Double.pi * 1_900.0 * t) * 0.35
+            let envelope: Double = pow(1.0 - progress, 2.0)
+            return Float((click + tone) * envelope * 0.6)
         }
     }
 
