@@ -48,17 +48,17 @@ jobs:
               if curl -fsSL --max-time 60 "$api/streams/ODyjav1ZGNc" -o video-review/piped.json; then break; fi
             done
             python3 - <<'PY'
-import json, subprocess
-data = json.load(open("video-review/piped.json"))
-streams = [s for s in data.get("videoStreams", [])
-           if s.get("videoOnly") is False and (s.get("height") or 0) <= 480]
-streams.sort(key=lambda s: -(s.get("height") or 0))
-if not streams:
-    raise SystemExit("No stream found")
-print("Piped stream:", streams[0].get("quality"))
-subprocess.run(["curl", "-fL", "--retry", "3", "-o", "video-review/source.mkv",
-                streams[0]["url"]], check=True)
-PY
+          import json, subprocess
+          data = json.load(open("video-review/piped.json"))
+          streams = [s for s in data.get("videoStreams", [])
+                     if s.get("videoOnly") is False and (s.get("height") or 0) <= 480]
+          streams.sort(key=lambda s: -(s.get("height") or 0))
+          if not streams:
+              raise SystemExit("No stream found")
+          print("Piped stream:", streams[0].get("quality"))
+          subprocess.run(["curl", "-fL", "--retry", "3", "-o", "video-review/source.mkv",
+                          streams[0]["url"]], check=True)
+          PY
           fi
           test -s video-review/source.mkv
           yt-dlp --no-progress --skip-download --print "%(title)s" --print "%(duration)s" \

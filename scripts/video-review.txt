@@ -4,4 +4,5 @@ cover the run in nine minute pages, and start_01 covers the first minute.
 Push a change to this file to run it again.
 
 Run 2: yt-dlp hit YouTube's bot check; install deno and ask the TV client,
-with Piped as the fallback.
+with Piped as the fallback. The heredoc was flush left, which broke the YAML
+and stopped the workflow from being picked up: indent it with the block.
