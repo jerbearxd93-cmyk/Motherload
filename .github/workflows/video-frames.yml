@@ -1,0 +1,71 @@
+name: Video frames
+
+# Cuts contact sheets out of the Motherload full-game video so the port can be
+# compared with it section by section. Run by pushing a change to
+# scripts/video-review.txt.
+on:
+  push:
+    paths:
+      - "scripts/video-review.txt"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: video-frames
+  cancel-in-progress: false
+
+jobs:
+  frames:
+    name: Extract frames from the Motherload video
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Install yt-dlp and ffmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+          python3 -m pip install --quiet yt-dlp
+
+      - name: Download the video
+        run: |
+          set -euo pipefail
+          mkdir -p video-review
+          yt-dlp --no-progress -f "bv*[height<=480][ext=mp4]/b[height<=480]/b" \
+            -o "video-review/source.mkv" "https://youtu.be/ODyjav1ZGNc"
+          yt-dlp --no-progress --skip-download --print "%(title)s" --print "%(duration)s" \
+            --print "%(description)s" "https://youtu.be/ODyjav1ZGNc" > video-review/info.txt || true
+          ls -l video-review
+
+      - name: Cut contact sheets
+        run: |
+          set -euo pipefail
+          SRC=video-review/source.mkv
+          # One frame every 45 seconds, 3 x 4 to a sheet: each sheet covers
+          # nine minutes, so the 72 minute run is nine sheets.
+          ffmpeg -hide_banner -loglevel error -i "$SRC" \
+            -vf "fps=1/45,scale=480:-1,tile=3x4:padding=4:margin=4" \
+            video-review/sheet_%02d.png
+          # The first minute in detail: the title screen and the first menu.
+          ffmpeg -hide_banner -loglevel error -ss 0 -t 60 -i "$SRC" \
+            -vf "fps=1/4,scale=480:-1,tile=3x5:padding=4:margin=4" \
+            video-review/start_%02d.png
+          ls -l video-review
+          rm -f "$SRC"
+
+      - name: Commit the frames
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add video-review
+          if git diff --cached --quiet; then
+            echo "Nothing new"
+          else
+            git commit -m "Extract contact sheets from the Motherload full game video"
+            git push
+          fi

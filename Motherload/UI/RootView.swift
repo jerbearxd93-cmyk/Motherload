@@ -442,58 +442,88 @@ struct MenuView: View {
     @EnvironmentObject var model: GameViewModel
 
     var body: some View {
-        ZStack {
-            Color.black.ignoresSafeArea()
+        GeometryReader { geo in
+            let monitorWidth = min(geo.size.width - 24, 380)
+            let monitorHeight = monitorWidth * 142 / 215
+            ZStack {
+                Color.black
+                StarField()
 
-            VStack(spacing: 0) {
                 if let art = PixelArtFactory.bundledImage("menu_bg") {
                     // The original's title art: the Motherload logo over the pod.
                     Image(uiImage: art)
                         .resizable()
                         .scaledToFit()
-                        .frame(maxWidth: .infinity)
+                        .frame(width: geo.size.width)
+                        .frame(width: geo.size.width, height: geo.size.height, alignment: .top)
                 } else {
                     Text("MOTHERLOAD")
-                        .font(.system(size: 36, weight: .black, design: .rounded))
+                        .font(.system(size: 40, weight: .black, design: .rounded))
                         .foregroundColor(.orange)
-                        .padding(.top, 60)
+                        .padding(.top, 70)
+                        .frame(width: geo.size.width, height: geo.size.height, alignment: .top)
                 }
-                Spacer()
-                HStack(alignment: .bottom) {
-                    ZStack {
-                        if let monitor = PixelArtFactory.bundledImage("menu_title") {
-                            Image(uiImage: monitor)
-                                .resizable()
-                                .scaledToFit()
-                                .frame(width: 240, height: 158)
-                        }
-                        VStack(alignment: .leading, spacing: 8) {
-                            MenuChoice("NEW GAME") {
-                                model.startNewGame()
-                            }
-                            MenuChoice("LOAD GAME", dimmed: !model.hasSavedGame) {
-                                model.beginGame()
-                            }
-                            MenuChoice("INSTRUCTIONS") {
-                                model.showingHelp = true
-                            }
-                        }
-                        .offset(x: -18, y: 4)
+
+                // The original's CRT monitor holding the menu, as large as fits.
+                ZStack {
+                    if let monitor = PixelArtFactory.bundledImage("menu_title") {
+                        Image(uiImage: monitor)
+                            .resizable()
+                            .scaledToFit()
+                            .frame(width: monitorWidth, height: monitorHeight)
                     }
-                    Spacer()
-                    Text(version)
-                        .font(.system(size: 11, weight: .heavy, design: .monospaced))
-                        .foregroundColor(.white)
+                    VStack(alignment: .leading, spacing: 10) {
+                        MenuChoice("NEW GAME") {
+                            model.startNewGame()
+                        }
+                        MenuChoice("LOAD GAME", dimmed: !model.hasSavedGame) {
+                            model.beginGame()
+                        }
+                        MenuChoice("INSTRUCTIONS") {
+                            model.showingHelp = true
+                        }
+                    }
+                    .offset(x: -monitorWidth * 0.086, y: monitorHeight * 0.071)
                 }
-                .padding(.horizontal, 16)
-                .padding(.bottom, 20)
+                .frame(width: monitorWidth, height: monitorHeight)
+                .padding(.leading, 8)
+                .padding(.bottom, 10)
+                .frame(width: geo.size.width, height: geo.size.height, alignment: .bottomLeading)
+
+                Text(version)
+                    .font(.system(size: 13, weight: .heavy, design: .monospaced))
+                    .foregroundColor(.white)
+                    .padding(.trailing, 14)
+                    .padding(.bottom, 14)
+                    .frame(width: geo.size.width, height: geo.size.height, alignment: .bottomTrailing)
             }
+            .frame(width: geo.size.width, height: geo.size.height)
         }
+        .ignoresSafeArea()
     }
 
     private var version: String {
         let short = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.1"
         return "v\(short)"
+    }
+}
+
+/// The dark sky behind the title screen, filled with the original's stars.
+struct StarField: View {
+    var body: some View {
+        Canvas { context, size in
+            context.fill(Path(CGRect(origin: .zero, size: size)),
+                         with: .color(Color(red: 0.02, green: 0.02, blue: 0.06)))
+            for index in 0..<170 {
+                let x = CGFloat((index * 7919) % 1000) / 1000 * size.width
+                let y = CGFloat((index * 104_729) % 1000) / 1000 * size.height
+                let radius: CGFloat = index % 9 == 0 ? 1.5 : 0.8
+                let alpha: Double = index % 3 == 0 ? 0.85 : 0.45
+                let rect = CGRect(x: x, y: y, width: radius * 2, height: radius * 2)
+                context.fill(Path(ellipseIn: rect), with: .color(.white.opacity(alpha)))
+            }
+        }
+        .ignoresSafeArea()
     }
 }
 
@@ -512,7 +542,7 @@ struct MenuChoice: View {
     var body: some View {
         Button(action: action) {
             Text(title)
-                .font(.system(size: 14, weight: .heavy, design: .monospaced))
+                .font(.system(size: 20, weight: .heavy, design: .monospaced))
                 .foregroundColor(Color(red: 0.35, green: 0.95, blue: 0.35)
                     .opacity(dimmed ? 0.35 : 1))
         }

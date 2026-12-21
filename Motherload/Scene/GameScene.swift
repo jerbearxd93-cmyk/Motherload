@@ -168,6 +168,8 @@ final class GameScene: SKScene {
     /// True when the bundled pod frames already draw the thruster flame.
     private var podArtHasFlame = false
     private var podBreaking = false
+    /// The angle the pod sprite has turned to, in radians.
+    private var podFacing: CGFloat = 0
 
     private func setPodAnimation(_ wanted: PodAnimation) {
         guard wanted != podAnimation else { return }
@@ -411,9 +413,20 @@ final class GameScene: SKScene {
             model.consumeFuel(Tuning.idleFuelPerSecond * dt)
         }
 
+        // The pod turns to face the ground it cuts, and leans into level
+        // flight, as the original's pod sprite does.
+        var facing: CGFloat = -input.dx * 0.17
         var drilling = false
         if model.fuel > 0.01, let candidate = drillCandidate(input) {
             let index = MineWorld.index(col: candidate.col, row: candidate.row)
+            let targetX = tileCenter(col: candidate.col, row: candidate.row).x
+            if targetX > podNode.position.x + 2 {
+                facing = .pi / 2
+            } else if targetX < podNode.position.x - 2 {
+                facing = -.pi / 2
+            } else {
+                facing = 0
+            }
             if drillTarget != index {
                 clearDrillTarget()
                 drillTarget = index
@@ -449,6 +462,9 @@ final class GameScene: SKScene {
             if let aligned { podNode.position = aligned }
             clearDrillTarget()
         }
+
+        podFacing += (facing - podFacing) * min(1, step * 10)
+        podNode.zRotation = podFacing
 
         // Movement against the grid.
         let (moved, landing) = sweep(podNode.position,
