@@ -52,3 +52,83 @@ PlayerAnimations/DrillingDown/446.png|drill_1.png
 PlayerAnimations/DrillingDown/448.png|drill_2.png
 PlayerAnimations/DrillingDown/450.png|drill_3.png
 BossAnimation/P2Standing/1755.png|boss.png
+
+# Main menu art
+MainMenu/229.jpg|menu_bg.png
+MainMenu/235.png|menu_title.png
+
+# Dialog portraits and frames (Mr. Natas, a miner, static)
+UI/Transmissions/natas.png|dialog_natas.png
+UI/Transmissions/miner.png|dialog_miner.png
+UI/Transmissions/static.png|dialog_static.png
+UI/Transmissions/849.png|dialog_frame_0.png
+UI/Transmissions/857.png|dialog_frame_1.png
+UI/Transmissions/859.png|dialog_frame_2.png
+
+# End-of-run screens
+UI/WinScreen/935.png|win_screen.png
+UI/DeathScreen/829.png|death_screen_0.png
+UI/DeathScreen/831.png|death_screen_1.png
+
+# Interface buttons and shop panels
+UI/HUD/Inv.png|hud_inventory.png
+UI/HUD/Help.png|hud_help.png
+UI/HUD/Options.png|hud_options.png
+UI/fuelShop/Main.png|shop_fuel.png
+UI/itemShop/Main.png|shop_items.png
+UI/upgradesShop/Main.png|shop_upgrades.png
+UI/SellShop/Menu.png|shop_sell.png
+
+# Ore icons for the cargo bay
+MineralsInCargo/Ironium.jpg|cargo_ironium.png
+MineralsInCargo/Bronzium.jpg|cargo_bronzium.png
+MineralsInCargo/Silverium.jpg|cargo_silverium.png
+MineralsInCargo/Goldium.jpg|cargo_goldium.png
+MineralsInCargo/Platinium.jpg|cargo_platinum.png
+MineralsInCargo/Einsteinium.jpg|cargo_einsteinium.png
+MineralsInCargo/Emerald.jpg|cargo_emerald.png
+MineralsInCargo/Ruby.jpg|cargo_ruby.png
+MineralsInCargo/Diamond.jpg|cargo_diamond.png
+MineralsInCargo/Amazonite.jpg|cargo_amazonite.png
+
+# Upgrade shop pictures, one per tier, stock part first
+UI/upgradesShop/Drill/Stock Drill.jpg|upgrade_drill_0.png
+UI/upgradesShop/Drill/Silvide Drill.jpg|upgrade_drill_1.png
+UI/upgradesShop/Drill/Goldium Drill.jpg|upgrade_drill_2.png
+UI/upgradesShop/Drill/Emerald Drill.jpg|upgrade_drill_3.png
+UI/upgradesShop/Drill/Ruby Drill.jpg|upgrade_drill_4.png
+UI/upgradesShop/Drill/Diamond Drill.jpg|upgrade_drill_5.png
+UI/upgradesShop/Drill/Amazonite Drill.jpg|upgrade_drill_6.png
+UI/upgradesShop/Hull/Stock Hull.jpg|upgrade_hull_0.png
+UI/upgradesShop/Hull/Ironium Hull.jpg|upgrade_hull_1.png
+UI/upgradesShop/Hull/Bronzium Hull.jpg|upgrade_hull_2.png
+UI/upgradesShop/Hull/Steel Hull.jpg|upgrade_hull_3.png
+UI/upgradesShop/Hull/Platinium Hull.jpg|upgrade_hull_4.png
+UI/upgradesShop/Hull/Einsteinium Hull.jpg|upgrade_hull_5.png
+UI/upgradesShop/Hull/Energy-Shielded Hull.jpg|upgrade_hull_6.png
+UI/upgradesShop/Engine/Stock Engine.jpg|upgrade_engine_0.png
+UI/upgradesShop/Engine/V4 1600 cc.jpg|upgrade_engine_1.png
+UI/upgradesShop/Engine/V4 2.0 Ltr Turbo.jpg|upgrade_engine_2.png
+UI/upgradesShop/Engine/V6 3.8 Ltr.jpg|upgrade_engine_3.png
+UI/upgradesShop/Engine/V8 Supercharged 5.0 Ltr.jpg|upgrade_engine_4.png
+UI/upgradesShop/Engine/V12 6.0 Ltr.jpg|upgrade_engine_5.png
+UI/upgradesShop/Engine/V16 Jag Engine.jpg|upgrade_engine_6.png
+UI/upgradesShop/Fuel/Micro Tank.jpg|upgrade_fuelTank_0.png
+UI/upgradesShop/Fuel/Medium Tank.jpg|upgrade_fuelTank_1.png
+UI/upgradesShop/Fuel/Huge Tank.jpg|upgrade_fuelTank_2.png
+UI/upgradesShop/Fuel/Gigantic Tank.jpg|upgrade_fuelTank_3.png
+UI/upgradesShop/Fuel/Titanic Tank.jpg|upgrade_fuelTank_4.png
+UI/upgradesShop/Fuel/Leviathan Tank.jpg|upgrade_fuelTank_5.png
+UI/upgradesShop/Fuel/Liquid Compression Tank.jpg|upgrade_fuelTank_6.png
+UI/upgradesShop/Radiator/Stock Fan.jpg|upgrade_radiator_0.png
+UI/upgradesShop/Radiator/Dual Fans.jpg|upgrade_radiator_1.png
+UI/upgradesShop/Radiator/Single Turbine.jpg|upgrade_radiator_2.png
+UI/upgradesShop/Radiator/Dual Turbines.jpg|upgrade_radiator_3.png
+UI/upgradesShop/Radiator/Puron Cooling.jpg|upgrade_radiator_4.png
+UI/upgradesShop/Radiator/Tri-Turbine Freon Array.jpg|upgrade_radiator_5.png
+UI/upgradesShop/Cargo/Micro Bay.jpg|upgrade_cargoBay_0.png
+UI/upgradesShop/Cargo/Medium Bay.jpg|upgrade_cargoBay_1.png
+UI/upgradesShop/Cargo/Huge Bay.jpg|upgrade_cargoBay_2.png
+UI/upgradesShop/Cargo/Gigantic Bay.jpg|upgrade_cargoBay_3.png
+UI/upgradesShop/Cargo/Titanic Bay.jpg|upgrade_cargoBay_4.png
+UI/upgradesShop/Cargo/Leviathan Bay.jpg|upgrade_cargoBay_5.png

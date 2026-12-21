@@ -35,4 +35,52 @@ for n in $(seq 101 121) $(seq 125 136); do
     copy "Assets/Resources/Blocks/Shop$n.png" "shop_$n.png"
 done
 
+# The original game's sounds and music, installed in Motherload/Audio.
+AUDIO="Motherload/Audio"
+mkdir -p "$AUDIO"
+copy_audio() {
+    local src="$SOURCE/Assets/Resources/$1" dst="$AUDIO/$2"
+    if [[ ! -f "$src" ]]; then
+        echo "::error::Missing source sound: $src"
+        exit 1
+    fi
+    cp "$src" "$dst"
+}
+
+# Music
+copy_audio "Sounds/Music/MainLevelMusic.mp3" "music_level.mp3"
+copy_audio "Sounds/Music/BossMusic.mp3" "music_boss.mp3"
+copy_audio "Sounds/Music/ShopMusic.mp3" "music_shop.mp3"
+
+# Interface, items and machine sounds
+copy_audio "Sounds/Menus/Purchase.mp3" "sfx_purchase.mp3"
+copy_audio "Sounds/Menus/SellMinerals.mp3" "sfx_sellminerals.mp3"
+copy_audio "Sounds/Menus/SelectUpgrade.wav" "sfx_selectupgrade.wav"
+copy_audio "Sounds/Menus/SelectUpgradeCategory.wav" "sfx_selectcategory.wav"
+copy_audio "Sounds/Menus/Transmission.mp3" "sfx_transmission.mp3"
+copy_audio "Sounds/Menus/Error.mp3" "sfx_error.mp3"
+copy_audio "Sounds/Menus/Spark.mp3" "sfx_spark.mp3"
+copy_audio "Sounds/Menus/JettisonMineral.mp3" "sfx_jettison.mp3"
+copy_audio "Sounds/Menus/ComputerTypeLetter.mp3" "sfx_type.mp3"
+copy_audio "Sounds/Items/Dynamite.mp3" "sfx_dynamite.mp3"
+copy_audio "Sounds/Items/C4.mp3" "sfx_c4.mp3"
+copy_audio "Sounds/Items/Refuel.mp3" "sfx_refuel.mp3"
+copy_audio "Sounds/Items/Nanobots.mp3" "sfx_nanobots.mp3"
+copy_audio "Sounds/Items/QuantumTeleporter.mp3" "sfx_quantumteleporter.mp3"
+copy_audio "Sounds/Items/MatterTransmitter.mp3" "sfx_mattertransmitter.mp3"
+copy_audio "Sounds/Mineral/MineralGet.wav" "sfx_mineralget.wav"
+copy_audio "Sounds/Mineral/Lava.mp3" "sfx_lava.mp3"
+copy_audio "Sounds/Warnings/FuelLow.wav" "sfx_fuellow.wav"
+copy_audio "Sounds/Player/Crash.mp3" "sfx_crash.mp3"
+copy_audio "Sounds/Player/KillPlayer.mp3" "sfx_killplayer.mp3"
+copy_audio "Sounds/Player/IdleBaseLoop.wav" "loop_idle.wav"
+copy_audio "Sounds/Player/RotorBaseLoop.wav" "loop_rotor.wav"
+copy_audio "Sounds/Drill/DrillBaseLoop.wav" "loop_drill.wav"
+copy_audio "Sounds/DrillClink/Clink.mp3" "sfx_clink.mp3"
+copy_audio "Sounds/Boss/P1Damage1.mp3" "sfx_bosshit.mp3"
+copy_audio "Sounds/Boss/P1Death.mp3" "sfx_bossdeath.mp3"
+copy_audio "Sounds/Boss/P2HitArm.mp3" "sfx_bossharm.mp3"
+copy_audio "Sounds/Boss/P2Fireball.mp3" "sfx_bossfireball.mp3"
+
 echo "Imported $(find "$DEST" -name '*.png' | wc -l) sprites into $DEST"
+echo "Imported $(find "$AUDIO" -type f | wc -l) sounds into $AUDIO"
