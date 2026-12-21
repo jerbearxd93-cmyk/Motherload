@@ -51,6 +51,15 @@ final class GameScene: SKScene {
     private var bossStrikeCooldown: Double = 0
     private var bossRamCooldown: Double = 0
 
+    /// The mother ship and the spot it parks at above the mine.
+    private var shipNode: SKSpriteNode?
+    private var shipPark = CGPoint.zero
+    /// The original's intro after New Game: the ship brings the pod in, drops
+    /// it at the surface and leaves the screen. Its own clock runs until then.
+    private var introRunning = false
+    private var introTime: Double = 0
+    private var introPodX: CGFloat = 0
+
     init(model: GameViewModel, size: CGSize) {
         self.model = model
         let seed = model.save.worldSeed == 0 ? MineWorld.newSeed() : model.save.worldSeed
@@ -155,9 +164,11 @@ final class GameScene: SKScene {
         let ship = SKSpriteNode(texture: texture,
                                 size: CGSize(width: width, height: width * 88 / 300))
         ship.anchorPoint = CGPoint(x: 0.5, y: 1)
-        ship.position = CGPoint(x: World.widthPoints / 2, y: 0)
+        shipPark = CGPoint(x: World.widthPoints / 2, y: 0)
+        ship.position = shipPark
         ship.zPosition = -5
         worldNode.addChild(ship)
+        shipNode = ship
     }
 
     private func buildPod() {
@@ -298,8 +309,10 @@ final class GameScene: SKScene {
         let dt = min(elapsed, 1.0 / 30.0)
 
         processCommands()
+        updateIntro(dt)
 
         let running = model.hasStarted && !model.showingMenu && !model.isModalPresented
+            && !introRunning
         if running {
             stepPhysics(dt)
             updateBoss(dt)
@@ -377,6 +390,78 @@ final class GameScene: SKScene {
         backdropNode.color = backdropColor(forDepth: World.feet(forY: cameraNode.position.y))
     }
 
+    /// The original's intro after New Game. The iris has already opened on the
+    /// surface, so the mother ship carries the pod in from the left of the
+    /// screen, lowers it out of its belly onto the ground and leaves to the
+    /// right; then the HUD comes in and Mr. Natas calls a moment later.
+    private func startIntro() {
+        introRunning = true
+        introTime = 0
+        introPodX = podNode.position.x
+        podNode.isHidden = true
+        velocity = .zero
+        grounded = false
+        if let ship = shipNode {
+            ship.isHidden = false
+            ship.position = CGPoint(x: -ship.size.width, y: shipPark.y)
+        }
+    }
+
+    private func updateIntro(_ dt: Double) {
+        guard introRunning else { return }
+        introTime += dt
+        let shipIn: (start: Double, end: Double) = (0.30, 0.80)
+        let drop: (start: Double, end: Double) = (0.80, 1.12)
+        let leave: (start: Double, end: Double) = (1.12, 1.70)
+
+        if let ship = shipNode {
+            ship.isHidden = false
+            if introTime < shipIn.start {
+                ship.position = CGPoint(x: -ship.size.width, y: shipPark.y)
+            } else if introTime < shipIn.end {
+                let t = CGFloat(smoothStep((introTime - shipIn.start) / (shipIn.end - shipIn.start)))
+                ship.position = CGPoint(x: -ship.size.width + (introPodX + ship.size.width) * t,
+                                        y: shipPark.y)
+            } else if introTime < leave.start {
+                ship.position = CGPoint(x: introPodX, y: shipPark.y)
+            } else if introTime < leave.end {
+                let t = CGFloat(smoothStep((introTime - leave.start) / (leave.end - leave.start)))
+                let out = World.widthPoints + ship.size.width
+                ship.position = CGPoint(x: introPodX + (out - introPodX) * t, y: shipPark.y)
+            } else {
+                // The ship goes back to its place in the sky above the mine.
+                ship.position = shipPark
+            }
+        }
+
+        // The pod is lowered out of the ship's belly to the ground.
+        let rest = CGPoint(x: introPodX,
+                           y: World.yTop(forRow: World.surfaceRow) + Tuning.podHalfHeight)
+        if introTime >= drop.start {
+            podNode.isHidden = false
+            let t = CGFloat(smoothStep((introTime - drop.start) / (drop.end - drop.start)))
+            let belly = shipPark.y - (shipNode?.size.height ?? 53) - Tuning.podHalfHeight
+            podNode.position = CGPoint(x: introPodX, y: belly + (rest.y - belly) * t)
+        }
+
+        if introTime >= leave.end {
+            introRunning = false
+            podNode.isHidden = false
+            podNode.position = rest
+            if let ship = shipNode {
+                ship.position = shipPark
+                ship.isHidden = false
+            }
+            model.finishIntro()
+        }
+    }
+
+    /// Eases a 0...1 transition in and out so nothing starts or stops abruptly.
+    private func smoothStep(_ t: Double) -> Double {
+        let x = min(1, max(0, t))
+        return x * x * (3 - 2 * x)
+    }
+
     /// The original's pod breaks up on screen when its hull gives way.
     private func updatePodBreak() {
         guard model.podBreaking != podBreaking else { return }
@@ -442,6 +527,7 @@ final class GameScene: SKScene {
                 placePodAtSurface()
             case .newGame:
                 rebuildWorld()
+                startIntro()
             }
         }
     }

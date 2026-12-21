@@ -62,7 +62,14 @@ final class GameViewModel: ObservableObject {
     @Published var bossHealth: Double = Boss.health
     @Published var bossActive: Bool = false
     @Published var hasStarted: Bool = false
+    /// True while the New Game intro plays: the iris, the mother ship and the
+    /// pod's drop, before the HUD and the first transmission come in.
+    @Published var showingIntro: Bool = false
     @Published var nearBuilding: BuildingKind? = nil
+
+    /// The first transmission waits until this time after the intro, as the
+    /// original pauses a moment before Mr. Natas calls in.
+    private var transmissionsAllowedAt: TimeInterval = 0
 
     // Modal presentation
     @Published var activeBuilding: BuildingKind? = nil
@@ -165,9 +172,19 @@ final class GameViewModel: ObservableObject {
         showingGameOver = false
         showingMenu = false
         hasStarted = true
+        showingIntro = true
+        transmissionsAllowedAt = 0
         input.reset()
         input.push(.newGame)
         SaveStore.save(save)
+    }
+
+    /// The intro's mother ship has left the pod at the surface: the HUD comes
+    /// in and, a moment later as in the original, so does Mr. Natas.
+    func finishIntro() {
+        guard showingIntro else { return }
+        showingIntro = false
+        transmissionsAllowedAt = Date().timeIntervalSinceReferenceDate + 1.1
     }
 
     func saveProgress() {
@@ -267,7 +284,8 @@ final class GameViewModel: ObservableObject {
     // MARK: Transmissions
 
     func checkTransmission(depth: Double) {
-        guard activeTransmission == nil, activeBuilding == nil else { return }
+        guard activeTransmission == nil, activeBuilding == nil, !showingIntro,
+              Date().timeIntervalSinceReferenceDate >= transmissionsAllowedAt else { return }
         for transmission in Transmissions.all where depth >= transmission.depth {
             if !save.seenTransmissions.contains(transmission.id) {
                 save.seenTransmissions.append(transmission.id)

@@ -27,28 +27,33 @@ struct RootView: View {
             SpriteView(scene: scene)
                 .ignoresSafeArea()
 
-            VStack(spacing: 8) {
-                HUDView()
-                Spacer()
-                if let building = model.nearBuilding, model.activeBuilding == nil {
-                    Button {
-                        model.activeBuilding = building
-                    } label: {
-                        Label("Enter \(building.displayName)", systemImage: building.symbolName)
-                            .font(.system(size: 13, weight: .bold, design: .rounded))
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .tint(Color(uiColor: building.tint))
-                }
-                HStack(alignment: .bottom) {
-                    VirtualStick()
+            if !model.showingIntro {
+                VStack(spacing: 8) {
+                    HUDView()
                     Spacer()
-                    ConsumableBar()
+                    if let building = model.nearBuilding, model.activeBuilding == nil {
+                        Button {
+                            model.activeBuilding = building
+                        } label: {
+                            Label("Enter \(building.displayName)", systemImage: building.symbolName)
+                                .font(.system(size: 13, weight: .bold, design: .rounded))
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(Color(uiColor: building.tint))
+                    }
+                    HStack(alignment: .bottom) {
+                        VirtualStick()
+                        Spacer()
+                        ConsumableBar()
+                    }
                 }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 10)
 
+            if model.showingIntro {
+                IntroIris()
+            }
             if model.showingMenu {
                 MenuView()
             }
