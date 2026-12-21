@@ -37,30 +37,20 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p video-review
-          # A JavaScript runtime lets yt-dlp answer YouTube's bot check, and the
-          # TV client is the one that still serves a datacenter address.
+          # A JavaScript runtime lets yt-dlp answer YouTube's bot check; when
+          # YouTube still refuses this runner, the clip on pCloud stands in.
           if ! yt-dlp --no-progress --js-runtimes deno \
               --extractor-args "youtube:player_client=tv,web_safari,web" \
               -f "bv*[height<=480][ext=mp4]/b[height<=480]/b" \
-              -o "video-review/source.mkv" "https://youtu.be/ODyjav1ZGNc"; then
-            echo "yt-dlp could not fetch it; asking Piped for a stream"
-            for api in https://pipedapi.kavin.rocks https://pipedapi.adminforge.de https://api.piped.private.coffee; do
-              if curl -fsSL --max-time 60 "$api/streams/ODyjav1ZGNc" -o video-review/piped.json; then break; fi
-            done
-            python3 - <<'PY'
-          import json, subprocess
-          data = json.load(open("video-review/piped.json"))
-          streams = [s for s in data.get("videoStreams", [])
-                     if s.get("videoOnly") is False and (s.get("height") or 0) <= 480]
-          streams.sort(key=lambda s: -(s.get("height") or 0))
-          if not streams:
-              raise SystemExit("No stream found")
-          print("Piped stream:", streams[0].get("quality"))
-          subprocess.run(["curl", "-fL", "--retry", "3", "-o", "video-review/source.mkv",
-                          streams[0]["url"]], check=True)
-          PY
+              -o "video-review/source.mp4" "https://youtu.be/ODyjav1ZGNc"; then
+            echo "yt-dlp could not fetch it; asking pCloud for the clip"
+            META=$(curl -fsSL "https://api.pcloud.com/getpublinkdownload?code=XZvUFeJZku02JQi3XI0OPiFLUHEI8z7fHotaHg3zbTHxdDmrAPCB&fileid=98002999213")
+            PCLOUD_PATH=$(printf '%s' "$META" | python3 -c 'import json,sys; print(json.load(sys.stdin)["path"])')
+            PCLOUD_HOST=$(printf '%s' "$META" | python3 -c 'import json,sys; print(json.load(sys.stdin)["hosts"][0])')
+            echo "pCloud: https://${PCLOUD_HOST}${PCLOUD_PATH}"
+            curl -fL --retry 3 -o video-review/source.mov "https://${PCLOUD_HOST}${PCLOUD_PATH}"
           fi
-          test -s video-review/source.mkv
+          test -s video-review/source.mp4 -o -s video-review/source.mov
           yt-dlp --no-progress --skip-download --print "%(title)s" --print "%(duration)s" \
             --print "%(description)s" "https://youtu.be/ODyjav1ZGNc" > video-review/info.txt || true
           ls -l video-review
@@ -68,7 +58,8 @@ jobs:
       - name: Cut contact sheets
         run: |
           set -euo pipefail
-          SRC=video-review/source.mkv
+          SRC=$(ls video-review/source.* | head -n 1)
+          test -n "$SRC"
           # One frame every 45 seconds, 3 x 4 to a sheet: each sheet covers
           # nine minutes, so the 72 minute run is nine sheets.
           ffmpeg -hide_banner -loglevel error -i "$SRC" \
