@@ -698,20 +698,19 @@ final class GameScene: SKScene {
         // flight, as the original's pod sprite does.
         var facing: CGFloat = -input.dx * 0.17
         var drilling = false
-        if model.fuel > 0.01, let candidate = drillCandidate(input) {
-            let index = MineWorld.index(col: candidate.col, row: candidate.row)
-            if candidate.dir.dx > 0 {
+        if model.fuel > 0.01, let target = activeTarget() ?? drillCandidate(input) {
+            let index = MineWorld.index(col: target.col, row: target.row)
+            if target.dir.dx > 0 {
                 facing = .pi / 2
-            } else if candidate.dir.dx < 0 {
+            } else if target.dir.dx < 0 {
                 facing = -.pi / 2
             } else {
                 facing = 0
             }
-            if drillTarget != index {
-                clearDrillTarget()
+            if drillTarget == nil {
                 drillTarget = index
                 drillStart = podNode.position
-                drillDir = candidate.dir
+                drillDir = target.dir
                 digTime = 0
             }
             // The original dig speed is the drill tier in tiles per second,
@@ -729,7 +728,7 @@ final class GameScene: SKScene {
             digTime += dt
             let rock = CGFloat(sin(digTime * 2 * .pi * 7.5)) * 1.4
             let axis = drillDir
-            let centre = tileCenter(col: candidate.col, row: candidate.row)
+            let centre = tileCenter(col: target.col, row: target.row)
             let half = axis.dx != 0 ? Tuning.podHalfWidth : Tuning.podHalfHeight
             let progress = CGFloat(min(1, drillProgress))
             var position = podNode.position
@@ -745,10 +744,10 @@ final class GameScene: SKScene {
             podNode.position = position
             if drillProgress >= 0.5 {
                 // Halfway through, the original swaps in the partially dug sprite.
-                let cut: PixelArtFactory.Cut = input.dy < -0.35 ? .down : (input.dx < 0 ? .left : .right)
-                let half = PixelArtFactory.halfway(cut)
-                if let node = tileNodes[index], node.texture !== half {
-                    node.texture = half
+                let cut: PixelArtFactory.Cut = axis.dy < 0 ? .down : (axis.dx < 0 ? .left : .right)
+                let dug = PixelArtFactory.halfway(cut)
+                if let node = tileNodes[index], node.texture !== dug {
+                    node.texture = dug
                     node.alpha = 1
                 }
             } else {
@@ -765,7 +764,7 @@ final class GameScene: SKScene {
             drilling = true
             if drillProgress >= 1 {
                 clearDrillTarget()
-                breakTile(col: candidate.col, row: candidate.row)
+                breakTile(col: target.col, row: target.row)
             }
         } else {
             if let aligned { podNode.position = aligned }
@@ -881,6 +880,22 @@ final class GameScene: SKScene {
             }
         }
         return false
+    }
+
+    /// The tile the pod is already cutting, while the controls still push the
+    /// same way. The target stays put until the tile breaks, even though the
+    /// creeping pod's drill has passed into the tile beyond it.
+    private func activeTarget() -> (col: Int, row: Int, dir: CGVector)? {
+        guard let index = drillTarget else { return nil }
+        let dir = drillDir
+        let pushing: Bool
+        if dir.dx != 0 {
+            pushing = abs(input.dx) > 0.35 && abs(input.dy) < 0.45 && input.dx * dir.dx > 0
+        } else {
+            pushing = input.dy < -0.35
+        }
+        guard pushing else { return nil }
+        return (col: index % World.cols, row: index / World.cols, dir: dir)
     }
 
     /// The drillable tile the pod is pushing into, and the way it cuts it.
