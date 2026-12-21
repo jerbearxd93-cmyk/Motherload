@@ -73,7 +73,8 @@ struct BuildingSheet: View {
 
     private func fuelCost(fraction: Double) -> Int {
         let litres = min(max(0, model.maxFuel - model.fuel), model.maxFuel * fraction)
-        return max(10, Int(litres * 2))
+        // The original fuel station sells its fuel at one dollar per litre.
+        return max(1, Int(litres))
     }
 
     // MARK: - Mineral Processor
@@ -135,38 +136,66 @@ struct BuildingSheet: View {
     // MARK: - Upgrade Shop
 
     private var upgradeSection: some View {
-        Section("Pod Components") {
-            ForEach(UpgradeCategory.allCases) { category in
-                let tier = model.tier(category)
+        ForEach(UpgradeCategory.allCases) { category in
+            let tier = model.tier(category)
+            Section {
+                // The part already on the pod.
                 HStack(spacing: 12) {
                     if let picture = PixelArtFactory.bundledImage("upgrade_\(category.rawValue)_\(min(tier, category.maxTier))") {
                         Image(uiImage: picture)
                             .resizable()
                             .scaledToFit()
-                            .frame(width: 42, height: 42)
+                            .frame(width: 44, height: 44)
                             .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
                     } else {
                         Image(systemName: category.symbolName)
-                            .frame(width: 42)
+                            .frame(width: 44)
                     }
                     VStack(alignment: .leading, spacing: 2) {
                         Text(category.name(forTier: tier))
-                        Text("\(category.displayName) \(tier + 1) of \(category.maxTier + 1) · \(category.formattedValue(tier: tier))")
+                            .font(.headline)
+                        Text("Fitted · \(category.formattedValue(tier: tier))")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
                     Spacer()
-                    if tier < category.maxTier {
-                        Button("$\(category.price(forTier: tier + 1))") {
-                            model.buyUpgrade(category)
-                        }
-                        .buttonStyle(.bordered)
-                    } else {
+                    if tier >= category.maxTier {
                         Text("MAX")
                             .font(.caption.bold())
                             .foregroundStyle(.green)
                     }
                 }
+                // Every better part the shop can fit, as the original lists
+                // its potential upgrades.
+                if tier < category.maxTier {
+                    ForEach((tier + 1)...category.maxTier, id: \.self) { option in
+                        HStack(spacing: 12) {
+                            if let picture = PixelArtFactory.bundledImage("upgrade_\(category.rawValue)_\(min(option, category.maxTier))") {
+                                Image(uiImage: picture)
+                                    .resizable()
+                                    .scaledToFit()
+                                    .frame(width: 36, height: 36)
+                                    .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+                            } else {
+                                Image(systemName: category.symbolName)
+                                    .frame(width: 36)
+                            }
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(category.name(forTier: option))
+                                Text(category.formattedValue(tier: option))
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Button("$\(category.price(forTier: option).formatted())") {
+                                model.buyUpgrade(category, to: option)
+                            }
+                            .buttonStyle(.bordered)
+                        }
+                    }
+                }
+            } header: {
+                Text(category.displayName.uppercased())
             }
         }
     }

@@ -381,23 +381,31 @@ final class GameViewModel: ObservableObject {
 
     @discardableResult
     func buyUpgrade(_ category: UpgradeCategory) -> Bool {
+        buyUpgrade(category, to: tier(category) + 1)
+    }
+
+    /// Buys a pod component tier; as in the original shop, it has to be a
+    /// better part than the one already fitted.
+    @discardableResult
+    func buyUpgrade(_ category: UpgradeCategory, to newTier: Int) -> Bool {
         let current = tier(category)
-        guard current < category.maxTier else {
-            flash("\(category.displayName) is already at the top tier")
+        guard newTier > current else {
+            flash("\(category.name(forTier: newTier)) is not better than \(category.name(forTier: current))")
             return false
         }
-        let price = category.price(forTier: current + 1)
+        let target = min(newTier, category.maxTier)
+        let price = category.price(forTier: target)
         guard save.money >= price else {
-            flash("Not enough cash — \(category.displayName) tier \(current + 1) costs $\(price)")
+            flash("You need $\(price.formatted()) to buy \(category.name(forTier: target))")
             return false
         }
         save.money -= price
-        save.tiers[category.rawValue] = current + 1
+        save.tiers[category.rawValue] = target
         AudioEngine.shared.play(.upgrade)
         if category == .fuelTank { fuel = maxFuel }
         if category == .hull { hull = maxHull }
         SaveStore.save(save)
-        flash("\(category.displayName) upgraded to tier \(current + 1)")
+        flash("\(category.displayName): \(category.name(forTier: target))")
         return true
     }
 
