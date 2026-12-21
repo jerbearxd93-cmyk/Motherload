@@ -32,6 +32,12 @@ final class GameScene: SKScene {
     private var grounded = false
     private var drillTarget: Int?
     private var drillProgress: Double = 0
+    /// Where the pod was along its drilling axis when it started cutting the
+    /// current tile, and the way it is cutting, so it can work its way through.
+    private var drillStart: CGPoint = .zero
+    private var drillDir = CGVector(dx: 0, dy: -1)
+    /// How long the drill has been cutting the current tile, for its rocking.
+    private var digTime: Double = 0
     private var digDustTimer: Double = 0
     private var drillingLoop = false
     private var thrustingLoop = false
@@ -483,10 +489,9 @@ final class GameScene: SKScene {
         var drilling = false
         if model.fuel > 0.01, let candidate = drillCandidate(input) {
             let index = MineWorld.index(col: candidate.col, row: candidate.row)
-            let targetX = tileCenter(col: candidate.col, row: candidate.row).x
-            if targetX > podNode.position.x + 2 {
+            if candidate.dir.dx > 0 {
                 facing = .pi / 2
-            } else if targetX < podNode.position.x - 2 {
+            } else if candidate.dir.dx < 0 {
                 facing = -.pi / 2
             } else {
                 facing = 0
@@ -494,6 +499,9 @@ final class GameScene: SKScene {
             if drillTarget != index {
                 clearDrillTarget()
                 drillTarget = index
+                drillStart = podNode.position
+                drillDir = candidate.dir
+                digTime = 0
             }
             // The original dig speed is the drill tier in tiles per second,
             // slowed with depth by its depth modifier.
@@ -501,10 +509,29 @@ final class GameScene: SKScene {
             let depthModifier = 0.1 + 0.9 * (1 - depthFraction)
             let breakTime = max(0.05, 1 / (0.4 * model.drillPower * depthModifier))
             drillProgress += dt / breakTime
-            // The pod creeps into the hole it is cutting.
             if let aligned {
                 podNode.position = aligned
             }
+            // The original's pod works its way through the tile it is cutting:
+            // the drill rocks it in and out while it drifts deeper into the hole,
+            // down or sideways, and it rests in the hole the tile leaves.
+            digTime += dt
+            let rock = CGFloat(sin(digTime * 2 * .pi * 7.5)) * 1.4
+            let axis = drillDir
+            let centre = tileCenter(col: candidate.col, row: candidate.row)
+            let half = axis.dx != 0 ? Tuning.podHalfWidth : Tuning.podHalfHeight
+            let progress = CGFloat(min(1, drillProgress))
+            var position = podNode.position
+            if axis.dx != 0 {
+                let end = centre.x + axis.dx * (tile / 2 - half)
+                let reach = min(tile * 1.2, max(0, (end - drillStart.x) * axis.dx))
+                position.x = drillStart.x + axis.dx * (reach * progress + rock)
+            } else {
+                let end = centre.y + axis.dy * (tile / 2 - half)
+                let reach = min(tile * 1.2, max(0, (end - drillStart.y) * axis.dy))
+                position.y = drillStart.y + axis.dy * (reach * progress + rock)
+            }
+            podNode.position = position
             if drillProgress >= 0.5 {
                 // Halfway through, the original swaps in the partially dug sprite.
                 let cut: PixelArtFactory.Cut = input.dy < -0.35 ? .down : (input.dx < 0 ? .left : .right)
@@ -639,26 +666,29 @@ final class GameScene: SKScene {
         return false
     }
 
-    /// The drillable tile the pod is pushing into. Sideways and downward only; never upward.
-    private func drillCandidate(_ input: CGVector) -> (col: Int, row: Int)? {
+    /// The drillable tile the pod is pushing into, and the way it cuts it.
+    /// Sideways and downward only; never upward.
+    private func drillCandidate(_ input: CGVector) -> (col: Int, row: Int, dir: CGVector)? {
         let position = podNode.position
         let hw = Tuning.podHalfWidth
         let hh = Tuning.podHalfHeight
-        var candidates: [(col: Int, row: Int)] = []
+        var candidates: [(col: Int, row: Int, dir: CGVector)] = []
 
         // Sideways: only while travelling level, and only against rock the pod can cut.
         if abs(input.dx) > 0.35 && abs(input.dy) < 0.45 {
             let side: CGFloat = input.dx > 0 ? 1 : -1
             let col = World.col(forX: position.x + side * (hw + 2))
             for y in [position.y, position.y + hh - 3, position.y - hh + 3] {
-                candidates.append((col: col, row: World.row(forY: y)))
+                candidates.append((col: col, row: World.row(forY: y),
+                                   dir: CGVector(dx: side, dy: 0)))
             }
         }
         // Downward works from any height, including the surface layer.
         if input.dy < -0.35 {
             let row = World.row(forY: position.y - hh - 2)
             for x in [position.x, position.x - hw + 3, position.x + hw - 3] {
-                candidates.append((col: World.col(forX: x), row: row))
+                candidates.append((col: World.col(forX: x), row: row,
+                                   dir: CGVector(dx: 0, dy: -1)))
             }
         }
         return candidates.first { world.isDrillable(col: $0.col, row: $0.row) }
@@ -720,6 +750,7 @@ final class GameScene: SKScene {
         }
         drillTarget = nil
         drillProgress = 0
+        digTime = 0
         digDustTimer = 0
     }
 
