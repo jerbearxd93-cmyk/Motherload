@@ -20,21 +20,30 @@ enum PixelArtFactory {
 
     // MARK: - Bundle assets
 
-    /// Looks for a shipped PNG under the name the sprite is known by:
+    /// Looks for a shipped picture under the name the sprite is known by:
     /// `Art/<name>.png`, `Sprites/<name>.png`, or `<name>.png` in the bundle.
     /// Returns nil when the build has no such asset, so the procedural art runs.
     static func bundledImage(_ name: String) -> UIImage? {
         var base = name
-        if base.hasSuffix(".png") { base = String(base.dropLast(4)) }
+        var extensions = ["png"]
+        if let dot = base.lastIndex(of: ".") {
+            extensions = [String(base[base.index(after: dot)...]).lowercased()]
+            base = String(base[..<dot])
+        }
         for folder in ["Art", "Sprites"] {
-            if let url = Bundle.main.url(forResource: base, withExtension: "png", subdirectory: folder),
+            for ext in extensions {
+                if let url = Bundle.main.url(forResource: base, withExtension: ext,
+                                             subdirectory: folder),
+                   let image = UIImage(contentsOfFile: url.path) {
+                    return image
+                }
+            }
+        }
+        for ext in extensions {
+            if let url = Bundle.main.url(forResource: base, withExtension: ext),
                let image = UIImage(contentsOfFile: url.path) {
                 return image
             }
-        }
-        if let url = Bundle.main.url(forResource: base, withExtension: "png"),
-           let image = UIImage(contentsOfFile: url.path) {
-            return image
         }
         // Covers asset-catalog and other folder layouts.
         for candidate in ["Art/\(base)", "Sprites/\(base)", base] {
@@ -501,6 +510,71 @@ enum PixelArtFactory {
     /// The guardian walking through its hall, ten frames.
     static func bossWalkFrames() -> [SKTexture] {
         animation((0..<10).map { "boss_walk_\($0)" }, fallback: boss())
+    }
+
+    /// Mr. Natas before the pod: his standing pose, the first of his walk frames.
+    static func bossNatasIntro() -> SKTexture {
+        animation(["boss_walk_natas_0"], fallback: boss()).first ?? boss()
+    }
+
+    /// Mr. Natas walking through his hall, ten frames.
+    static func bossNatasWalkFrames() -> [SKTexture] {
+        animation((0..<10).map { "boss_walk_natas_\($0)" }, fallback: boss())
+    }
+
+    /// Mr. Natas swinging his stick at the pod: eighteen frames.
+    static func bossStickFrames() -> [SKTexture] {
+        animation((0..<18).map { "boss_stick_\($0)" }, fallback: boss())
+    }
+
+    /// Mr. Natas's eye-laser: nine frames, five to fire and four to put away.
+    static func bossLaserFrames() -> [SKTexture] {
+        animation((0..<9).map { "boss_laser_\($0)" }, fallback: boss())
+    }
+
+    /// The eye-laser's beam sweeping round the hall: thirty-three frames.
+    static func bossBeamFrames() -> [SKTexture] {
+        animation((0..<33).map { "boss_beam_\($0)" }, fallback: glow())
+    }
+
+    /// The frame Mr. Natas falls on when the first stage is beaten.
+    static func bossNatasDeath() -> SKTexture {
+        animation(["boss_p1_death_0"], fallback: boss()).first ?? boss()
+    }
+
+    /// The guardian's true form appearing: the original's one frame.
+    static func bossAppearing() -> SKTexture {
+        animation(["boss_p2_intro_0"], fallback: boss()).first ?? boss()
+    }
+
+    /// The true form's body as its arm pushes out: four frames.
+    static func bossArmBodyFrames() -> [SKTexture] {
+        animation((0..<4).map { "boss_arm_body_\($0)" }, fallback: boss())
+    }
+
+    /// The true form's arm coming out of its shoulder: twenty frames.
+    static func bossArmFrames() -> [SKTexture] {
+        animation((0..<20).map { "boss_arm_\($0)" }, fallback: boss())
+    }
+
+    /// The true form spitting a fireball: sixteen frames, out and back.
+    static func bossFireballFrames() -> [SKTexture] {
+        animation((0..<16).map { "boss_fireball_\($0)" }, fallback: boss())
+    }
+
+    /// The true form's death, eleven frames.
+    static func bossTrueFormDeathFrames() -> [SKTexture] {
+        animation((0..<11).map { "boss_p2_death_\($0)" }, fallback: boss())
+    }
+
+    /// A fireball the true form spits at the pod, glowing hot.
+    static func fireball() -> SKTexture {
+        texture("fireball", pixels: 8) { ctx, n in
+            ctx.setFillColor(rgb(255, 120, 30, 0.9).cgColor)
+            ctx.fillEllipse(in: CGRect(x: 1, y: 1, width: n - 2, height: n - 2))
+            ctx.setFillColor(rgb(255, 220, 120, 1).cgColor)
+            ctx.fillEllipse(in: CGRect(x: 2, y: 2, width: n - 4, height: n - 4))
+        }
     }
 
     static func boss() -> SKTexture {

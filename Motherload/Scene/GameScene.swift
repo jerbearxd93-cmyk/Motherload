@@ -51,6 +51,57 @@ final class GameScene: SKScene {
     private var bossStrikeCooldown: Double = 0
     private var bossRamCooldown: Double = 0
 
+    /// The guardian's two stages: Mr. Natas with his stick, then his true form.
+    private enum BossForm: Equatable {
+        case natas, trueForm
+    }
+
+    /// What the guardian is doing: standing in, wandering, one of its attacks,
+    /// or playing its way out.
+    private enum BossAction: Equatable {
+        case intro, appearing, walk, stick, laser, arm, fireball, dying
+    }
+
+    /// The original's guardian clips: how long each runs, when its blow lands
+    /// and how far it reaches.
+    private enum BossClip {
+        static let intro: Double = 2.4
+        static let appear: Double = 2.4
+        static let death: Double = 1.4
+        static let stick: Double = 1.8
+        static let stickHit: Range<Double> = 1.0..<1.3
+        static let stickReach: CGFloat = World.tile * 3.2
+        static let laser: Double = 2.4
+        static let laserBeam: Range<Double> = 0.5..<2.0
+        static let laserSpin: CGFloat = 100 * .pi / 180
+        static let laserReach: CGFloat = World.tile * 8.5
+        static let arm: Double = 3.8
+        static let armHit: Range<Double> = 1.5..<2.2
+        static let armReach: CGFloat = World.tile * 4.2
+        static let fireball: Double = 2.286
+        static let fireballLaunch: Double = 1.286
+        static let fireballSpeed: CGFloat = 260
+        static let shotDamage: Double = 14
+    }
+
+    private var bossForm: BossForm = .natas
+    private var bossAction: BossAction? = nil
+    private var bossActionTime: Double = 0
+    private var bossAttackCooldown: Double = 0
+    /// True once the blow has landed (or the fireball left) in this attack.
+    private var bossStruck = false
+    /// The eye-laser's beam: its heading and which way it sweeps.
+    private var bossLaserAngle: CGFloat = 0
+    private var bossLaserSpin: CGFloat = 1
+    private var bossLaserStruck = false
+    /// The true form's arm and the pivot at its shoulder.
+    private var bossArm: SKSpriteNode?
+    private var bossArmPivot: SKNode?
+    /// The eye-laser's beam, drawn while it sweeps.
+    private var bossBeam: SKSpriteNode?
+    /// The fireballs in the air, each with its heading and time left.
+    private var fireballs: [(node: SKSpriteNode, velocity: CGVector, life: Double)] = []
+
     /// The mother ship and the spot it parks at above the mine.
     private var shipNode: SKSpriteNode?
     private var shipPark = CGPoint.zero
@@ -291,11 +342,8 @@ final class GameScene: SKScene {
             node.removeFromParent()
         }
         tileNodes.removeAll()
-        boss?.removeFromParent()
-        boss = nil
+        removeBoss()
         world = MineWorld(seed: MineWorld.newSeed(), mined: [])
-        bossHP = Boss.health
-        model.clearBoss()
         model.storeWorld(seed: world.seed, mined: [])
         placePodAtSurface()
         autosaveDirty = false
@@ -1245,43 +1293,118 @@ final class GameScene: SKScene {
         let podRow = World.row(forY: podNode.position.y)
 
         if boss != nil, podRow < Boss.chamberRow - 4 {
-            boss?.removeFromParent()
-            boss = nil
-            model.clearBoss()
+            removeBoss()
         }
         if boss == nil, !model.save.defeatedBoss, podRow >= Boss.chamberRow {
             spawnBoss()
         }
-        guard let node = boss else { return }
+
+        updateFireballs(dt)
+        guard let node = boss, let action = bossAction else { return }
 
         bossTime += dt
+        bossActionTime += dt
         bossStrikeCooldown = max(0, bossStrikeCooldown - dt)
         bossRamCooldown = max(0, bossRamCooldown - dt)
 
-        // The guardian drifts toward the pod and bobs through the hall.
         let podPosition = podNode.position
         let step = CGFloat(dt)
-        let halfBoss: CGFloat = 48
-        let dx = podPosition.x - node.position.x
-        var x = node.position.x + max(-120, min(120, dx * 1.2)) * step
-        x = min(max(x, halfBoss), World.widthPoints - halfBoss)
-        let midY = (chamberTop + chamberBottom) / 2
-        let amplitude = (chamberTop - chamberBottom) / 2 - 70
-        let y = midY + CGFloat(sin(bossTime * 1.4)) * amplitude
-        node.position = CGPoint(x: x, y: y)
-        node.xScale = dx < 0 ? -1 : 1
 
-        let bossRect = CGRect(x: node.position.x - 44, y: node.position.y - 44, width: 88, height: 88)
+        switch action {
+        case .intro, .appearing, .dying:
+            // The guardian holds its ground through its intro, its true form's
+            // appearance and its death.
+            turnBoss(node, at: podPosition.x)
+            if action == .intro, bossActionTime >= BossClip.intro {
+                beginWandering()
+            } else if action == .appearing, bossActionTime >= BossClip.appear {
+                beginWandering()
+            } else if action == .dying, bossActionTime >= BossClip.death {
+                finishBossDeath(node)
+            }
+
+        case .walk:
+            // The guardian drifts toward the pod and bobs through the hall.
+            turnBoss(node, at: podPosition.x)
+            driftBoss(node, toward: podPosition, dt: dt)
+            bossAttackCooldown -= dt
+            if bossAttackCooldown <= 0 {
+                let roll = Double.random(in: 0..<1)
+                if bossForm == .natas, roll < 0.34 {
+                    setBossAction(.stick)
+                } else if bossForm == .natas, roll < 0.67 {
+                    setBossAction(.laser)
+                } else if bossForm == .trueForm, roll < 0.34 {
+                    setBossAction(.arm)
+                } else if bossForm == .trueForm, roll < 0.67 {
+                    setBossAction(.fireball)
+                } else {
+                    bossAttackCooldown = 1.2
+                }
+            }
+
+        case .stick:
+            turnBoss(node, at: podPosition.x)
+            if !bossStruck, BossClip.stickHit.contains(bossActionTime),
+               inFront(of: node, pod: podPosition, reach: BossClip.stickReach) {
+                bossStruck = true
+                bossStrike(node, pod: podPosition, damage: Boss.contactDamage)
+            }
+            if bossActionTime >= BossClip.stick {
+                beginWandering()
+            }
+
+        case .laser:
+            if bossActionTime < BossClip.laserBeam.upperBound {
+                // The eye-laser sweeps round the hall as it fires.
+                bossLaserAngle += bossLaserSpin * BossClip.laserSpin * step
+                bossBeam?.zRotation = bossLaserAngle - .pi / 2
+            }
+            if BossClip.laserBeam.contains(bossActionTime), !bossLaserStruck,
+               inBeam(from: node.position, angle: bossLaserAngle, pod: podPosition) {
+                bossLaserStruck = true
+                bossStrike(node, pod: podPosition, damage: BossClip.shotDamage)
+            }
+            if bossActionTime >= BossClip.laser {
+                beginWandering()
+            }
+
+        case .arm:
+            turnBoss(node, at: podPosition.x)
+            if !bossStruck, BossClip.armHit.contains(bossActionTime),
+               inFront(of: node, pod: podPosition, reach: BossClip.armReach) {
+                bossStruck = true
+                bossStrike(node, pod: podPosition, damage: Boss.contactDamage)
+            }
+            if bossActionTime >= BossClip.arm {
+                beginWandering()
+            }
+
+        case .fireball:
+            turnBoss(node, at: podPosition.x)
+            if !bossStruck, bossActionTime >= BossClip.fireballLaunch {
+                bossStruck = true
+                launchFireball(from: node, toward: podPosition)
+            }
+            if bossActionTime >= BossClip.fireball {
+                beginWandering()
+            }
+        }
+
+        // Touching the guardian hurts while it is not falling.
+        guard let current = boss, bossAction != .dying else { return }
+        let bossRect = bossBox(at: current.position)
         guard bossRect.intersects(bodyRect(at: podPosition)) else { return }
 
         if bossStrikeCooldown <= 0 {
             bossStrikeCooldown = 1.2
             model.damageHull(Boss.contactDamage)
-            let away: CGFloat = podPosition.x < node.position.x ? -1 : 1
+            let away: CGFloat = podPosition.x < current.position.x ? -1 : 1
             velocity = CGVector(dx: away * 320, dy: 160)
             AudioEngine.shared.play(.bossHit, volume: 0.6)
         }
 
+        // Drilling into the guardian cuts it down, as before.
         let input = model.input.direction
         if bossRamCooldown <= 0, hypot(input.dx, input.dy) > 0.3 {
             bossRamCooldown = 0.6
@@ -1292,44 +1415,333 @@ final class GameScene: SKScene {
         }
     }
 
+    private func bossBox(at position: CGPoint) -> CGRect {
+        CGRect(x: position.x - 44, y: position.y - 44, width: 88, height: 88)
+    }
+
     private func spawnBoss() {
+        removeBoss()
         // The original guardian is a 150x200 sprite: three tiles wide, four tall.
-        let node = SKSpriteNode(texture: PixelArtFactory.boss(), size: CGSize(width: 90, height: 120))
+        let node = SKSpriteNode(texture: PixelArtFactory.bossNatasIntro(),
+                                size: CGSize(width: 90, height: 120))
         node.position = CGPoint(x: World.widthPoints / 2, y: (chamberTop + chamberBottom) / 2)
         node.zPosition = 15
         worldNode.addChild(node)
-        let walk = PixelArtFactory.bossWalkFrames()
-        if walk.count > 1 {
-            node.run(SKAction.repeatForever(SKAction.animate(with: walk,
-                                                                timePerFrame: 0.12,
-                                                                resize: false,
-                                                                restore: true)),
-                     withKey: "walk")
-        }
         boss = node
         bossHP = Boss.health
         bossTime = 0
+        // The original's intro: Mr. Natas stands in before the fight starts.
+        setBossAction(.intro)
         model.setBossHealth(bossHP)
         model.flash("Something huge is waking in the hall below")
         AudioEngine.shared.play(.bossHit)
     }
 
-    private func damageBoss(_ amount: Double) {
-        guard boss != nil, !model.save.defeatedBoss else { return }
-        bossHP = max(0, bossHP - amount)
-        model.setBossHealth(bossHP)
-        if bossHP <= 0 {
-            defeatBoss()
+    /// Starts one of the guardian's actions, with its frames from the original.
+    private func setBossAction(_ action: BossAction) {
+        guard let node = boss else { return }
+        bossAction = action
+        bossActionTime = 0
+        bossStruck = false
+        node.removeAction(forKey: "boss")
+        if action != .arm {
+            retractBossArm()
+        }
+        if action != .laser {
+            hideLaser()
+        }
+        if action == .dying {
+            removeFireballs()
+        }
+        switch action {
+        case .intro:
+            node.texture = PixelArtFactory.bossNatasIntro()
+        case .appearing:
+            node.texture = PixelArtFactory.bossAppearing()
+        case .walk:
+            let frames = bossForm == .trueForm ? PixelArtFactory.bossWalkFrames()
+                                              : PixelArtFactory.bossNatasWalkFrames()
+            guard frames.count > 1 else {
+                node.texture = PixelArtFactory.boss()
+                return
+            }
+            node.texture = frames[0]
+            node.run(SKAction.repeatForever(SKAction.animate(with: frames,
+                                                               timePerFrame: 0.12,
+                                                               resize: false,
+                                                               restore: true)),
+                     withKey: "boss")
+        case .stick:
+            runBossFrames(node, PixelArtFactory.bossStickFrames(),
+                          time: BossClip.stick / 18)
+        case .laser:
+            // Five frames raise the beam, it holds while firing, then four
+            // put it away, as the original's clip runs.
+            let frames = PixelArtFactory.bossLaserFrames()
+            guard frames.count >= 9 else {
+                runBossFrames(node, frames, time: 0.1)
+                return
+            }
+            node.texture = frames[0]
+            node.run(SKAction.sequence([
+                SKAction.animate(with: Array(frames[0..<5]), timePerFrame: 0.1,
+                                 resize: false, restore: false),
+                SKAction.wait(forDuration: BossClip.laserBeam.upperBound - 0.4),
+                SKAction.animate(with: Array(frames[5..<9]), timePerFrame: 0.1,
+                                 resize: false, restore: false),
+            ]), withKey: "boss")
+            aimLaser(node)
+        case .arm:
+            runBossFrames(node, PixelArtFactory.bossArmBodyFrames(), time: 0.2)
+            extendBossArm()
+        case .fireball:
+            runBossFrames(node, PixelArtFactory.bossFireballFrames(),
+                          time: BossClip.fireball / 16)
+        case .dying:
+            if bossForm == .trueForm {
+                runBossFrames(node, PixelArtFactory.bossTrueFormDeathFrames(),
+                              time: BossClip.death / 11)
+            } else {
+                node.texture = PixelArtFactory.bossNatasDeath()
+            }
         }
     }
 
-    private func defeatBoss() {
+    /// Plays a clip once on the guardian, holding its last frame.
+    private func runBossFrames(_ node: SKSpriteNode, _ frames: [SKTexture],
+                               time: TimeInterval) {
+        guard frames.count > 1 else {
+            node.texture = frames.first ?? PixelArtFactory.boss()
+            return
+        }
+        node.run(SKAction.animate(with: frames, timePerFrame: time,
+                                   resize: false, restore: false),
+                 withKey: "boss")
+    }
+
+    private func beginWandering() {
+        setBossAction(.walk)
+        bossAttackCooldown = Double.random(in: 0.8...1.6)
+    }
+
+    private func turnBoss(_ node: SKSpriteNode, at podX: CGFloat) {
+        node.xScale = podX < node.position.x ? -1 : 1
+    }
+
+    private func driftBoss(_ node: SKSpriteNode, toward pod: CGPoint, dt: Double) {
+        let step = CGFloat(dt)
+        let dx = pod.x - node.position.x
+        var x = node.position.x + max(-120, min(120, dx * 1.2)) * step
+        x = min(max(x, 48), World.widthPoints - 48)
+        let midY = (chamberTop + chamberBottom) / 2
+        let amplitude = (chamberTop - chamberBottom) / 2 - 70
+        let y = midY + CGFloat(sin(bossTime * 1.4)) * amplitude
+        node.position = CGPoint(x: x, y: y)
+    }
+
+    /// True when the pod is in front of the guardian, within its reach.
+    private func inFront(of node: SKSpriteNode, pod: CGPoint, reach: CGFloat) -> Bool {
+        let facing: CGFloat = node.xScale < 0 ? -1 : 1
+        let dx = (pod.x - node.position.x) * facing
+        let dy = pod.y - node.position.y
+        return dx > 0 && dx <= reach && abs(dy) <= World.tile * 2.2
+    }
+
+    /// True when the pod lies in the sweep of the eye-laser's beam.
+    private func inBeam(from origin: CGPoint, angle: CGFloat, pod: CGPoint) -> Bool {
+        let dx = pod.x - origin.x
+        let dy = pod.y - origin.y
+        let along = dx * cos(angle) + dy * sin(angle)
+        let across = abs(-dx * sin(angle) + dy * cos(angle))
+        return along > 0 && along <= BossClip.laserReach && across <= World.tile * 1.1
+    }
+
+    /// A blow has landed: the pod takes the damage and is knocked away.
+    private func bossStrike(_ node: SKSpriteNode, pod: CGPoint, damage: Double) {
+        model.damageHull(damage)
+        let away: CGFloat = pod.x < node.position.x ? -1 : 1
+        velocity = CGVector(dx: away * 300, dy: 140)
+        spawnBurst(at: pod, color: UIColor(red: 0.8, green: 0.5, blue: 1, alpha: 1),
+                   count: 10, speed: 140)
+        AudioEngine.shared.play(.bossHit, volume: 0.6)
+    }
+
+    /// Aims the eye-laser toward the pod (up to a quarter turn off) and
+    /// sets which way it sweeps.
+    private func aimLaser(_ node: SKSpriteNode) {
+        let pod = podNode.position
+        let offset = CGFloat.random(in: -1...1)
+        bossLaserAngle = atan2(pod.y - node.position.y, pod.x - node.position.x)
+            + offset * .pi / 2
+        bossLaserSpin = offset <= 0 ? -1 : 1
+        bossLaserStruck = false
+
+        hideLaser()
+        let beam = SKSpriteNode(texture: PixelArtFactory.glow(),
+                                size: CGSize(width: BossClip.laserReach, height: 14))
+        beam.anchorPoint = CGPoint(x: 0, y: 0.5)
+        beam.position = node.position
+        beam.zRotation = bossLaserAngle
+        beam.color = UIColor(red: 1, green: 0.35, blue: 0.45, alpha: 1)
+        beam.colorBlendFactor = 1
+        beam.zPosition = 16
+        let frames = PixelArtFactory.bossBeamFrames()
+        if frames.count > 1 {
+            beam.texture = frames[0]
+            beam.size = CGSize(width: 60, height: 247)
+            beam.anchorPoint = CGPoint(x: 0.5, y: 0)
+            beam.position = node.position
+            beam.zRotation = bossLaserAngle - .pi / 2
+            beam.colorBlendFactor = 0
+            beam.run(SKAction.repeatForever(SKAction.animate(with: frames,
+                                                               timePerFrame: BossClip.laserBeam.upperBound / 33,
+                                                               resize: false,
+                                                               restore: true)),
+                     withKey: "beam")
+        }
+        worldNode.addChild(beam)
+        bossBeam = beam
+    }
+
+    private func hideLaser() {
+        bossBeam?.removeFromParent()
+        bossBeam = nil
+    }
+
+    /// The true form's arm is pushed out of its shoulder and pulled back in.
+    private func extendBossArm() {
         guard let node = boss else { return }
-        spawnBurst(at: node.position, color: UIColor(red: 0.7, green: 0.3, blue: 1, alpha: 1),
+        retractBossArm()
+        let pivot = SKNode()
+        // The shoulder sits high on the creature, on the flank it turns.
+        pivot.position = CGPoint(x: -World.tile * 0.35, y: World.tile * 1.45)
+        node.addChild(pivot)
+        let frames = PixelArtFactory.bossArmFrames()
+        let arm = SKSpriteNode(texture: frames.first ?? PixelArtFactory.boss(),
+                                size: CGSize(width: 12.6, height: 79.8))
+        arm.anchorPoint = CGPoint(x: 0.5, y: 1)
+        arm.position = .zero
+        arm.zPosition = 1
+        pivot.addChild(arm)
+        if frames.count > 1 {
+            arm.run(SKAction.sequence([
+                SKAction.wait(forDuration: 0.6),
+                SKAction.animate(with: frames, timePerFrame: 0.05,
+                                 resize: false, restore: false),
+                SKAction.wait(forDuration: 0.6),
+                SKAction.animate(with: Array(frames.reversed()), timePerFrame: 0.05,
+                                 resize: false, restore: false),
+            ]), withKey: "arm")
+        }
+        bossArmPivot = pivot
+        bossArm = arm
+    }
+
+    private func retractBossArm() {
+        bossArmPivot?.removeFromParent()
+        bossArmPivot = nil
+        bossArm = nil
+    }
+
+    /// The true form spits a fireball at the miner.
+    private func launchFireball(from node: SKSpriteNode, toward pod: CGPoint) {
+        let origin = CGPoint(x: node.position.x, y: node.position.y + 16)
+        let dx = pod.x - origin.x
+        let dy = pod.y - origin.y
+        let length = max(1, hypot(dx, dy))
+        let fireball = SKSpriteNode(texture: PixelArtFactory.fireball(),
+                                     size: CGSize(width: 22, height: 22))
+        fireball.position = origin
+        fireball.zPosition = 16
+        worldNode.addChild(fireball)
+        fireballs.append((node: fireball,
+                          velocity: CGVector(dx: dx / length * BossClip.fireballSpeed,
+                                             dy: dy / length * BossClip.fireballSpeed),
+                          life: 2.2))
+        AudioEngine.shared.play(.bossHit, volume: 0.5)
+    }
+
+    private func updateFireballs(_ dt: Double) {
+        guard !fireballs.isEmpty else { return }
+        var kept: [(node: SKSpriteNode, velocity: CGVector, life: Double)] = []
+        for var fireball in fireballs {
+            fireball.life -= dt
+            fireball.node.position = CGPoint(x: fireball.node.position.x + fireball.velocity.dx * CGFloat(dt),
+                                              y: fireball.node.position.y + fireball.velocity.dy * CGFloat(dt))
+            let podPosition = podNode.position
+            let hitPod = abs(fireball.node.position.x - podPosition.x) < 24
+                && abs(fireball.node.position.y - podPosition.y) < 24
+            let hitRock = collides(fireball.node.position)
+            if hitPod {
+                model.damageHull(BossClip.shotDamage)
+                spawnBurst(at: fireball.node.position,
+                           color: UIColor(red: 1, green: 0.6, blue: 0.2, alpha: 1),
+                           count: 10, speed: 160)
+                AudioEngine.shared.play(.bossHit, volume: 0.6)
+                fireball.node.removeFromParent()
+            } else if hitRock || fireball.life <= 0 {
+                spawnBurst(at: fireball.node.position,
+                           color: UIColor(red: 1, green: 0.6, blue: 0.2, alpha: 1),
+                           count: 5, speed: 90)
+                fireball.node.removeFromParent()
+            } else {
+                kept.append(fireball)
+            }
+        }
+        fireballs = kept
+    }
+
+    private func removeFireballs() {
+        for fireball in fireballs {
+            fireball.node.removeFromParent()
+        }
+        fireballs.removeAll()
+    }
+
+    private func damageBoss(_ amount: Double) {
+        guard boss != nil, let action = bossAction, !model.save.defeatedBoss,
+              action != .dying, bossHP > 0 else { return }
+        bossHP = max(0, bossHP - amount)
+        model.setBossHealth(bossHP)
+        if bossHP <= 0 {
+            // The guardian plays its death before anything else happens.
+            setBossAction(.dying)
+            AudioEngine.shared.play(.bossHit, volume: 0.8)
+        }
+    }
+
+    /// The guardian's death has played out: Mr. Natas gives way to his true
+    /// form, and that form's death pays out the bounty and shows the victory.
+    private func finishBossDeath(_ node: SKSpriteNode) {
+        guard boss === node else { return }
+        let position = node.position
+        spawnBurst(at: position, color: UIColor(red: 0.7, green: 0.3, blue: 1, alpha: 1),
                    count: 60, speed: 340)
-        node.removeFromParent()
+        if bossForm == .natas {
+            bossForm = .trueForm
+            bossHP = Boss.health
+            model.setBossHealth(bossHP)
+            node.position = CGPoint(x: position.x, y: (chamberTop + chamberBottom) / 2)
+            setBossAction(.appearing)
+            AudioEngine.shared.play(.bossHit, volume: 0.8)
+        } else {
+            node.removeFromParent()
+            boss = nil
+            bossAction = nil
+            model.clearBoss()
+            model.defeatBoss(bounty: Boss.bounty)
+        }
+    }
+
+    private func removeBoss() {
+        retractBossArm()
+        removeFireballs()
+        hideLaser()
+        boss?.removeFromParent()
         boss = nil
+        bossAction = nil
+        bossForm = .natas
+        bossHP = Boss.health
         model.clearBoss()
-        model.defeatBoss(bounty: Boss.bounty)
     }
 }

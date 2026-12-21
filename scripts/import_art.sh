@@ -116,6 +116,54 @@ for n in 1760 1762 1764 1766 1768 1770 1772 1774 1776 1778; do
     i=$((i + 1))
 done
 
+# Mr. Natas before the pod: his walk, his stick and eye-laser attacks and
+# the frame he falls on when his first stage is beaten.
+i=0
+for n in 18 20 22 24 26 28 30 32 34 36; do
+    copy "Assets/Resources/BossAnimation/P1Walk/$n.png" "boss_walk_natas_$i.png"
+    i=$((i + 1))
+done
+i=0
+for n in 1878 1880 1882 1884 1892 1894 1896 1898 1900 1903 1906 1909 1912 1915 1917 1919 1921 1923; do
+    copy "Assets/Resources/BossAnimation/P1StickAttack/$n.png" "boss_stick_$i.png"
+    i=$((i + 1))
+done
+i=0
+for n in 1878 1880 1882 1884 1892 1894 1896 1898 1900; do
+    copy "Assets/Resources/BossAnimation/P1LaserAttack/$n.png" "boss_laser_$i.png"
+    i=$((i + 1))
+done
+i=0
+for n in $(seq 1 33); do
+    copy "Assets/Resources/BossAnimation/P1LaserAttack/$n.png" "boss_beam_$i.png"
+    i=$((i + 1))
+done
+copy "Assets/Resources/BossAnimation/P1Death/DeathTransparent.png" "boss_p1_death_0.png"
+
+# The guardian's true form: his appearance, his body and arm as the arm
+# pushes out, his fireball, and his death.
+copy "Assets/Resources/BossAnimation/P2Intro/1752.jpg" "boss_p2_intro_0.jpg"
+i=0
+for n in 1783 1785 1787 1789; do
+    copy "Assets/Resources/BossAnimation/P2ArmAttack/$n.png" "boss_arm_body_$i.png"
+    i=$((i + 1))
+done
+i=0
+for n in $(seq 1 20); do
+    copy "Assets/Resources/BossAnimation/P2ArmAttack/$n.png" "boss_arm_$i.png"
+    i=$((i + 1))
+done
+i=0
+for n in 1673 1696 1698 1833 1835 1837 1839 1841 1843 1845 1847 1849 1851 1698 1696 1673; do
+    copy "Assets/Resources/BossAnimation/P2FireballAttack/$n.png" "boss_fireball_$i.png"
+    i=$((i + 1))
+done
+i=0
+for n in 1854 1856 1858 1860 1862 1864 1866 1868 1870 1872 1874; do
+    copy "Assets/Resources/BossAnimation/P2Death/$n.png" "boss_p2_death_$i.png"
+    i=$((i + 1))
+done
+
 echo "Imported $(find "$DEST" -name '*.png' | wc -l) sprites in total"
 
 # The pod's own transitions: the drill coming out, the pod resting on the
