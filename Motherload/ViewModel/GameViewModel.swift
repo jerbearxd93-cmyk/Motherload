@@ -81,6 +81,9 @@ final class GameViewModel: ObservableObject {
     @Published var showingInventory: Bool = false
     @Published var showingHelp: Bool = false
     @Published var showingOptions: Bool = false
+    /// The player left a run and came back: the pause card covers the scene
+    /// until they pick RESUME or go back to the title.
+    @Published var showingPause: Bool = false
 
     // Audio
     @Published var isMuted: Bool {
@@ -143,7 +146,7 @@ final class GameViewModel: ObservableObject {
 
     var isModalPresented: Bool {
         activeBuilding != nil || activeTransmission != nil || showingVictory || showingGameOver
-            || showingInventory || showingHelp || showingOptions
+            || showingInventory || showingHelp || showingOptions || showingPause
     }
 
     // MARK: Session flow
@@ -172,11 +175,35 @@ final class GameViewModel: ObservableObject {
         showingGameOver = false
         showingMenu = false
         hasStarted = true
+        showingPause = false
         showingIntro = true
         transmissionsAllowedAt = 0
         input.reset()
         input.push(.newGame)
         SaveStore.save(save)
+    }
+
+    /// The player comes back to a run they left: the scene waits on the pause
+    /// card until they pick RESUME or go back to the title.
+    func pauseRun() {
+        guard hasStarted, !showingMenu, !showingIntro, !isModalPresented, !podBreaking else {
+            return
+        }
+        showingPause = true
+        input.reset()
+    }
+
+    /// RESUME puts the player back in the mine where they left off.
+    func resumeRun() {
+        showingPause = false
+    }
+
+    /// BACK TO TITLE leaves the run and returns to the title menu.
+    func leaveRun() {
+        showingPause = false
+        saveProgress()
+        input.reset()
+        showingMenu = true
     }
 
     /// The intro's mother ship has left the pod at the surface: the HUD comes

@@ -82,6 +82,10 @@ struct RootView: View {
                 OptionsView()
                     .transition(.asymmetric(insertion: .identity, removal: .opacity))
             }
+            if model.showingPause {
+                PauseView()
+                    .transition(.asymmetric(insertion: .identity, removal: .opacity))
+            }
         }
         .fullScreenCover(item: $model.activeBuilding) { kind in
             ShopOverlay(kind: kind) {
@@ -98,6 +102,7 @@ struct RootView: View {
                 AudioEngine.shared.handleBackgrounding()
             case .active:
                 AudioEngine.shared.handleForegrounding()
+                model.pauseRun()
             default:
                 break
             }
@@ -879,6 +884,41 @@ struct OptionsView: View {
                 }
             }
             .buttonStyle(.borderedProminent)
+        }
+    }
+}
+
+/// The pause card over the darkened mine when the player comes back to a run
+/// they left: the same plain dark card as the options, the current depth and
+/// money, and RESUME or BACK TO TITLE.
+struct PauseView: View {
+    @EnvironmentObject var model: GameViewModel
+
+    var body: some View {
+        OverlayCard(springsIn: true) {
+            Text("PAUSED")
+                .font(GameFont.font(.heading, size: 18))
+                .foregroundColor(.yellow)
+            Text("\(Int(model.depth)) ft.")
+                .font(GameFont.font(.hud, size: 15))
+                .foregroundColor(.white)
+            Text("$" + model.money.formatted())
+                .font(GameFont.font(.hud, size: 15))
+                .foregroundColor(.yellow)
+            HStack(spacing: 12) {
+                Button("RESUME") {
+                    withAnimation(.easeOut(duration: 0.18)) {
+                        model.resumeRun()
+                    }
+                }
+                .buttonStyle(.borderedProminent)
+                Button("BACK TO TITLE") {
+                    withAnimation(.easeOut(duration: 0.18)) {
+                        model.leaveRun()
+                    }
+                }
+                .buttonStyle(.bordered)
+            }
         }
     }
 }
