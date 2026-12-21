@@ -45,6 +45,24 @@ enum PixelArtFactory {
         return nil
     }
 
+    private static var cropCache: [String: UIImage] = [:]
+
+    /// A rectangle cut out of a bundled picture, in its own pixels: the shop
+    /// panels reuse the original's title bands, buttons and screens from the
+    /// full shop art they came from.
+    static func croppedImage(_ name: String, _ rect: CGRect) -> UIImage? {
+        let key = "\(name)|\(Int(rect.minX)),\(Int(rect.minY)),\(Int(rect.width)),\(Int(rect.height))"
+        if let cached = cropCache[key] { return cached }
+        guard let image = bundledImage(name)?.cgImage else { return nil }
+        let bounds = CGRect(x: 0, y: 0, width: image.width, height: image.height)
+        let cut = rect.intersection(bounds)
+        guard !cut.isNull, cut.width >= 1, cut.height >= 1,
+              let cropped = image.cropping(to: cut) else { return nil }
+        let result = UIImage(cgImage: cropped)
+        cropCache[key] = result
+        return result
+    }
+
     /// Loads one texture per bundled PNG. The original game keeps every
     /// animation frame in a file of its own, so the frames are listed by name.
     /// Falls back to the procedural texture when the files are missing.

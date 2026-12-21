@@ -2,93 +2,288 @@
 //  ShopOverlays.swift
 //  Motherload
 //
-//  The four surface shops drawn on the original game's panels: the
+//  The four surface shops built on the original game's panels: the
 //  Propellant Vendor 12000, the Mineral Processor 3000, the Emendation
-//  Station 3500 and the AutoBuy 2000.
+//  Station 3500 and the AutoBuy 2000. The panel art fills the screen: the
+//  scratched iron plate is the backdrop, the original's title bands, buttons,
+//  pump and screens are used where they belong, and the controls are laid
+//  out for the phone instead of being squeezed onto a small panel.
 //
 
 import SwiftUI
 
-/// One of the original's shop panels. The art is drawn to fit the screen and
-/// the controls are laid on it in fractions of its width and height.
-private struct ShopPanel<Content: View>: View {
-    private let art: String
-    private let aspect: CGFloat
-    private let content: (CGSize) -> Content
-    @State private var shown = false
-
-    init(art: String, aspect: CGFloat,
-         @ViewBuilder content: @escaping (CGSize) -> Content) {
-        self.art = art
-        self.aspect = aspect
-        self.content = content
-    }
-
-    var body: some View {
-        GeometryReader { geo in
-            let width = min(geo.size.width - 8, (geo.size.height - 8) * aspect)
-            let height = width / aspect
-            ZStack {
-                Color.black.opacity(0.82)
-                    .ignoresSafeArea()
-                ZStack {
-                    if let image = PixelArtFactory.bundledImage(art) {
-                        Image(uiImage: image)
-                            .resizable()
-                            .scaledToFill()
-                    } else {
-                        RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .fill(Color(red: 0.20, green: 0.18, blue: 0.16))
-                    }
-                    content(CGSize(width: width, height: height))
-                }
-                .frame(width: width, height: height)
-                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .scaleEffect(shown ? 1 : 0.8)
-                .opacity(shown ? 1 : 0)
-            }
-            .frame(width: geo.size.width, height: geo.size.height)
-        }
-        .ignoresSafeArea()
-        .onAppear {
-            withAnimation(.spring(response: 0.32, dampingFraction: 0.78)) {
-                shown = true
-            }
-        }
-    }
-}
-
 private let terminalGreen = Color(red: 0.36, green: 0.95, blue: 0.40)
+private let terminalAmber = Color(red: 0.98, green: 0.86, blue: 0.30)
+
+/// The grey metal of the original's gauge caps.
+private let capMetal = LinearGradient(colors: [Color(white: 0.66), Color(white: 0.34),
+                                               Color(white: 0.20)],
+                                      startPoint: .top, endPoint: .bottom)
 
 /// A green line of the panel's terminal text.
-private func terminal(_ text: String, size: CGFloat) -> some View {
+private func terminal(_ text: String, size: CGFloat, weight: Font.Weight = .bold) -> some View {
     Text(text)
-        .font(.system(size: size, weight: .bold, design: .monospaced))
+        .font(.system(size: size, weight: weight, design: .monospaced))
         .foregroundColor(terminalGreen)
+        .minimumScaleFactor(0.6)
+        .lineLimit(1)
 }
 
-/// A red price button of the original's panels.
-private struct ShopButton: View {
-    let title: String
-    let size: CGSize
+// MARK: - The original's panel art
+
+/// The original's scratched iron plate, drawn once for each screen size so
+/// the whole screen is the shop panel and no black shows around the art.
+private struct ShopMetalBackground: View {
+    var body: some View {
+        GeometryReader { geo in
+            Image(uiImage: ShopMetalArt.image(size: geo.size))
+                .resizable()
+                .frame(width: geo.size.width, height: geo.size.height)
+        }
+        .ignoresSafeArea()
+    }
+}
+
+private enum ShopMetalArt {
+    private static var cache: [String: UIImage] = [:]
+
+    static func image(size: CGSize) -> UIImage {
+        let key = "\(Int(size.width))x\(Int(size.height))"
+        if let cached = cache[key] { return cached }
+        let image = draw(size: size)
+        cache[key] = image
+        return image
+    }
+
+    private static func draw(size: CGSize) -> UIImage {
+        let renderer = UIGraphicsImageRenderer(size: size)
+        return renderer.image { context in
+            let cg = context.cgContext
+            let w = size.width
+            let h = size.height
+
+            // The panel's dark iron base.
+            cg.setFillColor(UIColor(red: 0.25, green: 0.22, blue: 0.18, alpha: 1).cgColor)
+            cg.fill(CGRect(x: 0, y: 0, width: w, height: h))
+
+            var seed: UInt64 = 0x5DEECE66D ^ UInt64(Int(w) * 31 + Int(h) * 17)
+            func random() -> CGFloat {
+                seed = seed &* 6364136223846793005 &+ 1442695040888963407
+                return CGFloat((seed >> 40) & 0xFFFF) / 65535
+            }
+
+            // Blotches of rust and grime across the plate.
+            for _ in 0..<1400 {
+                let x = random() * w
+                let y = random() * h
+                let r = 8 + random() * 34
+                let light = random() > 0.5
+                let alpha = 0.02 + random() * 0.05
+                cg.setFillColor((light
+                    ? UIColor(red: 0.33, green: 0.29, blue: 0.23, alpha: alpha)
+                    : UIColor(red: 0.09, green: 0.08, blue: 0.06, alpha: alpha)).cgColor)
+                cg.fillEllipse(in: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2))
+            }
+
+            // Scratches, mostly running across the plate.
+            for _ in 0..<420 {
+                let x = random() * w
+                let y = random() * h
+                let length = 12 + random() * 100
+                let angle = (random() - 0.5) * 0.6
+                let light = random() > 0.45
+                cg.setStrokeColor((light
+                    ? UIColor(white: 0.8, alpha: 0.04 + random() * 0.07)
+                    : UIColor(white: 0, alpha: 0.10 + random() * 0.12)).cgColor)
+                cg.setLineWidth(0.6 + random() * 1.2)
+                cg.move(to: CGPoint(x: x, y: y))
+                cg.addLine(to: CGPoint(x: x + cos(angle) * length, y: y + sin(angle) * length))
+                cg.strokePath()
+            }
+
+            // Pits and flecks of the worn metal.
+            for _ in 0..<3000 {
+                let x = random() * w
+                let y = random() * h
+                let side = 1 + random() * 2
+                let light = random() > 0.5
+                cg.setFillColor((light
+                    ? UIColor(white: 0.85, alpha: 0.03 + random() * 0.06)
+                    : UIColor(white: 0, alpha: 0.12 + random() * 0.16)).cgColor)
+                cg.fill(CGRect(x: x, y: y, width: side, height: side))
+            }
+
+            // The plate falls into shadow towards its outer edges.
+            if let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(),
+                                         colors: [UIColor(white: 0, alpha: 0).cgColor,
+                                                  UIColor(white: 0, alpha: 0.5).cgColor] as CFArray,
+                                         locations: [0.45, 1]) {
+                let centre = CGPoint(x: w / 2, y: h / 2)
+                cg.drawRadialGradient(gradient, startCenter: centre, startRadius: 0,
+                                       endCenter: centre, endRadius: hypot(w, h) * 0.62,
+                                       options: [])
+            }
+        }
+    }
+}
+
+/// A whole bundled picture, kept at its own proportions.
+private struct BundledPicture: View {
+    let name: String
+
+    var body: some View {
+        if let image = PixelArtFactory.bundledImage(name) {
+            Image(uiImage: image)
+                .resizable()
+                .scaledToFit()
+        }
+    }
+}
+
+/// A crop of one of the original shop pictures, kept at its own proportions.
+private struct ArtPicture: View {
+    let name: String
+    let rect: CGRect
+
+    var body: some View {
+        if let image = PixelArtFactory.croppedImage(name, rect) {
+            Image(uiImage: image)
+                .resizable()
+                .scaledToFit()
+        }
+    }
+}
+
+/// One of the original's own button pictures, tappable.
+private struct ArtButton: View {
+    let name: String
+    let rect: CGRect
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            Text(title)
-                .font(.system(size: size.height * 0.46, weight: .heavy, design: .monospaced))
-                .foregroundColor(.yellow)
-                .frame(width: size.width, height: size.height)
-                .background(
-                    RoundedRectangle(cornerRadius: size.height * 0.22, style: .continuous)
-                        .fill(Color(red: 0.34, green: 0.10, blue: 0.10).opacity(0.85))
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: size.height * 0.22, style: .continuous)
-                        .stroke(Color.black.opacity(0.7), lineWidth: 1.5)
-                )
+            ArtPicture(name: name, rect: rect)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+    }
+}
+
+/// A crop of the original's art stretched to fill the frame: the corners
+/// keep their pixels while the middle and the inner edges give way.
+private struct NineSlice: View {
+    let name: String
+    let rect: CGRect
+    let cap: CGFloat
+
+    var body: some View {
+        GeometryReader { geo in
+            if let image = PixelArtFactory.croppedImage(name, rect) {
+                Image(uiImage: image)
+                    .resizable(capInsets: EdgeInsets(top: cap, leading: cap,
+                                                     bottom: cap, trailing: cap),
+                               resizingMode: .stretch)
+                    .frame(width: geo.size.width, height: geo.size.height)
+            } else {
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(Color.black.opacity(0.85))
+            }
+        }
+    }
+}
+
+/// The original's small red close box at the top right of every panel.
+private struct CloseBox: View {
+    let size: CGFloat
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            ZStack {
+                RoundedRectangle(cornerRadius: size * 0.18, style: .continuous)
+                    .fill(Color(red: 0.70, green: 0.20, blue: 0.17))
+                RoundedRectangle(cornerRadius: size * 0.18, style: .continuous)
+                    .stroke(Color.black.opacity(0.85), lineWidth: 1.5)
+                Image(systemName: "xmark")
+                    .font(.system(size: size * 0.44, weight: .heavy))
+                    .foregroundColor(Color(red: 0.22, green: 0.03, blue: 0.03))
+            }
+            .frame(width: size, height: size)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Close")
+    }
+}
+
+/// One of the original's shop panels filling the screen: the metal plate
+/// behind, the shop's own title band at the top with the close box on it,
+/// and the controls below in the room the panel leaves.
+private struct ShopFrame<Header: View, Content: View>: View {
+    private let art: String
+    private let titleBand: CGRect
+    private let closeAt: CGPoint
+    private let onClose: () -> Void
+    private let header: (CGSize, CGFloat) -> Header
+    private let content: (CGSize, CGFloat) -> Content
+    @State private var shown = false
+
+    init(art: String, titleBand: CGRect, closeAt: CGPoint, onClose: @escaping () -> Void,
+         @ViewBuilder content: @escaping (CGSize, CGFloat) -> Content) where Header == EmptyView {
+        self.art = art
+        self.titleBand = titleBand
+        self.closeAt = closeAt
+        self.onClose = onClose
+        self.header = { _, _ in EmptyView() }
+        self.content = content
+    }
+
+    init(art: String, titleBand: CGRect, closeAt: CGPoint, onClose: @escaping () -> Void,
+         @ViewBuilder header: @escaping (CGSize, CGFloat) -> Header,
+         @ViewBuilder content: @escaping (CGSize, CGFloat) -> Content) {
+        self.art = art
+        self.titleBand = titleBand
+        self.closeAt = closeAt
+        self.onClose = onClose
+        self.header = header
+        self.content = content
+    }
+
+    var body: some View {
+        ZStack {
+            ShopMetalBackground()
+            GeometryReader { geo in
+                let s = geo.size.width / 390
+                let band = PixelArtFactory.croppedImage(art, titleBand)
+                let headerHeight = band.map { geo.size.width * $0.size.height / $0.size.width } ?? 36 * s
+                VStack(spacing: 0) {
+                    if let band {
+                        ZStack {
+                            Image(uiImage: band)
+                                .resizable()
+                                .frame(width: geo.size.width, height: headerHeight)
+                            header(CGSize(width: geo.size.width, height: headerHeight), s)
+                        }
+                        .frame(width: geo.size.width, height: headerHeight)
+                    } else {
+                        Color.clear.frame(height: headerHeight)
+                    }
+                    content(CGSize(width: geo.size.width, height: geo.size.height - headerHeight), s)
+                        .frame(width: geo.size.width, height: geo.size.height - headerHeight)
+                }
+                .overlay(alignment: .topLeading) {
+                    CloseBox(size: 34 * s, action: onClose)
+                        .position(x: geo.size.width * closeAt.x, y: headerHeight * closeAt.y)
+                }
+            }
+        }
+        .scaleEffect(shown ? 1 : 0.92)
+        .opacity(shown ? 1 : 0)
+        .onAppear {
+            withAnimation(.spring(response: 0.32, dampingFraction: 0.8)) {
+                shown = true
+            }
+        }
     }
 }
 
@@ -112,78 +307,136 @@ struct ShopOverlay: View {
     }
 }
 
-/// The small red close button every panel carries in its top-right corner.
-private struct CloseBox: View {
-    let size: CGSize
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            Color.clear
-                .frame(width: size.width, height: size.height)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-    }
-}
-
 // MARK: - Propellant Vendor 12000
 
 struct FuelShopPanel: View {
     @EnvironmentObject var model: GameViewModel
     let onClose: () -> Void
 
+    private static let art = "shop_fuel"
+
     var body: some View {
-        ShopPanel(art: "shop_fuel", aspect: 492.0 / 396.0) { size in
-            let w = size.width
+        ShopFrame(art: Self.art,
+                  titleBand: CGRect(x: 0, y: 0, width: 492, height: 50),
+                  closeAt: CGPoint(x: 0.954, y: 0.44),
+                  onClose: onClose) { size, s in
             let h = size.height
+            let buttonsHeight = (2 * 84 + 8 + 76) * s
+            let rowHeight = min(330 * s, max(150 * s, h - buttonsHeight - 90 * s))
 
-            // The gauge and its number on the left.
-            terminal("Current Fuel", size: w * 0.028)
-                .position(x: w * 0.18, y: h * 0.165)
-            ZStack(alignment: .bottom) {
-                RoundedRectangle(cornerRadius: 4, style: .continuous)
-                    .fill(Color.black.opacity(0.75))
-                RoundedRectangle(cornerRadius: 4, style: .continuous)
-                    .fill(Color(red: 0.86, green: 0.62, blue: 0.20))
-                    .frame(height: max(3, h * 0.42 * CGFloat(model.fuelFraction)))
-            }
-            .frame(width: w * 0.065, height: h * 0.42)
-            .overlay(RoundedRectangle(cornerRadius: 4, style: .continuous)
-                .stroke(Color.black.opacity(0.8), lineWidth: 2))
-            .position(x: w * 0.185, y: h * 0.45)
-            terminal("\(Int(model.fuel)) L", size: w * 0.03)
-                .position(x: w * 0.185, y: h * 0.845)
+            VStack(spacing: 8 * s) {
+                HStack(spacing: 8 * s) {
+                    terminal("Current Fuel", size: 18 * s)
+                    Spacer()
+                    if let message = model.statusMessage {
+                        terminal(message, size: 13 * s, weight: .regular)
+                    }
+                }
+                .padding(.horizontal, 18 * s)
 
-            ShopButton(title: "$5", size: CGSize(width: w * 0.19, height: h * 0.115)) {
-                model.buyFuel(dollars: 5)
-            }
-            .position(x: w * 0.61, y: h * 0.33)
-            ShopButton(title: "$10", size: CGSize(width: w * 0.19, height: h * 0.115)) {
-                model.buyFuel(dollars: 10)
-            }
-            .position(x: w * 0.845, y: h * 0.33)
-            ShopButton(title: "$25", size: CGSize(width: w * 0.19, height: h * 0.115)) {
-                model.buyFuel(dollars: 25)
-            }
-            .position(x: w * 0.61, y: h * 0.535)
-            ShopButton(title: "$50", size: CGSize(width: w * 0.19, height: h * 0.115)) {
-                model.buyFuel(dollars: 50)
-            }
-            .position(x: w * 0.845, y: h * 0.535)
-            ShopButton(title: "Fill Tank", size: CGSize(width: w * 0.42, height: h * 0.125)) {
-                model.fillFuelTank()
-            }
-            .position(x: w * 0.725, y: h * 0.735)
+                HStack(alignment: .center, spacing: 16 * s) {
+                    // The fuel gauge, drawn like the original's glass tube.
+                    FuelGaugeView(fraction: model.fuelFraction)
+                        .frame(width: 56 * s, height: rowHeight * 0.9)
+                    // The original's pump.
+                    ArtPicture(name: Self.art,
+                               rect: CGRect(x: 140, y: 90, width: 100, height: 306))
+                        .frame(height: rowHeight)
+                    VStack(alignment: .leading, spacing: 10 * s) {
+                        Text("\(Int(model.fuel)) L")
+                            .font(.system(size: 22 * s, weight: .heavy, design: .monospaced))
+                            .foregroundColor(terminalGreen)
+                            .minimumScaleFactor(0.5)
+                            .lineLimit(1)
+                            .frame(width: 124 * s, height: 46 * s)
+                            .background(RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                .fill(Color.black.opacity(0.9)))
+                            .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                .stroke(Color(white: 0.48), lineWidth: 2))
+                        terminal("of \(Int(model.maxFuel)) L", size: 14 * s, weight: .regular)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .frame(height: rowHeight)
 
-            if let message = model.statusMessage {
-                terminal(message, size: w * 0.028)
-                    .position(x: w * 0.50, y: h * 0.95)
+                VStack(spacing: 8 * s) {
+                    HStack(spacing: 10 * s) {
+                        ArtButton(name: Self.art,
+                                  rect: CGRect(x: 246, y: 90, width: 98, height: 70)) {
+                            model.buyFuel(dollars: 5)
+                        }
+                        .frame(width: 150 * s, height: 80 * s)
+                        ArtButton(name: Self.art,
+                                  rect: CGRect(x: 361, y: 90, width: 98, height: 70)) {
+                            model.buyFuel(dollars: 10)
+                        }
+                        .frame(width: 150 * s, height: 80 * s)
+                    }
+                    HStack(spacing: 10 * s) {
+                        ArtButton(name: Self.art,
+                                  rect: CGRect(x: 246, y: 179, width: 98, height: 70)) {
+                            model.buyFuel(dollars: 25)
+                        }
+                        .frame(width: 150 * s, height: 80 * s)
+                        ArtButton(name: Self.art,
+                                  rect: CGRect(x: 360, y: 179, width: 98, height: 70)) {
+                            model.buyFuel(dollars: 50)
+                        }
+                        .frame(width: 150 * s, height: 80 * s)
+                    }
+                    ArtButton(name: Self.art,
+                              rect: CGRect(x: 244, y: 266, width: 214, height: 73)) {
+                        model.fillFuelTank()
+                    }
+                    .frame(width: 310 * s, height: 78 * s)
+                }
             }
-
-            CloseBox(size: CGSize(width: w * 0.06, height: h * 0.075), action: onClose)
-                .position(x: w * 0.957, y: h * 0.045)
+            .padding(.top, 6 * s)
+            .frame(maxHeight: .infinity, alignment: .top)
         }
+    }
+}
+
+/// The original's fuel gauge: a dark glass tube with metal caps, filled to
+/// the tank's level in the original's amber.
+private struct FuelGaugeView: View {
+    let fraction: Double
+
+    var body: some View {
+        GeometryReader { geo in
+            let w = geo.size.width
+            let h = geo.size.height
+            let cap = w * 0.42
+            let tube = max(10, h - cap * 2)
+            let inset = w * 0.14
+            let level = CGFloat(min(1, max(0, fraction)))
+
+            ZStack {
+                ZStack(alignment: .bottom) {
+                    RoundedRectangle(cornerRadius: w * 0.44, style: .continuous)
+                        .fill(Color(red: 0.03, green: 0.03, blue: 0.03))
+                        .frame(width: w, height: tube)
+                    RoundedRectangle(cornerRadius: w * 0.28, style: .continuous)
+                        .fill(Color(red: 0.86, green: 0.62, blue: 0.20))
+                        .frame(width: w - inset * 2,
+                               height: max(0, (tube - inset * 2) * level))
+                        .padding(.bottom, inset)
+                }
+                .frame(width: w, height: tube)
+                .overlay(RoundedRectangle(cornerRadius: w * 0.44, style: .continuous)
+                    .stroke(Color(white: 0.42), lineWidth: 2)
+                    .frame(width: w, height: tube))
+            }
+            .frame(width: w, height: h)
+            .overlay(alignment: .top) { capBar(width: w, height: cap) }
+            .overlay(alignment: .bottom) { capBar(width: w, height: cap) }
+        }
+    }
+
+    private func capBar(width: CGFloat, height: CGFloat) -> some View {
+        Capsule()
+            .fill(capMetal)
+            .frame(width: width * 0.86, height: height)
     }
 }
 
@@ -193,6 +446,8 @@ struct SellShopPanel: View {
     @EnvironmentObject var model: GameViewModel
     let onClose: () -> Void
     @State private var sold: Int? = nil
+
+    private static let art = "shop_sell"
 
     private struct Line: Identifiable {
         let ore: OreKind
@@ -209,80 +464,87 @@ struct SellShopPanel: View {
     }
 
     var body: some View {
-        ShopPanel(art: "shop_sell", aspect: 533.0 / 398.0) { size in
+        ShopFrame(art: Self.art,
+                  titleBand: CGRect(x: 0, y: 0, width: 533, height: 52),
+                  closeAt: CGPoint(x: 0.917, y: 0.413),
+                  onClose: onClose) { size, s in
             let w = size.width
             let h = size.height
-
-            VStack(alignment: .leading, spacing: h * 0.022) {
-                ForEach(lines.prefix(8)) { line in
-                    HStack(spacing: w * 0.02) {
-                        if let icon = PixelArtFactory.bundledImage("cargo_\(line.ore.rawValue)") {
-                            Image(uiImage: icon)
-                                .resizable()
-                                .scaledToFit()
-                                .frame(width: w * 0.045, height: w * 0.045)
+            NineSlice(name: Self.art,
+                      rect: CGRect(x: 54, y: 54, width: 422, height: 301),
+                      cap: 22)
+                .frame(width: w - 16 * s, height: h - 10 * s)
+                .overlay {
+                    ZStack {
+                        VStack(alignment: .leading, spacing: 10 * s) {
+                            if lines.isEmpty {
+                                Spacer()
+                                terminal("The cargo bay is empty.", size: 18 * s)
+                                    .frame(maxWidth: .infinity, alignment: .center)
+                                Spacer()
+                            } else {
+                                ScrollView(.vertical, showsIndicators: false) {
+                                    VStack(alignment: .leading, spacing: 10 * s) {
+                                        ForEach(lines) { line in
+                                            HStack(spacing: 8 * s) {
+                                                BundledPicture(name: "cargo_\(line.ore.rawValue)")
+                                                    .frame(width: 30 * s, height: 30 * s)
+                                                terminal(line.ore.displayName, size: 15 * s)
+                                                Spacer(minLength: 0)
+                                                terminal("\(line.count) × $\(line.ore.value) = $\((line.ore.value * line.count).formatted())",
+                                                         size: 15 * s)
+                                            }
+                                        }
+                                    }
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                }
+                                Spacer(minLength: 0)
+                            }
+                            HStack(spacing: 10 * s) {
+                                Button {
+                                    let total = model.sellCargo()
+                                    if total > 0 { sold = total }
+                                } label: {
+                                    terminal("[SELL ALL]", size: 18 * s)
+                                        .opacity(model.cargoValue() > 0 ? 1 : 0.4)
+                                        .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                .disabled(model.cargoValue() == 0)
+                                Spacer(minLength: 0)
+                                terminal("$\(model.cargoValue().formatted())", size: 22 * s)
+                            }
                         }
-                        terminal(line.ore.displayName, size: w * 0.030)
-                        Spacer()
-                        terminal("\(line.count)  x  $\(line.ore.value)  =  $\((line.ore.value * line.count).formatted())",
-                                 size: w * 0.030)
+                        .padding(26 * s)
+
+                        // "Sold all minerals for $480" with the original's OK.
+                        if let total = sold {
+                            VStack(spacing: 10 * s) {
+                                terminal("Sold all\nminerals for\n$\(total)", size: 18 * s)
+                                    .multilineTextAlignment(.center)
+                                    .lineLimit(4)
+                                Button {
+                                    sold = nil
+                                } label: {
+                                    Text("OK")
+                                        .font(.system(size: 17 * s, weight: .heavy, design: .monospaced))
+                                        .foregroundColor(terminalAmber)
+                                        .frame(width: 96 * s, height: 40 * s)
+                                        .background(RoundedRectangle(cornerRadius: 5, style: .continuous)
+                                            .fill(Color(red: 0.16, green: 0.42, blue: 0.20)))
+                                        .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous)
+                                            .stroke(Color.black.opacity(0.8), lineWidth: 1.5))
+                                }
+                                .buttonStyle(.plain)
+                            }
+                            .padding(20 * s)
+                            .background(RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                .fill(Color(red: 0.10, green: 0.13, blue: 0.10)))
+                            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                .stroke(Color(white: 0.45), lineWidth: 2))
+                        }
                     }
                 }
-                if lines.isEmpty {
-                    terminal("The cargo bay is empty.", size: w * 0.030)
-                }
-            }
-            .frame(width: w * 0.66, height: h * 0.50, alignment: .topLeading)
-            .position(x: w * 0.50, y: h * 0.54)
-
-            // The total and the original's [SELL ALL] line at the foot.
-            terminal("$\(model.cargoValue().formatted())", size: w * 0.042)
-                .frame(width: w * 0.66, alignment: .trailing)
-                .position(x: w * 0.50, y: h * 0.875)
-
-            Button {
-                let total = model.sellCargo()
-                if total > 0 { sold = total }
-            } label: {
-                Text("[SELL ALL]")
-                    .font(.system(size: w * 0.036, weight: .heavy, design: .monospaced))
-                    .foregroundColor(terminalGreen.opacity(model.cargoValue() > 0 ? 1 : 0.4))
-            }
-            .buttonStyle(.plain)
-            .disabled(model.cargoValue() == 0)
-            .position(x: w * 0.38, y: h * 0.88)
-
-            // "Sold all minerals for $480" with the original's OK.
-            if let total = sold {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .fill(Color(red: 0.10, green: 0.13, blue: 0.10))
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .stroke(Color(red: 0.45, green: 0.45, blue: 0.40), lineWidth: 2)
-                    VStack(spacing: h * 0.02) {
-                        terminal("Sold all\nminerals for\n$\(total)", size: w * 0.030)
-                            .multilineTextAlignment(.center)
-                        Button {
-                            sold = nil
-                        } label: {
-                            Text("OK")
-                                .font(.system(size: w * 0.030, weight: .heavy, design: .monospaced))
-                                .foregroundColor(.yellow)
-                                .frame(width: w * 0.16, height: h * 0.075)
-                                .background(RoundedRectangle(cornerRadius: 4, style: .continuous)
-                                    .fill(Color(red: 0.34, green: 0.12, blue: 0.12)))
-                                .overlay(RoundedRectangle(cornerRadius: 4, style: .continuous)
-                                    .stroke(Color.black.opacity(0.7), lineWidth: 1.5))
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-                .frame(width: w * 0.28, height: h * 0.36)
-                .position(x: w * 0.50, y: h * 0.52)
-            }
-
-            CloseBox(size: CGSize(width: w * 0.055, height: h * 0.075), action: onClose)
-                .position(x: w * 0.963, y: h * 0.045)
         }
     }
 }
@@ -294,101 +556,149 @@ struct JunkShopPanel: View {
     let onClose: () -> Void
     @State private var selected: ConsumableKind = .dynamite
 
+    private static let art = "shop_items"
+
     var body: some View {
-        ShopPanel(art: "shop_items", aspect: 550.0 / 400.0) { size in
-            let w = size.width
-            let h = size.height
-
-            // The items list in the black box on the left.
-            VStack(alignment: .leading, spacing: h * 0.02) {
-                ForEach(ConsumableKind.allCases) { item in
-                    Button {
-                        selected = item
-                    } label: {
-                        HStack(spacing: w * 0.015) {
-                            Image(systemName: item.symbolName)
-                                .font(.system(size: w * 0.036, weight: .bold))
-                                .foregroundColor(Color(uiColor: item.tint))
-                                .frame(width: w * 0.05)
-                            terminal(item.displayName, size: w * 0.026)
-                            Spacer()
-                            terminal("×\(model.count(item))", size: w * 0.026)
+        ShopFrame(art: Self.art,
+                  titleBand: CGRect(x: 0, y: 0, width: 550, height: 48),
+                  closeAt: CGPoint(x: 0.905, y: 0.54),
+                  onClose: onClose) { _, s in
+            VStack(spacing: 6 * s) {
+                // The items list in the original's black window.
+                VStack(spacing: 0) {
+                    ScrollView(.vertical, showsIndicators: false) {
+                        VStack(spacing: 4 * s) {
+                            ForEach(ConsumableKind.allCases) { item in
+                                Button {
+                                    selected = item
+                                } label: {
+                                    HStack(spacing: 8 * s) {
+                                        terminal(item.displayName, size: 16 * s)
+                                        Spacer(minLength: 0)
+                                        terminal("×\(model.count(item))", size: 16 * s)
+                                    }
+                                    .padding(.horizontal, 10 * s)
+                                    .padding(.vertical, 6 * s)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .background(RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                        .fill(selected == item ? terminalGreen.opacity(0.26) : Color.clear))
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                            }
                         }
-                        .padding(.horizontal, w * 0.012)
-                        .padding(.vertical, h * 0.008)
-                        .background(
-                            RoundedRectangle(cornerRadius: 4, style: .continuous)
-                                .fill(selected == item
-                                    ? terminalGreen.opacity(0.30)
-                                    : Color.clear)
-                        )
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    .buttonStyle(.plain)
+                    Spacer(minLength: 0)
+                    terminal("\(selected.displayName) · $\(selected.price.formatted())", size: 15 * s)
+                        .padding(.vertical, 8 * s)
                 }
-                Spacer()
-                terminal("\(selected.displayName) · $\(selected.price)", size: w * 0.028)
-            }
-            .frame(width: w * 0.36, height: h * 0.55)
-            .position(x: w * 0.28, y: h * 0.47)
+                .padding(20 * s)
+                .frame(maxHeight: .infinity)
+                .background(NineSlice(name: Self.art,
+                                      rect: CGRect(x: 46, y: 80, width: 224, height: 266),
+                                      cap: 28))
 
-            // BUY, under the list.
-            Button {
-                model.buy(selected)
-            } label: {
-                Text("BUY")
-                    .font(.system(size: w * 0.03, weight: .heavy, design: .monospaced))
-                    .foregroundColor(.yellow)
-                    .frame(width: w * 0.12, height: h * 0.06)
-                    .background(RoundedRectangle(cornerRadius: 4, style: .continuous)
-                        .fill(Color(red: 0.16, green: 0.42, blue: 0.20).opacity(0.9)))
-                    .overlay(RoundedRectangle(cornerRadius: 4, style: .continuous)
-                        .stroke(Color.black.opacity(0.7), lineWidth: 1.5))
-            }
-            .buttonStyle(.plain)
-            .position(x: w * 0.315, y: h * 0.925)
+                // The original's own BUY button, under the list.
+                ArtButton(name: Self.art,
+                          rect: CGRect(x: 101, y: 352, width: 102, height: 38)) {
+                    model.buy(selected)
+                }
+                .frame(width: 150 * s, height: 54 * s)
 
-            // The current hull gauge and its number at the right.
-            terminal("\(Int(model.hull)) / \(Int(model.maxHull)) hp", size: w * 0.028)
-                .position(x: w * 0.70, y: h * 0.355)
-            ZStack(alignment: .leading) {
-                Capsule().fill(Color.black.opacity(0.75))
+                HStack(spacing: 8 * s) {
+                    terminal("Current Hull", size: 15 * s)
+                    Spacer(minLength: 0)
+                    if let message = model.statusMessage {
+                        terminal(message, size: 12 * s, weight: .regular)
+                    }
+                }
+                .padding(.horizontal, 8 * s)
+
+                HStack(spacing: 10 * s) {
+                    HullGaugeView(fraction: model.hullFraction)
+                        .frame(height: 40 * s)
+                    Text("\(Int(model.hull)) / \(Int(model.maxHull)) hp")
+                        .font(.system(size: 14 * s, weight: .heavy, design: .monospaced))
+                        .foregroundColor(terminalGreen)
+                        .minimumScaleFactor(0.6)
+                        .lineLimit(1)
+                        .frame(width: 106 * s, height: 32 * s)
+                        .background(RoundedRectangle(cornerRadius: 5, style: .continuous)
+                            .fill(Color.black.opacity(0.9)))
+                        .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous)
+                            .stroke(Color(white: 0.45), lineWidth: 2))
+                }
+                .padding(.horizontal, 14 * s)
+
+                // The original's repair buttons and the total repair.
+                VStack(spacing: 5 * s) {
+                    HStack(spacing: 8 * s) {
+                        ArtButton(name: Self.art,
+                                  rect: CGRect(x: 290, y: 183, width: 83, height: 47)) {
+                            model.repairHull(dollars: 50)
+                        }
+                        .frame(width: 112 * s, height: 60 * s)
+                        ArtButton(name: Self.art,
+                                  rect: CGRect(x: 403, y: 183, width: 83, height: 47)) {
+                            model.repairHull(dollars: 100)
+                        }
+                        .frame(width: 112 * s, height: 60 * s)
+                    }
+                    HStack(spacing: 8 * s) {
+                        ArtButton(name: Self.art,
+                                  rect: CGRect(x: 290, y: 251, width: 83, height: 47)) {
+                            model.repairHull(dollars: 200)
+                        }
+                        .frame(width: 112 * s, height: 60 * s)
+                        ArtButton(name: Self.art,
+                                  rect: CGRect(x: 403, y: 251, width: 83, height: 47)) {
+                            model.repairHull(dollars: 500)
+                        }
+                        .frame(width: 112 * s, height: 60 * s)
+                    }
+                    ArtButton(name: Self.art,
+                              rect: CGRect(x: 291, y: 320, width: 194, height: 47)) {
+                        model.totalRepair()
+                    }
+                    .frame(width: 232 * s, height: 54 * s)
+                }
+            }
+            .padding(.horizontal, 14 * s)
+            .padding(.vertical, 4 * s)
+        }
+    }
+}
+
+/// The original's hull gauge: a dark bar with metal caps and the green fill.
+private struct HullGaugeView: View {
+    let fraction: Double
+
+    var body: some View {
+        GeometryReader { geo in
+            let w = geo.size.width
+            let h = geo.size.height
+            let cap = h * 0.5
+            let tube = max(6, w - cap * 2)
+            let fill = CGFloat(min(1, max(0, fraction)))
+
+            ZStack {
                 Capsule()
-                    .fill(Color(red: 0.36, green: 0.95, blue: 0.40))
-                    .frame(width: max(2, w * 0.30 * CGFloat(model.hullFraction)))
+                    .fill(Color(red: 0.03, green: 0.03, blue: 0.03))
+                    .frame(width: tube, height: h * 0.7)
+                    .overlay(Capsule()
+                        .stroke(Color(white: 0.45), lineWidth: 2)
+                        .frame(width: tube, height: h * 0.7))
+                Capsule()
+                    .fill(terminalGreen)
+                    .frame(width: max(h * 0.4, (tube - h * 0.4) * fill), height: h * 0.44)
+                HStack(spacing: 0) {
+                    Capsule().fill(capMetal).frame(width: cap, height: h)
+                    Spacer(minLength: 0)
+                    Capsule().fill(capMetal).frame(width: cap, height: h)
+                }
             }
-            .frame(width: w * 0.30, height: h * 0.04)
-            .overlay(Capsule().stroke(Color.black.opacity(0.8), lineWidth: 1.5))
-            .position(x: w * 0.70, y: h * 0.26)
-
-            // Repairs: $50, $100, $200, $500 and the total.
-            ShopButton(title: "$50", size: CGSize(width: w * 0.13, height: h * 0.10)) {
-                model.repairHull(dollars: 50)
-            }
-            .position(x: w * 0.60, y: h * 0.50)
-            ShopButton(title: "$100", size: CGSize(width: w * 0.13, height: h * 0.10)) {
-                model.repairHull(dollars: 100)
-            }
-            .position(x: w * 0.81, y: h * 0.50)
-            ShopButton(title: "$200", size: CGSize(width: w * 0.13, height: h * 0.10)) {
-                model.repairHull(dollars: 200)
-            }
-            .position(x: w * 0.60, y: h * 0.645)
-            ShopButton(title: "$500", size: CGSize(width: w * 0.13, height: h * 0.10)) {
-                model.repairHull(dollars: 500)
-            }
-            .position(x: w * 0.81, y: h * 0.645)
-            ShopButton(title: "Total Repair", size: CGSize(width: w * 0.36, height: h * 0.11)) {
-                model.totalRepair()
-            }
-            .position(x: w * 0.70, y: h * 0.83)
-
-            if let message = model.statusMessage {
-                terminal(message, size: w * 0.024)
-                    .position(x: w * 0.50, y: h * 0.86)
-            }
-
-            CloseBox(size: CGSize(width: w * 0.055, height: h * 0.07), action: onClose)
-                .position(x: w * 0.963, y: h * 0.045)
+            .frame(width: w, height: h)
         }
     }
 }
@@ -398,124 +708,154 @@ struct JunkShopPanel: View {
 struct UpgradeShopPanel: View {
     @EnvironmentObject var model: GameViewModel
     let onClose: () -> Void
-    @State private var category: UpgradeCategory = .drill
+    @State private var category: UpgradeCategory? = nil
     @State private var selected: Int? = nil
 
+    private static let art = "shop_upgrades"
+
     var body: some View {
-        ShopPanel(art: "shop_upgrades", aspect: 492.0 / 390.0) { size in
-            let w = size.width
-            let h = size.height
-            let fitted = model.tier(category)
-
-            // The category's name in the little screen at the top left.
-            terminal(category.displayName.uppercased(), size: w * 0.028)
-                .position(x: w * 0.266, y: h * 0.082)
-
-            // The panel's category buttons, one tap each.
+        ShopFrame(art: Self.art,
+                  titleBand: CGRect(x: 0, y: 0, width: 492, height: 100),
+                  closeAt: CGPoint(x: 0.956, y: 0.215),
+                  onClose: onClose) { headerSize, s in
+            let w = headerSize.width
+            let band = headerSize.height
+            // The LCD shows the category being browsed.
+            terminal(category?.displayName.uppercased() ?? " ", size: 12 * s)
+                .frame(width: w * (121.0 / 492.0), height: band * (23.0 / 100.0))
+                .position(x: w * (125.5 / 492.0), y: band * (32.5 / 100.0))
+            // The row of category buttons under it.
             ForEach(UpgradeCategory.allCases, id: \.self) { item in
                 let index = UpgradeCategory.allCases.firstIndex(of: item) ?? 0
                 Button {
                     category = item
                     selected = nil
                 } label: {
-                    Color.clear
-                        .frame(width: w * 0.052, height: h * 0.065)
+                    RoundedRectangle(cornerRadius: 4, style: .continuous)
+                        .stroke(terminalGreen.opacity(category == item ? 0.95 : 0.001), lineWidth: 2)
+                        .frame(width: w * (181.0 / 492.0) / 6 - 2,
+                               height: band * (44.0 / 100.0))
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .position(x: w * (0.086 + CGFloat(index) * 0.055), y: h * 0.18)
+                .position(x: w * (24.0 + (CGFloat(index) + 0.5) * 181.0 / 6.0) / 492.0,
+                          y: band * 0.735)
+            }
+        } content: { size, s in
+            let w = size.width
+            let h = size.height
+            NineSlice(name: Self.art,
+                      rect: CGRect(x: 30, y: 115, width: 434, height: 248),
+                      cap: 30)
+                .frame(width: w - 14 * s, height: h - 8 * s)
+                .overlay {
+                    if let category {
+                        categoryScreen(category, width: w - 14 * s, height: h - 8 * s, s)
+                    } else {
+                        welcomeScreen(s)
+                    }
+                }
+        }
+    }
+
+    private func welcomeScreen(_ s: CGFloat) -> some View {
+        VStack(alignment: .leading, spacing: 14 * s) {
+            Text("Welcome to the upgrades shop!")
+                .font(.system(size: 20 * s, weight: .bold, design: .monospaced))
+                .foregroundColor(terminalGreen)
+                .minimumScaleFactor(0.6)
+                .lineLimit(2)
+            Text("If you're looking to enhance your digging machine, you've come to the right place! Use the buttons above to browse the different upgrade categories.")
+                .font(.system(size: 15 * s, weight: .bold, design: .monospaced))
+                .foregroundColor(terminalGreen)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .padding(26 * s)
+    }
+
+    private func categoryScreen(_ category: UpgradeCategory, width: CGFloat, height: CGFloat,
+                                _ s: CGFloat) -> some View {
+        let fitted = model.tier(category)
+        let options: [Int] = fitted < category.maxTier ? Array((fitted + 1)...category.maxTier) : []
+        let columns = Array(repeating: GridItem(.flexible(), spacing: 10 * s), count: 3)
+
+        return VStack(alignment: .leading, spacing: 12 * s) {
+            // The part in the machine now.
+            HStack(alignment: .center, spacing: 12 * s) {
+                BundledPicture(name: "upgrade_\(category.rawValue)_\(fitted)")
+                    .frame(width: 68 * s, height: 68 * s)
+                VStack(alignment: .leading, spacing: 4 * s) {
+                    terminal("CURRENT", size: 13 * s)
+                    terminal(category.name(forTier: fitted), size: 16 * s)
+                    terminal(category.formattedValue(tier: fitted), size: 14 * s, weight: .regular)
+                }
+                Spacer(minLength: 0)
             }
 
-            // The terminal text on the screen.
-            Group {
-                if let option = selected {
-                    VStack(alignment: .leading, spacing: h * 0.02) {
-                        terminal(category.name(forTier: option), size: w * 0.042)
-                        terminal(category.formattedValue(tier: option), size: w * 0.036)
-                        terminal("Price: $\(category.price(forTier: option).formatted())",
-                                 size: w * 0.036)
-                        Spacer()
-                        ShopButton(title: "PURCHASE",
-                                    size: CGSize(width: w * 0.24, height: h * 0.085)) {
-                            model.buyUpgrade(category, to: option)
+            // The parts this category can still fit.
+            terminal("AVAILABLE UPGRADES:", size: 13 * s)
+            if options.isEmpty {
+                terminal("Nothing left to buy here.", size: 15 * s, weight: .regular)
+            } else {
+                LazyVGrid(columns: columns, spacing: 10 * s) {
+                    ForEach(options, id: \.self) { option in
+                        Button {
+                            selected = option
+                        } label: {
+                            BundledPicture(name: "upgrade_\(category.rawValue)_\(option)")
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 86 * s)
+                                .background(RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                    .fill(selected == option
+                                        ? terminalGreen.opacity(0.18)
+                                        : Color.black.opacity(0.35)))
+                                .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                    .stroke(terminalGreen.opacity(selected == option ? 1 : 0.45),
+                                            style: StrokeStyle(lineWidth: selected == option ? 2.5 : 1,
+                                                                dash: selected == option ? [] : [4, 4])))
+                                .contentShape(Rectangle())
                         }
+                        .buttonStyle(.plain)
                     }
-                    .frame(width: w * 0.50, height: h * 0.52)
-                    .position(x: w * 0.73, y: h * 0.55)
-
-                    // Current part on the left.
-                    VStack(alignment: .leading, spacing: h * 0.012) {
-                        terminal("CURRENT:", size: w * 0.028)
-                        if let picture = PixelArtFactory.bundledImage(
-                            "upgrade_\(category.rawValue)_\(min(fitted, category.maxTier))") {
-                            Image(uiImage: picture)
-                                .resizable()
-                                .scaledToFit()
-                                .frame(width: w * 0.11, height: w * 0.11)
-                        }
-                        terminal(category.name(forTier: fitted), size: w * 0.028)
-                        Rectangle()
-                            .fill(terminalGreen.opacity(0.8))
-                            .frame(width: w * 0.16, height: 1)
-                    }
-                    .frame(width: w * 0.26, height: h * 0.48, alignment: .topLeading)
-                    .position(x: w * 0.22, y: h * 0.48)
-                } else {
-                    VStack(alignment: .leading, spacing: h * 0.02) {
-                        terminal("Welcome to the upgrades shop!", size: w * 0.036)
-                        terminal("If you're looking to enhance your digging machine, you've come to the right place! You can browse the different upgrade categories using the buttons above.",
-                                 size: w * 0.032)
-                    }
-                    .frame(width: w * 0.72, height: h * 0.40, alignment: .topLeading)
-                    .position(x: w * 0.48, y: h * 0.52)
-
-                    // The parts this category can still fit, two rows of three.
-                    VStack(alignment: .leading, spacing: h * 0.012) {
-                        terminal("AVAILABLE UPGRADES:", size: w * 0.028)
-                        ForEach(0..<2, id: \.self) { row in
-                            HStack(spacing: w * 0.02) {
-                                ForEach(0..<3, id: \.self) { col in
-                                    let option = fitted + 1 + row * 3 + col
-                                    if option <= category.maxTier {
-                                        Button {
-                                            selected = option
-                                        } label: {
-                                            if let picture = PixelArtFactory.bundledImage(
-                                                "upgrade_\(category.rawValue)_\(option)") {
-                                                Image(uiImage: picture)
-                                                    .resizable()
-                                                    .scaledToFit()
-                                                    .frame(width: w * 0.12, height: h * 0.14)
-                                                    .overlay(RoundedRectangle(cornerRadius: 3)
-                                                        .stroke(terminalGreen.opacity(0.5),
-                                                                style: StrokeStyle(lineWidth: 1,
-                                                                                   dash: [3, 3])))
-                                            } else {
-                                                RoundedRectangle(cornerRadius: 3)
-                                                    .stroke(terminalGreen.opacity(0.5),
-                                                            style: StrokeStyle(lineWidth: 1,
-                                                                               dash: [3, 3]))
-                                                    .frame(width: w * 0.12, height: h * 0.14)
-                                            }
-                                        }
-                                        .buttonStyle(.plain)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    .frame(width: w * 0.44, height: h * 0.46, alignment: .topLeading)
-                    .position(x: w * 0.72, y: h * 0.66)
                 }
             }
 
-            if let message = model.statusMessage {
-                terminal(message, size: w * 0.026)
-                    .position(x: w * 0.50, y: h * 0.92)
+            Spacer(minLength: 0)
+
+            // The chosen part and its purchase, or a hint to pick one.
+            if let option = selected, options.contains(option) {
+                HStack(alignment: .center, spacing: 10 * s) {
+                    VStack(alignment: .leading, spacing: 3 * s) {
+                        terminal(category.name(forTier: option), size: 16 * s)
+                        terminal("\(category.formattedValue(tier: option)) · $\(category.price(forTier: option).formatted())",
+                                 size: 14 * s, weight: .regular)
+                    }
+                    Spacer(minLength: 0)
+                    Button {
+                        model.buyUpgrade(category, to: option)
+                        selected = nil
+                    } label: {
+                        Text("PURCHASE")
+                            .font(.system(size: 15 * s, weight: .heavy, design: .monospaced))
+                            .foregroundColor(terminalAmber)
+                            .frame(width: 122 * s, height: 44 * s)
+                            .background(RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                .fill(Color(red: 0.34, green: 0.12, blue: 0.10)))
+                            .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                .stroke(Color.black.opacity(0.8), lineWidth: 1.5))
+                    }
+                    .buttonStyle(.plain)
+                }
+            } else if !options.isEmpty {
+                terminal("Pick an upgrade above.", size: 14 * s, weight: .regular)
             }
 
-            CloseBox(size: CGSize(width: w * 0.05, height: h * 0.06), action: onClose)
-                .position(x: w * 0.957, y: h * 0.049)
+            if let message = model.statusMessage {
+                terminal(message, size: 13 * s, weight: .regular)
+            }
         }
+        .padding(24 * s)
+        .frame(width: width, height: height, alignment: .topLeading)
     }
 }
