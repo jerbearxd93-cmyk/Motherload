@@ -492,6 +492,15 @@ enum PixelArtFactory {
         animation((0..<12).map { "open_\($0)" }, fallback: pod())
     }
 
+    /// The blades folding back in before the pod digs. The original's closing
+    /// clip is the opening clip's twelve frames run the other way at thirty
+    /// frames a second.
+    static func closingFrames() -> [SKTexture] {
+        let frames = openFrames()
+        guard frames.count > 1 else { return frames }
+        return Array(frames.reversed())
+    }
+
     /// The original's three animated explosions: 0 is the dynamite blast, 1 the
     /// bigger C4 blast, 2 the blast that clears the boss hall.
     static func explosionFrames(_ set: Int) -> [SKTexture] {

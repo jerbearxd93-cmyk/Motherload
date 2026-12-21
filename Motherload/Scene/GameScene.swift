@@ -261,7 +261,7 @@ final class GameScene: SKScene {
     /// cutting down through the ground, or the original's blade and drill
     /// transitions as it rests at the surface and starts to dig.
     private enum PodAnimation: Equatable {
-        case flying, drilling, opening, ground, drillOut
+        case flying, drilling, opening, ground, closing, drillOut
     }
 
     private var podAnimation: PodAnimation?
@@ -302,6 +302,18 @@ final class GameScene: SKScene {
                                  timePerFrame: 0.045, resize: false, restore: false),
                 SKAction.repeatForever(SKAction.animate(with: PixelArtFactory.groundFrames(),
                                                          timePerFrame: 0.11,
+                                                         resize: false,
+                                                         restore: true)),
+            ]), withKey: "pod")
+        case .closing:
+            // The blades fold back in before the drill comes out to cut.
+            podNode.run(SKAction.sequence([
+                SKAction.animate(with: PixelArtFactory.closingFrames(),
+                                 timePerFrame: 1.0 / 30.0, resize: false, restore: false),
+                SKAction.animate(with: PixelArtFactory.drillOutFrames(),
+                                 timePerFrame: 0.05, resize: false, restore: false),
+                SKAction.repeatForever(SKAction.animate(with: PixelArtFactory.drillFrames(),
+                                                         timePerFrame: 0.06,
                                                          resize: false,
                                                          restore: true)),
             ]), withKey: "pod")
@@ -738,14 +750,20 @@ final class GameScene: SKScene {
         setDrillLoop(drilling)
         setThrustLoop(thrusting)
         if drilling {
-            // The drill comes out once, then keeps cutting.
-            if podAnimation != .drilling, podAnimation != .drillOut {
-                setPodAnimation(.drillOut)
+            // With its blades out, the pod closes them first; then the drill
+            // comes out once and keeps cutting.
+            if podAnimation != .drilling, podAnimation != .drillOut, podAnimation != .closing {
+                if podAnimation == .flying || podAnimation == .opening || podAnimation == .ground {
+                    setPodAnimation(.closing)
+                } else {
+                    setPodAnimation(.drillOut)
+                }
             }
         } else if thrusting || !atSurface {
             setPodAnimation(.flying)
         } else if podAnimation == nil || podAnimation == .flying
-                    || podAnimation == .drilling || podAnimation == .drillOut {
+                    || podAnimation == .drilling || podAnimation == .drillOut
+                    || podAnimation == .closing {
             // Coming to rest at the surface (or a shop) opens the blades.
             setPodAnimation(.opening)
         }

@@ -181,6 +181,8 @@ done
 # The last resting frame is named with an "IDLE SPRITE" suffix in the source.
 copy "Assets/Resources/PlayerAnimations/MovingOnGround/368 IDLE SPRITE.png" "ground_$i.png"
 i=0
+# The blades opening out at the surface; the original's closing clip runs
+# these same frames back in before the pod digs.
 for n in 381 383 385 387 389 391 393 395 397 399 401 405; do
     copy "Assets/Resources/PlayerAnimations/FlyingOpeningBlades/$n.png" "open_$i.png"
     i=$((i + 1))
