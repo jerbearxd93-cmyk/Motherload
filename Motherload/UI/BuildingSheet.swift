@@ -128,7 +128,8 @@ struct BuildingSheet: View {
     }
 
     private var repairCost: Int {
-        max(10, Int((model.maxHull - model.hull) * 4))
+        // The junk shop charges 15 dollars for each point of hull, as the original does.
+        max(15, Int(((model.maxHull - model.hull) * 15).rounded(.up)))
     }
 
     // MARK: - Upgrade Shop
@@ -138,16 +139,24 @@ struct BuildingSheet: View {
             ForEach(UpgradeCategory.allCases) { category in
                 let tier = model.tier(category)
                 HStack(spacing: 12) {
-                    Image(systemName: category.symbolName)
-                        .frame(width: 26)
+                    if let picture = PixelArtFactory.bundledImage("upgrade_\(category.rawValue)_\(min(tier, category.maxTier))") {
+                        Image(uiImage: picture)
+                            .resizable()
+                            .scaledToFit()
+                            .frame(width: 42, height: 42)
+                            .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    } else {
+                        Image(systemName: category.symbolName)
+                            .frame(width: 42)
+                    }
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(category.displayName)
-                        Text("Tier \(tier) of \(UpgradeCategory.maxTier) · \(category.formattedValue(tier: tier))")
+                        Text(category.name(forTier: tier))
+                        Text("\(category.displayName) \(tier + 1) of \(category.maxTier + 1) · \(category.formattedValue(tier: tier))")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
                     Spacer()
-                    if tier < UpgradeCategory.maxTier {
+                    if tier < category.maxTier {
                         Button("$\(category.price(forTier: tier + 1))") {
                             model.buyUpgrade(category)
                         }

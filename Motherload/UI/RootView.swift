@@ -53,7 +53,9 @@ struct RootView: View {
                 MenuView()
             }
             if let transmission = model.activeTransmission {
-                TransmissionOverlay(message: transmission.message) {
+                TransmissionOverlay(message: transmission.message,
+                                    speaker: transmission.speaker,
+                                    picture: transmission.picture) {
                     model.dismissTransmission()
                 }
             }
@@ -80,6 +82,28 @@ struct RootView: View {
             default:
                 break
             }
+        }
+        .onAppear {
+            updateMusic()
+        }
+        .onChange(of: model.activeBuilding?.rawValue) { _ in updateMusic() }
+        .onChange(of: model.showingMenu) { _ in updateMusic() }
+        .onChange(of: model.bossActive) { _ in updateMusic() }
+        .onChange(of: model.showingVictory) { _ in updateMusic() }
+        .onChange(of: model.showingGameOver) { _ in updateMusic() }
+    }
+
+    /// The original plays the mine music underground and the shop music while
+    /// a shop is open, and falls quiet on the menu and the end-of-run cards.
+    private func updateMusic() {
+        if model.showingMenu || model.showingGameOver || model.showingVictory {
+            AudioEngine.shared.setMusic(nil)
+        } else if model.activeBuilding != nil {
+            AudioEngine.shared.setMusic(.shop)
+        } else if model.bossActive {
+            AudioEngine.shared.setMusic(.boss)
+        } else {
+            AudioEngine.shared.setMusic(.level)
         }
     }
 }
@@ -120,6 +144,7 @@ struct HUDView: View {
                     GaugeBar(label: "FUEL", fraction: model.fuelFraction, tint: .cyan)
                     GaugeBar(label: "HULL", fraction: model.hullFraction, tint: .green)
                     GaugeBar(label: "CARGO", fraction: model.cargoCapacityFraction, tint: .orange)
+                    CargoIcons()
                 }
                 .frame(width: 170)
             }
@@ -132,14 +157,44 @@ struct HUDView: View {
                     .padding(.vertical, 6)
                     .background(Capsule().fill(Color.black.opacity(0.6)))
             }
+        }
+    }
+}
 
-            if model.isOverheated && model.depth > 0 {
-                Text("OVERHEATING: upgrade the radiator")
-                    .font(.system(size: 11, weight: .bold, design: .monospaced))
-                    .foregroundColor(.red)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 4)
-                    .background(Capsule().fill(Color.black.opacity(0.6)))
+/// The ore in the cargo bay, shown with the original game's ore icons.
+struct CargoIcons: View {
+    @EnvironmentObject var model: GameViewModel
+
+    private struct Line: Identifiable {
+        let ore: OreKind
+        let count: Int
+        var id: String { ore.rawValue }
+    }
+
+    private var lines: [Line] {
+        model.save.cargo.compactMap { key, count in
+            guard let ore = OreKind(rawValue: key), count > 0 else { return nil }
+            return Line(ore: ore, count: count)
+        }
+        .sorted { $0.ore.value > $1.ore.value }
+    }
+
+    var body: some View {
+        if !lines.isEmpty {
+            HStack(spacing: 4) {
+                ForEach(lines.prefix(4)) { line in
+                    HStack(spacing: 1) {
+                        if let icon = PixelArtFactory.bundledImage("cargo_\(line.ore.rawValue)") {
+                            Image(uiImage: icon)
+                                .resizable()
+                                .scaledToFit()
+                                .frame(width: 18, height: 18)
+                        }
+                        Text("\(line.count)")
+                            .font(.system(size: 10, weight: .heavy, design: .monospaced))
+                            .foregroundColor(.white)
+                    }
+                }
             }
         }
     }
@@ -149,7 +204,6 @@ struct GaugeBar: View {
     let label: String
     let fraction: Double
     let tint: Color
-
     var body: some View {
         HStack(spacing: 6) {
             Text(label)
@@ -260,6 +314,7 @@ struct ConsumableBar: View {
         case .reserveFuel: return .reserveFuel
         case .hullRepair: return .hullRepair
         case .teleporter: return .teleporter
+        case .quantumTeleporter: return .quantumTeleporter
         }
     }
 }
@@ -296,9 +351,16 @@ struct MenuView: View {
 
     var body: some View {
         OverlayCard {
-            Text("MOTHERLOAD")
-                .font(.system(size: 36, weight: .black, design: .rounded))
-                .foregroundColor(.orange)
+            if let title = PixelArtFactory.bundledImage("menu_title") {
+                Image(uiImage: title)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(maxWidth: 250)
+            } else {
+                Text("MOTHERLOAD")
+                    .font(.system(size: 36, weight: .black, design: .rounded))
+                    .foregroundColor(.orange)
+            }
             Text("Dig for ore on Mars. Every foot pays, and every foot burns.")
                 .font(.subheadline)
                 .multilineTextAlignment(.center)
@@ -328,6 +390,12 @@ struct GameOverView: View {
 
     var body: some View {
         OverlayCard {
+            if let art = PixelArtFactory.bundledImage("death_screen_0") {
+                Image(uiImage: art)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(maxWidth: 220, maxHeight: 120)
+            }
             Text("HULL BREACHED")
                 .font(.system(size: 26, weight: .black, design: .rounded))
                 .foregroundColor(.red)
@@ -349,6 +417,12 @@ struct VictoryView: View {
 
     var body: some View {
         OverlayCard {
+            if let art = PixelArtFactory.bundledImage("win_screen") {
+                Image(uiImage: art)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(maxWidth: 300, maxHeight: 160)
+            }
             Text("NATAS' GUARDIAN IS DOWN")
                 .font(.system(size: 22, weight: .black, design: .rounded))
                 .foregroundColor(.yellow)

@@ -110,6 +110,7 @@ enum OreKind: String, Codable, CaseIterable, Identifiable {
     case diamond
     case amazonite
     case dinosaurBones
+    case treasure
     case religiousArtifact
     case martianSkeleton
 
@@ -130,6 +131,7 @@ enum OreKind: String, Codable, CaseIterable, Identifiable {
         case .diamond: return "Diamond"
         case .amazonite: return "Amazonite"
         case .dinosaurBones: return "Dinosaur Bones"
+        case .treasure: return "Treasure"
         case .religiousArtifact: return "Religious Artifact"
         case .martianSkeleton: return "Martian Skeleton"
         }
@@ -145,21 +147,28 @@ enum OreKind: String, Codable, CaseIterable, Identifiable {
         case .platinum: return 750
         case .einsteinium: return 2_000
         case .emerald: return 5_000
-        case .ruby: return 10_000
-        case .diamond: return 20_000
-        case .amazonite: return 50_000
-        case .dinosaurBones: return 1_000
-        case .religiousArtifact: return 2_500
-        case .martianSkeleton: return 5_000
+        case .ruby: return 20_000
+        case .diamond: return 100_000
+        case .amazonite: return 500_000
+        case .dinosaurBones: return 5_000
+        case .treasure: return 12_500
+        case .religiousArtifact: return 50_000
+        case .martianSkeleton: return 20_000
         }
     }
 
     /// Cargo weight of one unit.
     var weight: Int {
         switch self {
-        case .ironium, .bronzium, .silverium, .goldium: return 30
-        case .platinum, .einsteinium, .emerald, .ruby, .diamond, .amazonite: return 20
-        case .dinosaurBones, .religiousArtifact, .martianSkeleton: return 40
+        case .ironium, .bronzium, .silverium: return 1
+        case .goldium: return 2
+        case .platinum: return 3
+        case .einsteinium: return 4
+        case .emerald: return 6
+        case .ruby: return 8
+        case .diamond: return 10
+        case .amazonite: return 12
+        case .dinosaurBones, .treasure, .religiousArtifact, .martianSkeleton: return 1
         }
     }
 
@@ -177,6 +186,7 @@ enum OreKind: String, Codable, CaseIterable, Identifiable {
         case .diamond: return 4_500...7_000
         case .amazonite: return 5_400...7_000
         case .dinosaurBones: return 800...7_000
+        case .treasure: return 1_000...7_000
         case .religiousArtifact: return 1_800...7_000
         case .martianSkeleton: return 3_200...7_000
         }
@@ -196,6 +206,7 @@ enum OreKind: String, Codable, CaseIterable, Identifiable {
         case .diamond: return 1.8
         case .amazonite: return 0.8
         case .dinosaurBones: return 2.2
+        case .treasure: return 1.1
         case .religiousArtifact: return 1.4
         case .martianSkeleton: return 0.9
         }
@@ -203,7 +214,7 @@ enum OreKind: String, Codable, CaseIterable, Identifiable {
 
     var isArtifact: Bool {
         switch self {
-        case .dinosaurBones, .religiousArtifact, .martianSkeleton: return true
+        case .dinosaurBones, .treasure, .religiousArtifact, .martianSkeleton: return true
         default: return false
         }
     }
@@ -221,6 +232,7 @@ enum OreKind: String, Codable, CaseIterable, Identifiable {
         case .diamond: return UIColor(red: 0.72, green: 0.94, blue: 1.00, alpha: 1)
         case .amazonite: return UIColor(red: 0.18, green: 0.86, blue: 0.90, alpha: 1)
         case .dinosaurBones: return UIColor(red: 0.93, green: 0.90, blue: 0.79, alpha: 1)
+        case .treasure: return UIColor(red: 0.95, green: 0.78, blue: 0.30, alpha: 1)
         case .religiousArtifact: return UIColor(red: 0.90, green: 0.76, blue: 0.42, alpha: 1)
         case .martianSkeleton: return UIColor(red: 0.58, green: 0.87, blue: 0.96, alpha: 1)
         }
@@ -316,27 +328,42 @@ enum UpgradeCategory: String, Codable, CaseIterable, Identifiable {
         }
     }
 
-    /// Price for the stock part plus the six upgrade tiers.
-    var prices: [Int] {
+    /// Names of the tiers in the original upgrade shop, stock part first.
+    var names: [String] {
         switch self {
-        case .drill: return [0, 1_000, 3_000, 8_000, 20_000, 50_000, 120_000]
-        case .hull: return [0, 1_200, 3_600, 9_000, 24_000, 60_000, 140_000]
-        case .engine: return [0, 1_400, 4_000, 10_000, 26_000, 64_000, 150_000]
-        case .fuelTank: return [0, 900, 2_600, 7_000, 18_000, 46_000, 110_000]
-        case .radiator: return [0, 1_600, 4_600, 11_500, 30_000, 72_000, 170_000]
-        case .cargoBay: return [0, 1_100, 3_200, 8_500, 22_000, 55_000, 130_000]
+        case .drill: return ["Stock Drill", "Silvide Drill", "Goldium Drill", "Emerald Drill",
+                              "Ruby Drill", "Diamond Drill", "Amazonite Drill"]
+        case .hull: return ["Stock Hull", "Ironium Hull", "Bronzium Hull", "Steel Hull",
+                             "Platinium Hull", "Einsteinium Hull", "Energy-Shielded Hull"]
+        case .engine: return ["Stock Engine", "V4 1600 cc", "V4 2.0 Ltr Turbo", "V6 3.8 Ltr",
+                              "V8 Supercharged 5.0 Ltr", "V12 6.0 Ltr", "V16 Jag Engine"]
+        case .fuelTank: return ["Micro Tank", "Medium Tank", "Huge Tank", "Gigantic Tank",
+                                "Titanic Tank", "Leviathan Tank", "Liquid Compression Tank"]
+        case .radiator: return ["Stock Fan", "Dual Fans", "Single Turbine", "Dual Turbines",
+                                "Puron Cooling", "Tri-Turbine Freon Array"]
+        case .cargoBay: return ["Micro Bay", "Medium Bay", "Huge Bay", "Gigantic Bay",
+                                "Titanic Bay", "Leviathan Bay"]
         }
     }
 
-    /// The statistic for each tier, aligned with `prices`.
+    /// Price of each tier in the original upgrade shop.
+    var prices: [Int] {
+        switch self {
+        case .drill, .hull, .engine, .fuelTank: return [0, 750, 2_000, 5_000, 20_000, 100_000, 500_000]
+        case .radiator: return [0, 2_000, 5_000, 20_000, 100_000, 500_000]
+        case .cargoBay: return [0, 750, 2_000, 5_000, 20_000, 100_000]
+        }
+    }
+
+    /// The statistic for each tier, as the original upgrade shop gives it.
     var values: [Double] {
         switch self {
-        case .drill: return [1.0, 1.35, 1.8, 2.4, 3.2, 4.3, 5.8]
-        case .hull: return [100, 150, 220, 320, 460, 650, 900]
-        case .engine: return [210, 250, 300, 355, 415, 480, 560]
-        case .fuelTank: return [100, 170, 260, 400, 640, 1_000, 1_500]
-        case .radiator: return [40, 54, 70, 88, 108, 126, 148]
-        case .cargoBay: return [100, 200, 350, 550, 800, 1_200, 1_800]
+        case .drill: return [2, 2.8, 4, 5, 7, 9.5, 12]
+        case .hull: return [10, 17, 30, 50, 80, 120, 180]
+        case .engine: return [6, 6.4, 6.8, 7.2, 7.6, 8, 8.4]
+        case .fuelTank: return [10, 15, 25, 40, 60, 100, 150]
+        case .radiator: return [0, 0.1, 0.25, 0.4, 0.6, 0.8]
+        case .cargoBay: return [7, 15, 25, 40, 70, 120]
         }
     }
 
@@ -344,20 +371,20 @@ enum UpgradeCategory: String, Codable, CaseIterable, Identifiable {
         switch self {
         case .drill: return "x"
         case .hull: return "hp"
-        case .engine: return "km/h"
+        case .engine: return "tiles/s"
         case .fuelTank: return "L"
-        case .radiator: return "°C"
-        case .cargoBay: return "lbs"
+        case .radiator: return "lava guard"
+        case .cargoBay: return "units"
         }
     }
 
     var detail: String {
         switch self {
-        case .drill: return "Drills through rock faster."
-        case .hull: return "Survives harder impacts and blasts."
-        case .engine: return "Higher top speed in the tunnels."
+        case .drill: return "Drills through the ground faster."
+        case .hull: return "Takes more damage before it breaches."
+        case .engine: return "Faster sideways and upward."
         case .fuelTank: return "Carries more fuel per trip."
-        case .radiator: return "Tolerates deeper, hotter rock."
+        case .radiator: return "Takes less damage from lava."
         case .cargoBay: return "Hauls more ore before selling."
         }
     }
@@ -370,12 +397,23 @@ enum UpgradeCategory: String, Codable, CaseIterable, Identifiable {
         prices[min(max(tier, 0), prices.count - 1)]
     }
 
-    static let maxTier = 6
+    /// The name of a tier, stock part first.
+    func name(forTier tier: Int) -> String {
+        names[min(max(tier, 0), names.count - 1)]
+    }
+
+    /// The top tier, which differs between the parts as in the original shop.
+    var maxTier: Int { prices.count - 1 }
 
     func formattedValue(tier: Int) -> String {
         let v = value(forTier: tier)
-        if self == .drill { return String(format: "%.2fx", v) }
-        return "\(Int(v)) \(unit)"
+        switch self {
+        case .drill: return String(format: "%.2fx", v)
+        case .radiator: return "\(Int((v * 100).rounded()))% \(unit)"
+        default:
+            if v == v.rounded() { return "\(Int(v)) \(unit)" }
+            return String(format: "%.1f %@", v, unit)
+        }
     }
 }
 
@@ -387,6 +425,7 @@ enum ConsumableKind: String, Codable, CaseIterable, Identifiable {
     case reserveFuel
     case hullRepair
     case teleporter
+    case quantumTeleporter
 
     var id: String { rawValue }
 
@@ -396,7 +435,8 @@ enum ConsumableKind: String, Codable, CaseIterable, Identifiable {
         case .plasticExplosive: return "Plastic Explosives"
         case .reserveFuel: return "Reserve Fuel Tank"
         case .hullRepair: return "Hull Repair Nanobots"
-        case .teleporter: return "Quantum Teleporter"
+        case .teleporter: return "Matter Transmitter"
+        case .quantumTeleporter: return "Quantum Teleporter"
         }
     }
 
@@ -406,7 +446,8 @@ enum ConsumableKind: String, Codable, CaseIterable, Identifiable {
         case .plasticExplosive: return "C4"
         case .reserveFuel: return "FUEL"
         case .hullRepair: return "REP"
-        case .teleporter: return "WARP"
+        case .teleporter: return "MAT"
+        case .quantumTeleporter: return "QTM"
         }
     }
 
@@ -417,26 +458,29 @@ enum ConsumableKind: String, Codable, CaseIterable, Identifiable {
         case .reserveFuel: return "drop.fill"
         case .hullRepair: return "wrench.and.screwdriver.fill"
         case .teleporter: return "arrow.up.to.line"
+        case .quantumTeleporter: return "shuffle"
         }
     }
 
     var price: Int {
         switch self {
-        case .dynamite: return 500
-        case .plasticExplosive: return 1_500
-        case .reserveFuel: return 800
-        case .hullRepair: return 1_200
-        case .teleporter: return 2_500
+        case .dynamite: return 2_000
+        case .plasticExplosive: return 5_000
+        case .reserveFuel: return 2_000
+        case .hullRepair: return 7_500
+        case .teleporter: return 10_000
+        case .quantumTeleporter: return 2_000
         }
     }
 
     var detail: String {
         switch self {
-        case .dynamite: return "Blasts a pocket in the rock around the pod."
-        case .plasticExplosive: return "A far bigger blast that clears hard rock."
-        case .reserveFuel: return "Pours 300 units of emergency fuel into the tank."
-        case .hullRepair: return "Patches 60 points of hull damage on the spot."
-        case .teleporter: return "Warps the pod and its cargo back to the surface."
+        case .dynamite: return "Blasts clear a small area around your pod."
+        case .plasticExplosive: return "Creates an enormous explosion, clearing a large area around your pod."
+        case .reserveFuel: return "Portable backup - refills up to 25 Liters instantaneously."
+        case .hullRepair: return "Repairs a maximum of 30 Damage anytime, anywhere."
+        case .teleporter: return "Safely and accurately returns you above ground."
+        case .quantumTeleporter: return "Teleports you somewhere above surface level. (results may vary)"
         }
     }
 
@@ -446,7 +490,8 @@ enum ConsumableKind: String, Codable, CaseIterable, Identifiable {
         case .plasticExplosive: return UIColor(red: 0.90, green: 0.25, blue: 0.28, alpha: 1)
         case .reserveFuel: return UIColor(red: 0.30, green: 0.75, blue: 0.95, alpha: 1)
         case .hullRepair: return UIColor(red: 0.45, green: 0.85, blue: 0.45, alpha: 1)
-        case .teleporter: return UIColor(red: 0.68, green: 0.45, blue: 0.98, alpha: 1)
+        case .teleporter: return UIColor(red: 0.40, green: 0.80, blue: 0.62, alpha: 1)
+        case .quantumTeleporter: return UIColor(red: 0.68, green: 0.45, blue: 0.98, alpha: 1)
         }
     }
 }
@@ -513,46 +558,98 @@ enum BuildingKind: String, Codable, CaseIterable, Identifiable {
 struct Transmission: Identifiable, Equatable {
     let id: Int
     let depth: Double
+    let speaker: String
+    /// Bundled picture of the speaker: `dialog_natas`, `dialog_miner` or `dialog_static`.
+    let picture: String
     let message: String
 }
 
 enum Transmissions {
+    /// The transmissions of the original game, in order, at depths scaled from
+    /// its 10,000 foot mine to this mine's 7,000 feet. Mr. Natas owns the mine;
+    /// the other two come from miners who did not make it out.
     static let all: [Transmission] = [
-        Transmission(id: 0, depth: 600, message: """
-        Welcome to Mars, miner. I am Mr. Natas. I own this planet, the drill you are sitting in, and apparently the air you breathe.
+        Transmission(id: 0, depth: 0, speaker: "Mr. Natas", picture: "dialog_natas", message: """
+        We forgot to refuel you on the way over!  Drive over to the fuel station (Left) and fill 'er up!
 
-        Keep digging. The deeper you go, the richer the ore. I will be watching.
+        It's been almost impossible to hire decent miners on Mars since all the strange activity started happening around here.  That's why we're willing to pay you at a premium for your services!
+
+        I've given you a basic mining machine to get started with.  Unfortunately, you'll be on your own from this point onward, as the settlers who were lucky enough to escape with their lives have fled to safety.  However, all of the shops here have been computerized, so you'll still be able to sell your minerals, fuel up, upgrade your pod, and buy special items.
+
+        Remember - your job is to collect minerals and bring them back to the surface for processing.  The deeper you dig, the more valuable the minerals you'll encounter.
+
+        Don't forget to refuel - Good Luck!
         """),
-        Transmission(id: 1, depth: 1_400, message: """
-        Not bad. You have found Bronzium. A word of advice: spend your ore on a better drill before the rock gets serious.
+        Transmission(id: 1, depth: 350, speaker: "Mr. Natas", picture: "dialog_natas", message: """
+        Good!  I see you're adapting well to the Martian soil!
 
-        And stay away from the gas pockets. They are... expensive.
+        Here's a little something to help you on your way.
         """),
-        Transmission(id: 2, depth: 2_400, message: """
-        You are past two thousand feet. Impressive. Down here the rock remembers things, miner.
+        Transmission(id: 2, depth: 700, speaker: "Mr. Natas", picture: "dialog_natas", message: """
+        Congratulations on reaching a depth of 1000 ft!  I've wired you a bonus for your excellent work.
 
-        My sensors say something is buried below the three thousand foot line. Something that is mine.
+        We're picking up some heavy vibrations from the planet core - They seem to be causing some earthquakes.  They also seem to be causing some garbled and misdirected transmissions - just ignore them.
+
+        Keep up the good work!
         """),
-        Transmission(id: 3, depth: 3_600, message: """
-        Those bones you may have seen belong to a race that dug before you. They dug too deep and they did not stop digging.
+        Transmission(id: 3, depth: 1_225, speaker: "Unidentified Source", picture: "dialog_static", message: """
 
-        You should keep going. I am curious about what you will do.
+        The eyes... oh my god, THE EYES!!!
         """),
-        Transmission(id: 4, depth: 4_800, message: """
-        Lava at this depth is not a hazard, miner. It is a bill. Your hull is paying it right now.
-
-        Upgrade your radiator or turn back. I do not mind either way.
+        Transmission(id: 4, depth: 1_470, speaker: "Martian Digging Pod #3422-2", picture: "dialog_miner", message: """
+        I'm suprised to find another signal around here... I'm the only miner who hasn't disappeared in the past three years.  Next week, I finally get to retire, wealthy, to the moons of jupiter with my wife and three daughters.
         """),
-        Transmission(id: 5, depth: 6_000, message: """
-        Almost there. Nine hundred feet of hard rock between you and the floor of my mine.
+        Transmission(id: 5, depth: 1_750, speaker: "Unidentified Source", picture: "dialog_static", message: """
+        Is anyone there?!  I need help badly!!  I can't feel my legs - Oh god, he's coming back..
 
-        Whatever you find down there, remember: it was never yours.
+        OH NO!! PLEASE HELP ME!!! AAAHHHHGGGK!.
         """),
-        Transmission(id: 6, depth: 6_850, message: """
-        So you made it. The Martian skeletons below guard the last of the Amazonite.
+        Transmission(id: 6, depth: 2_170, speaker: "Martian Digging Pod #3422-2", picture: "dialog_miner", message: """
+        How are you making out, kid? I know you're new here, so I though I'd give you a tip; make sure you don't neglect your radiator.  I ran into a Lava pocket a few moments ago, but my twin turbines dissipated the heat amazingly and my hull was barely damaged - Probably saved my life.
+        """),
+        Transmission(id: 7, depth: 2_450, speaker: "Mr. Natas", picture: "dialog_natas", message: """
+        Once again, congratulations!  You've made it farther than even I anticipated...
 
-        Come down and face me, miner. Or turn around and live with what you did not take.
-        """)
+        Anyways, I've sent you another bonus. One more thing - Your altimeter is only rated for a depth of around 6000 ft.  After that, you'll need to turn back. Really - it's just too dangerous.
+        """),
+        Transmission(id: 8, depth: 2_870, speaker: "Martian Digging Pod #3422-2", picture: "dialog_miner", message: """
+        Trapped... in a crevasse.
+
+        Earthquake damaged my drill and I'm out fuel.
+
+        This will probably be my last transmission.
+
+        Tell my kids.. I love them.. I-
+
+        what? YOU!?? what are you doing dow-AAARGH!
+        """),
+        Transmission(id: 9, depth: 3_150, speaker: "Martian Digging Pod #10043", picture: "dialog_static", message: """
+        Oh BABY!!! THIS IS IT!!! I HIT THE MOTHERLOAD!!!!! I'm rich, I'm FILTHY rich!!
+
+        Hey, what the!??  NO!   IT CAN'T BE!!!!  OH GOD!!
+        """),
+        Transmission(id: 10, depth: 4_340, speaker: "Mr. Natas", picture: "dialog_natas", message: """
+        You are violating the terms of your employment!  Turn back immediately!
+        """),
+        Transmission(id: 11, depth: 4_900, speaker: "Mr. Natas", picture: "dialog_natas", message: """
+        Return to the surface immediately or you'll be terminated... er... as in fired!
+        """),
+        Transmission(id: 12, depth: 6_720, speaker: "Mr. Natas", picture: "dialog_natas", message: """
+        HAHAHA!! YOU FOOL!!!
+
+        I told you to turn back... now I have no choice but to kill you.  You've served my factories well, but I think I'll take my machine, my money, and your pathetic life now.
+
+        SEE YOU IN HELL!!!
+        """),
+        Transmission(id: 13, depth: 6_990, speaker: "Mr. Natas", picture: "dialog_natas", message: """
+        MWAHAHAHA!  Imbecile!!
+
+        You really think you can defeat me?
+
+        I am the master of all EVIL!
+
+        BEHOLD MY TRUE FORM!!!
+        """),
     ]
 }
 
@@ -569,17 +666,18 @@ enum Boss {
 // MARK: - Physics tuning
 
 enum Tuning {
-    static let gravity: CGFloat = 620
-    static let thrustUp: CGFloat = 1_050
+    /// Nine and a half tiles per second squared, the original's gravity.
+    static let gravity: CGFloat = 294
+    static let thrustUp: CGFloat = 900
     static let thrustSide: CGFloat = 900
     static let drag: CGFloat = 0.90
-    static let fallDamageSpeed: CGFloat = 420
-    static let fallDamageScale: Double = 0.10
-    static let drillFuelPerSecond: Double = 1.1
-    static let thrustFuelPerSecond: Double = 1.4
-    static let idleFuelPerSecond: Double = 0.25
-    static let maxRise: CGFloat = 340
-    static let maxFall: CGFloat = 560
+    /// Falling faster than seven tiles a second hurts on landing.
+    static let fallDamageSpeed: CGFloat = 210
+    static let drillFuelPerSecond: Double = 0.33
+    static let thrustFuelPerSecond: Double = 0.16
+    static let idleFuelPerSecond: Double = 0.08
+    static let maxRise: CGFloat = 252
+    static let maxFall: CGFloat = 600
     static let podHalfWidth: CGFloat = 12
     static let podHalfHeight: CGFloat = 12
 }

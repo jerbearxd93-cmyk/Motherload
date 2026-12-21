@@ -239,17 +239,23 @@ final class GameScene: SKScene {
                 }
             case .reserveFuel:
                 if model.useConsumable(.reserveFuel) {
-                    model.addFuel(300)
+                    // The original's reserve tank pours 25 litres into the tank.
+                    model.addFuel(25)
                     AudioEngine.shared.play(.refuel)
                 }
             case .hullRepair:
                 if model.useConsumable(.hullRepair) {
-                    model.heal(60)
+                    // The nanobots patch 30 points of hull.
+                    model.heal(30)
                     AudioEngine.shared.play(.repair)
                 }
             case .teleporter:
                 if model.useConsumable(.teleporter) {
                     warpToSurface()
+                }
+            case .quantumTeleporter:
+                if model.useConsumable(.quantumTeleporter) {
+                    warpRisky()
                 }
             case .respawn:
                 placePodAtSurface()
@@ -273,7 +279,8 @@ final class GameScene: SKScene {
 
         // Vertical: thrust, gravity, or resting on the ground.
         if thrusting {
-            velocity.dy = min(Tuning.maxRise, velocity.dy + Tuning.thrustUp * step)
+            // The engine tier is the top speed, as in the original.
+            velocity.dy = min(model.topSpeed, velocity.dy + Tuning.thrustUp * step)
             model.consumeFuel(Tuning.thrustFuelPerSecond * dt)
         } else if grounded || aligned != nil {
             velocity.dy = 0
@@ -302,8 +309,11 @@ final class GameScene: SKScene {
                 clearDrillTarget()
                 drillTarget = index
             }
-            let kind = world.kind(col: candidate.col, row: candidate.row)
-            let breakTime = max(0.12, Double(kind.hardness) * 0.42 / model.drillPower)
+            // The original dig speed is the drill tier in tiles per second,
+            // slowed with depth by its depth modifier.
+            let depthFraction = min(1, max(0, model.depth / 10_000))
+            let depthModifier = 0.1 + 0.9 * (1 - depthFraction)
+            let breakTime = max(0.05, 1 / (0.4 * model.drillPower * depthModifier))
             drillProgress += dt / breakTime
             // The pod creeps into the hole it is cutting.
             if let aligned {
@@ -339,18 +349,11 @@ final class GameScene: SKScene {
         grounded = collides(CGPoint(x: moved.x, y: moved.y - 1.5))
 
         if landing > Tuning.fallDamageSpeed {
-            model.damageHull(Double(landing - Tuning.fallDamageSpeed) * Tuning.fallDamageScale)
+            // A hard landing costs half the fall speed, counted in tiles a second.
+            model.damageHull(Double(landing / tile) * 0.5)
             spawnBurst(at: CGPoint(x: moved.x, y: moved.y - 12),
                        color: UIColor(red: 0.6, green: 0.45, blue: 0.3, alpha: 1), count: 8, speed: 120)
             AudioEngine.shared.play(.land)
-        }
-
-        // Lava pockets scorch anything that touches them.
-        if anyTile(in: bodyRect(at: moved).insetBy(dx: -4, dy: -4), matching: { $0 == .lava }) {
-            model.damageHull(7 * dt)
-        }
-        if model.isOverheated && !atSurface {
-            model.damageHull(2.2 * dt)
         }
 
         flameNode.isHidden = !thrusting
@@ -364,6 +367,11 @@ final class GameScene: SKScene {
                 lowFuelTimer = 1.4
                 AudioEngine.shared.play(.lowFuel, volume: 0.5)
             }
+        }
+
+        // The original ends the run when the tank runs dry.
+        if model.fuel <= 0 {
+            model.outOfFuel()
         }
     }
 
@@ -539,7 +547,11 @@ final class GameScene: SKScene {
 
         if let ore = cell.ore {
             if model.collect(ore) {
-                floatingText("+" + ore.displayName, at: center, color: ore.color)
+                if ore.isArtifact {
+                    floatingText("+$\(ore.value) " + ore.displayName, at: center, color: ore.color)
+                } else {
+                    floatingText("+" + ore.displayName, at: center, color: ore.color)
+                }
                 AudioEngine.shared.play(.oreCollect)
             }
         } else if cell.kind == .dirt || cell.kind == .hardRock {
@@ -555,6 +567,8 @@ final class GameScene: SKScene {
             }
         case .lava:
             AudioEngine.shared.play(.lavaHiss, volume: 0.6)
+            // The original's lava damage: 45 points, cut back by the radiator.
+            model.damageHull(45 * (1 - model.heatTolerance))
         default:
             break
         }
@@ -592,7 +606,23 @@ final class GameScene: SKScene {
                    count: 20, speed: 160)
         placePodAtSurface()
         AudioEngine.shared.play(.transmission, volume: 0.6)
-        model.flash("Quantum warp: back on the surface")
+        model.flash("Matter transmitter: back on the surface")
+    }
+
+    /// The original's risky quantum teleport drops the pod at a random spot
+    /// above the surface, cargo and all.
+    private func warpRisky() {
+        spawnBurst(at: podNode.position, color: UIColor(red: 0.68, green: 0.45, blue: 0.98, alpha: 1),
+                   count: 20, speed: 160)
+        clearDrillTarget()
+        velocity = .zero
+        grounded = false
+        let x = CGFloat.random(in: tile...(World.widthPoints - tile))
+        podNode.position = CGPoint(x: x, y: 40)
+        cameraNode.position = podNode.position
+        autosaveDirty = true
+        AudioEngine.shared.play(.transmission, volume: 0.6)
+        model.flash("Quantum teleport: somewhere above the surface")
     }
 
     private func distanceToPod(_ point: CGPoint) -> CGFloat {

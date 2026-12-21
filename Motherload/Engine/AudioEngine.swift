@@ -34,6 +34,13 @@ enum LoopSound: Hashable, CaseIterable {
     case thruster
 }
 
+/// The original game's music: one loop for the mine, the shops and the boss.
+enum SoundTrack: String {
+    case level = "music_level"
+    case shop = "music_shop"
+    case boss = "music_boss"
+}
+
 final class AudioEngine: ObservableObject {
 
     static let shared = AudioEngine()
@@ -52,6 +59,13 @@ final class AudioEngine: ObservableObject {
     private var fxCursor = 0
     private var format: AVAudioFormat
     private var isRunning = false
+
+    // The original game's sound files, played when they are bundled.
+    private var musicPlayer: AVAudioPlayer?
+    private var currentTrack: SoundTrack?
+    private var loopFilePlayers: [LoopSound: AVAudioPlayer] = [:]
+    private var fxFilePlayers: [String: [AVAudioPlayer]] = [:]
+    private var fxFileCursor: [String: Int] = [:]
 
     private init() {
         format = AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 1)!
@@ -118,12 +132,17 @@ final class AudioEngine: ObservableObject {
     }
 
     private func applyMute() {
+        musicPlayer?.volume = isMuted ? 0 : AudioEngine.musicVolume
         if isMuted {
             for player in loopPlayers.values { player.volume = 0 }
+            for player in loopFilePlayers.values { player.volume = 0 }
             engine.mainMixerNode.outputVolume = 0
         } else {
             engine.mainMixerNode.outputVolume = 1
             for (loop, player) in loopPlayers {
+                player.volume = activeLoops.contains(loop) ? loopVolume(loop) : 0
+            }
+            for (loop, player) in loopFilePlayers {
                 player.volume = activeLoops.contains(loop) ? loopVolume(loop) : 0
             }
         }
@@ -140,6 +159,8 @@ final class AudioEngine: ObservableObject {
 
     func play(_ sound: Sound, volume: Float = 0.8) {
         guard !isMuted else { return }
+        // The original's sound file plays first; synthesised sound stands in.
+        if let name = AudioEngine.soundFile(sound), playFile(name, volume: volume) { return }
         startEngine()
         guard isRunning, let buffer = fxBuffers[sound], !fxPlayers.isEmpty else { return }
         let player = fxPlayers[fxCursor % fxPlayers.count]
@@ -149,9 +170,29 @@ final class AudioEngine: ObservableObject {
         if !player.isPlaying { player.play() }
     }
 
+    /// Plays the original game's music on a loop; nil stops it.
+    func setMusic(_ track: SoundTrack?) {
+        guard track != currentTrack else { return }
+        currentTrack = track
+        musicPlayer?.stop()
+        musicPlayer = nil
+        guard let track, let url = AudioEngine.fileURL(track.rawValue),
+              let player = try? AVAudioPlayer(contentsOf: url) else { return }
+        player.numberOfLoops = -1
+        player.volume = isMuted ? 0 : AudioEngine.musicVolume
+        player.prepareToPlay()
+        player.play()
+        musicPlayer = player
+    }
+
     func startLoop(_ loop: LoopSound, volume: Float? = nil) {
-        startEngine()
         activeLoops.insert(loop)
+        if let player = loopFilePlayer(loop) {
+            player.volume = isMuted ? 0 : (volume ?? loopVolume(loop))
+            if !player.isPlaying { player.play() }
+            return
+        }
+        startEngine()
         guard let player = loopPlayers[loop] else { return }
         if !player.isPlaying { player.play() }
         player.volume = isMuted ? 0 : (volume ?? loopVolume(loop))
@@ -160,6 +201,7 @@ final class AudioEngine: ObservableObject {
     func stopLoop(_ loop: LoopSound) {
         activeLoops.remove(loop)
         loopPlayers[loop]?.volume = 0
+        loopFilePlayers[loop]?.pause()
     }
 
     func setLoopActive(_ loop: LoopSound, _ active: Bool) {
@@ -172,12 +214,93 @@ final class AudioEngine: ObservableObject {
 
     func handleBackgrounding() {
         stopAllLoops()
+        musicPlayer?.pause()
         if engine.isRunning { engine.pause() }
         isRunning = false
     }
 
     func handleForegrounding() {
+        musicPlayer?.play()
         startEngine()
+    }
+
+    // MARK: - Bundled sound files
+
+    private static let musicVolume: Float = 0.45
+
+    /// Where the original game's file for a sound lives, when it is bundled.
+    private static func fileURL(_ name: String) -> URL? {
+        for folder in ["Audio", nil] as [String?] {
+            for ext in ["mp3", "wav"] {
+                if let url = Bundle.main.url(forResource: name, withExtension: ext, subdirectory: folder) {
+                    return url
+                }
+            }
+        }
+        return nil
+    }
+
+    /// The original game's file name for a one-shot sound.
+    private static func soundFile(_ sound: Sound) -> String? {
+        switch sound {
+        case .oreCollect: return "sfx_mineralget"
+        case .explosion: return "sfx_dynamite"
+        case .refuel: return "sfx_refuel"
+        case .repair: return "sfx_nanobots"
+        case .purchase: return "sfx_purchase"
+        case .sale: return "sfx_sellminerals"
+        case .upgrade: return "sfx_selectupgrade"
+        case .transmission: return "sfx_transmission"
+        case .victory: return nil
+        case .lowFuel: return "sfx_fuellow"
+        case .land: return "sfx_crash"
+        case .bossHit: return "sfx_bosshit"
+        case .gasBurst: return nil
+        case .lavaHiss: return "sfx_lava"
+        case .drillHit: return "sfx_clink"
+        }
+    }
+
+    /// The original game's loop file for the drill and the pod's rotor.
+    private static func loopFile(_ loop: LoopSound) -> String? {
+        switch loop {
+        case .drill: return "loop_drill"
+        case .thruster: return "loop_rotor"
+        }
+    }
+
+    private func playFile(_ name: String, volume: Float) -> Bool {
+        guard let url = AudioEngine.fileURL(name) else { return false }
+        do {
+            var pool = fxFilePlayers[name] ?? []
+            if pool.count < 3 {
+                let player = try AVAudioPlayer(contentsOf: url)
+                player.prepareToPlay()
+                pool.append(player)
+                fxFilePlayers[name] = pool
+            }
+            guard !pool.isEmpty else { return false }
+            let index = (fxFileCursor[name] ?? 0) % pool.count
+            fxFileCursor[name] = index + 1
+            let player = pool[index]
+            player.stop()
+            player.currentTime = 0
+            player.volume = volume
+            player.play()
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    private func loopFilePlayer(_ loop: LoopSound) -> AVAudioPlayer? {
+        if let player = loopFilePlayers[loop] { return player }
+        guard let name = AudioEngine.loopFile(loop), let url = AudioEngine.fileURL(name),
+              let player = try? AVAudioPlayer(contentsOf: url) else { return nil }
+        player.numberOfLoops = -1
+        player.prepareToPlay()
+        loopFilePlayers[loop] = player
+        return player
     }
 
     // MARK: - Buffer synthesis

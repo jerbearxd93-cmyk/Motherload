@@ -20,6 +20,7 @@ final class InputState {
         case reserveFuel
         case hullRepair
         case teleporter
+        case quantumTeleporter
         case respawn
         case newGame
     }
@@ -107,7 +108,8 @@ final class GameViewModel: ObservableObject {
     var maxFuel: Double { UpgradeCategory.fuelTank.value(forTier: tier(.fuelTank)) }
     var maxHull: Double { UpgradeCategory.hull.value(forTier: tier(.hull)) }
     var drillPower: Double { UpgradeCategory.drill.value(forTier: tier(.drill)) }
-    var topSpeed: CGFloat { CGFloat(UpgradeCategory.engine.value(forTier: tier(.engine)) * 0.55) }
+    /// The engine tier is a speed in tiles per second, as in the original.
+    var topSpeed: CGFloat { CGFloat(UpgradeCategory.engine.value(forTier: tier(.engine))) * World.tile }
     var heatTolerance: Double { UpgradeCategory.radiator.value(forTier: tier(.radiator)) }
     var money: Int { save.money }
     var maxDepth: Double { save.maxDepth }
@@ -119,11 +121,6 @@ final class GameViewModel: ObservableObject {
     func count(_ kind: ConsumableKind) -> Int {
         save.consumables[kind.rawValue] ?? 0
     }
-
-    /// Ambient rock temperature at a given depth, in °C.
-    func temperature(at depth: Double) -> Double { depth / 50.0 }
-
-    var isOverheated: Bool { temperature(at: depth) > heatTolerance }
 
     var cargoCapacityFraction: Double {
         let cap = max(1, cargoCapacity)
@@ -205,6 +202,13 @@ final class GameViewModel: ObservableObject {
 
     @discardableResult
     func collect(_ ore: OreKind) -> Bool {
+        // The original treasures pay out at once and take no room in the cargo bay.
+        if ore.isArtifact {
+            save.money += ore.value
+            save.totalEarned += ore.value
+            objectWillChange.send()
+            return true
+        }
         guard cargoWeight + ore.weight <= cargoCapacity else {
             flash("Cargo bay full — \(ore.displayName) left behind")
             return false
@@ -233,6 +237,13 @@ final class GameViewModel: ObservableObject {
             return true
         }
         return false
+    }
+
+    /// The original kills the miner when the tank runs dry.
+    func outOfFuel() {
+        guard fuel <= 0, !showingGameOver else { return }
+        flash("Out of fuel")
+        endRun()
     }
 
     func endRun() {
@@ -299,7 +310,8 @@ final class GameViewModel: ObservableObject {
             return false
         }
         let litres = min(missing, maxFuel * fraction)
-        let price = max(10, Int(litres * 2.0))
+        // The original fuel station sells its fuel at one dollar per litre.
+        let price = max(1, Int(litres))
         guard save.money >= price else {
             flash("Not enough cash to refuel")
             return false
@@ -319,7 +331,8 @@ final class GameViewModel: ObservableObject {
             flash("Hull is already pristine")
             return false
         }
-        let price = max(10, Int(missing * 4.0))
+        // The original junk shop charges 15 dollars for each point of hull.
+        let price = max(15, Int((missing * 15.0).rounded(.up)))
         guard save.money >= price else {
             flash("Not enough cash for repairs")
             return false
@@ -359,7 +372,7 @@ final class GameViewModel: ObservableObject {
     @discardableResult
     func buyUpgrade(_ category: UpgradeCategory) -> Bool {
         let current = tier(category)
-        guard current < UpgradeCategory.maxTier else {
+        guard current < category.maxTier else {
             flash("\(category.displayName) is already at the top tier")
             return false
         }
