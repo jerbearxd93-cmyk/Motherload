@@ -98,6 +98,16 @@ jobs:
             CODE_SIGN_IDENTITY="" \
             SWIFT_STRICT_CONCURRENCY=minimal
 
+      - name: Check the app icon is in the app
+        run: |
+          set -euo pipefail
+          APP_PATH=$(find build/Build/Products/Release-iphoneos -maxdepth 1 -name 'Motherload.app' -print -quit)
+          test -n "$APP_PATH"
+          echo "App icon files in $APP_PATH:"
+          ls -l "$APP_PATH" | grep -i 'AppIcon' || true
+          /usr/libexec/PlistBuddy -c "Print :CFBundleIcons" "$APP_PATH/Info.plist"
+          test -n "$(ls "$APP_PATH"/AppIcon*.png 2>/dev/null)"
+
       - name: Package Motherload.ipa
         run: |
           APP_PATH=$(find build/Build/Products/Release-iphoneos -maxdepth 1 -name 'Motherload.app' -print -quit)
