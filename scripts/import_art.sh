@@ -126,10 +126,12 @@ for n in 426 428 430 432 434 436 438 440 442; do
     i=$((i + 1))
 done
 i=0
-for n in 354 356 358 360 362 364 366 368; do
+for n in 354 356 358 360 362 364 366; do
     copy "Assets/Resources/PlayerAnimations/MovingOnGround/$n.png" "ground_$i.png"
     i=$((i + 1))
 done
+# The last resting frame is named with an "IDLE SPRITE" suffix in the source.
+copy "Assets/Resources/PlayerAnimations/MovingOnGround/368 IDLE SPRITE.png" "ground_$i.png"
 i=0
 for n in 381 383 385 387 389 391 393 395 397 399 401 405; do
     copy "Assets/Resources/PlayerAnimations/FlyingOpeningBlades/$n.png" "open_$i.png"
