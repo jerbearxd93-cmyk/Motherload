@@ -75,8 +75,10 @@ struct RootView: View {
                 OptionsView()
             }
         }
-        .sheet(item: $model.activeBuilding) { kind in
-            BuildingSheet(kind: kind)
+        .fullScreenCover(item: $model.activeBuilding) { kind in
+            ShopOverlay(kind: kind) {
+                model.activeBuilding = nil
+            }
         }
         .environmentObject(model)
         .preferredColorScheme(.dark)
@@ -133,6 +135,10 @@ struct HUDView: View {
                         TankMeter(label: "Fuel", fraction: model.fuelFraction,
                                   value: Int(model.fuel),
                                   tint: Color(red: 0.86, green: 0.66, blue: 0.22))
+                        Text(model.save.totalEarned.formatted())
+                            .font(.system(size: 14, weight: .heavy, design: .rounded))
+                            .foregroundColor(.yellow)
+                            .shadow(color: .black.opacity(0.6), radius: 1, x: 0, y: 1)
                     }
                     Text("\(Int(model.depth)) ft.")
                         .font(.system(size: 12, weight: .heavy, design: .monospaced))
@@ -175,6 +181,12 @@ struct HUDView: View {
                             .foregroundColor(Color(red: 0.2, green: 0.55, blue: 0.2))
                     }
                 }
+            }
+
+            if model.isAtSurface && model.activeBuilding == nil && model.statusMessage == nil {
+                Text("SAVE GAME")
+                    .font(.system(size: 12, weight: .heavy, design: .monospaced))
+                    .foregroundColor(Color(red: 0.36, green: 0.95, blue: 0.40))
             }
 
             if let message = model.statusMessage {

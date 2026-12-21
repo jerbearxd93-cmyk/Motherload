@@ -92,10 +92,10 @@ final class GameScene: SKScene {
     /// earthy brown by the surface, then blue-black down in the mine.
     private func backdropColor(forDepth depth: Double) -> UIColor {
         let stops: [(depth: Double, red: Double, green: Double, blue: Double)] = [
-            (0, 0.17, 0.12, 0.10),
-            (3_000, 0.15, 0.11, 0.11),
-            (6_000, 0.05, 0.08, 0.22),
-            (9_500, 0.03, 0.05, 0.16),
+            (0, 0.62, 0.48, 0.36),
+            (3_000, 0.58, 0.44, 0.33),
+            (6_000, 0.52, 0.38, 0.28),
+            (9_500, 0.44, 0.30, 0.22),
         ]
         if depth <= stops[0].depth {
             return UIColor(red: CGFloat(stops[0].red), green: CGFloat(stops[0].green),

@@ -334,6 +334,49 @@ final class GameViewModel: ObservableObject {
         return true
     }
 
+    /// Buys up to that many dollars' worth of fuel, one dollar a litre.
+    @discardableResult
+    func buyFuel(dollars: Int) -> Bool {
+        let missing = maxFuel - fuel
+        guard missing > 0.5 else {
+            flash("Tank is already full")
+            return false
+        }
+        let litres = min(missing, Double(dollars))
+        let price = max(1, Int(litres))
+        guard save.money >= price else {
+            flash("Not enough cash to refuel")
+            return false
+        }
+        save.money -= price
+        fuel += litres
+        AudioEngine.shared.play(.refuel)
+        SaveStore.save(save)
+        flash("Refuelled \(Int(litres)) L for $\(price)")
+        return true
+    }
+
+    /// Fills the tank, paying for what it takes.
+    @discardableResult
+    func fillFuelTank() -> Bool {
+        let missing = maxFuel - fuel
+        guard missing > 0.5 else {
+            flash("Tank is already full")
+            return false
+        }
+        let price = max(1, Int(missing.rounded(.up)))
+        guard save.money >= price else {
+            flash("Not enough cash to refuel")
+            return false
+        }
+        save.money -= price
+        fuel = maxFuel
+        AudioEngine.shared.play(.refuel)
+        SaveStore.save(save)
+        flash("Refuelled for $\(price)")
+        return true
+    }
+
     @discardableResult
     func repairHull() -> Bool {
         let missing = maxHull - hull
@@ -353,6 +396,34 @@ final class GameViewModel: ObservableObject {
         SaveStore.save(save)
         flash("Hull repaired for $\(price)")
         return true
+    }
+
+    /// Repairs up to that many dollars' worth of hull, 15 dollars a point.
+    @discardableResult
+    func repairHull(dollars: Int) -> Bool {
+        let missing = maxHull - hull
+        guard missing > 0.5 else {
+            flash("Hull is already pristine")
+            return false
+        }
+        let points = min(missing, Double(dollars) / 15)
+        let price = max(15, Int((points * 15).rounded(.up)))
+        guard save.money >= price else {
+            flash("Not enough cash for repairs")
+            return false
+        }
+        save.money -= price
+        hull = min(maxHull, hull + points)
+        AudioEngine.shared.play(.repair)
+        SaveStore.save(save)
+        flash("Hull repaired for $\(price)")
+        return true
+    }
+
+    /// Repairs the whole hull, paying for what it takes.
+    @discardableResult
+    func totalRepair() -> Bool {
+        repairHull()
     }
 
     func cargoValue() -> Int {
