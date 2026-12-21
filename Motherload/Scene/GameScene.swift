@@ -1014,12 +1014,13 @@ final class GameScene: SKScene {
         switch cell.kind {
         case .gas:
             AudioEngine.shared.play(.gasBurst)
-            spawnBurst(at: center, color: particleColor(for: .gas), count: 14, speed: 160)
+            spawnDustBurst(at: center, color: particleColor(for: .gas), count: 16, speed: 160)
             if distanceToPod(center) < tile * 1.6 {
                 model.damageHull(8)
             }
         case .lava:
             AudioEngine.shared.play(.lavaHiss, volume: 0.6)
+            spawnDustBurst(at: center, color: particleColor(for: .lava), count: 16, speed: 150)
             // The original's lava damage: 45 points, cut back by the radiator.
             model.damageHull(45 * (1 - model.heatTolerance))
         default:
@@ -1060,8 +1061,8 @@ final class GameScene: SKScene {
         let set = radius < 2 ? 0 : (radius < 2.4 ? 1 : 2)
         let frames = PixelArtFactory.explosionFrames(set)
         guard frames.count > 1 else {
-            spawnBurst(at: point, color: UIColor(red: 1, green: 0.6, blue: 0.2, alpha: 1),
-                       count: 28, speed: 240)
+            spawnDustBurst(at: point, color: UIColor(red: 1, green: 0.6, blue: 0.2, alpha: 1),
+                           count: 30, speed: 240)
             return
         }
         let span = radius * tile * 2
@@ -1313,6 +1314,39 @@ final class GameScene: SKScene {
             let fade = SKAction.fadeOut(withDuration: 0.5)
             let drop = SKAction.moveBy(x: 0, y: -26, duration: 0.5)
             particle.run(SKAction.sequence([SKAction.group([move, fade, drop]), SKAction.removeFromParent()]))
+        }
+    }
+
+    /// The original's dust for a pocket or a blast: smoke puffs that drift up
+    /// with the colour of the gas or lava, and chips of dirt thrown out of the
+    /// rock. The bundled smoke and chip textures are used; the drawn ones
+    /// stand in when the bundle has none.
+    private func spawnDustBurst(at point: CGPoint, color: UIColor, count: Int, speed: CGFloat) {
+        let puffs = PixelArtFactory.smoke()
+        let chips = PixelArtFactory.chunkFrames()
+        for index in 0..<count {
+            let isPuff = index % 3 == 0
+            let side: CGFloat = isPuff ? CGFloat.random(in: 12...18) : CGFloat.random(in: 4...7)
+            let texture = isPuff ? puffs : (chips.randomElement() ?? puffs)
+            let particle = SKSpriteNode(texture: texture, size: CGSize(width: side, height: side))
+            if isPuff {
+                particle.color = color
+                particle.colorBlendFactor = 0.65
+            }
+            particle.position = CGPoint(x: point.x + CGFloat.random(in: -tile / 2...tile / 2),
+                                        y: point.y + CGFloat.random(in: -tile / 2...tile / 2))
+            particle.zPosition = 30
+            worldNode.addChild(particle)
+
+            let angle = CGFloat.random(in: 0..<(2 * CGFloat.pi))
+            let magnitude = CGFloat.random(in: speed * 0.4...speed)
+            let move = SKAction.moveBy(x: cos(angle) * magnitude * 0.35,
+                                       y: sin(angle) * magnitude * 0.35,
+                                       duration: 0.55)
+            let fade = SKAction.fadeOut(withDuration: 0.55)
+            let drop = SKAction.moveBy(x: 0, y: isPuff ? 12 : -28, duration: 0.55)
+            particle.run(SKAction.sequence([SKAction.group([move, fade, drop]),
+                                            SKAction.removeFromParent()]))
         }
     }
 
