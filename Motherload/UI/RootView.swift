@@ -72,12 +72,15 @@ struct RootView: View {
             }
             if model.showingInventory {
                 InventoryView()
+                    .transition(.asymmetric(insertion: .identity, removal: .opacity))
             }
             if model.showingHelp {
                 HelpView()
+                    .transition(.asymmetric(insertion: .identity, removal: .opacity))
             }
             if model.showingOptions {
                 OptionsView()
+                    .transition(.asymmetric(insertion: .identity, removal: .opacity))
             }
         }
         .fullScreenCover(item: $model.activeBuilding) { kind in
@@ -450,8 +453,13 @@ struct ConsumableBar: View {
 
 struct OverlayCard<Content: View>: View {
     private let content: Content
+    /// The inventory, help and options screens spring and fade in like the
+    /// shop panels; the end-of-run cards come up as they are.
+    private let springsIn: Bool
+    @State private var shown = false
 
-    init(@ViewBuilder content: () -> Content) {
+    init(springsIn: Bool = false, @ViewBuilder content: () -> Content) {
+        self.springsIn = springsIn
         self.content = content()
     }
 
@@ -459,6 +467,7 @@ struct OverlayCard<Content: View>: View {
         ZStack {
             Color.black.opacity(0.72)
                 .ignoresSafeArea()
+                .opacity(springsIn && !shown ? 0 : 1)
             VStack(spacing: 14) {
                 content
             }
@@ -469,6 +478,14 @@ struct OverlayCard<Content: View>: View {
                     .fill(Color(white: 0.12))
             )
             .padding(28)
+            .scaleEffect(springsIn && !shown ? 0.9 : 1)
+            .opacity(springsIn && !shown ? 0 : 1)
+        }
+        .onAppear {
+            guard springsIn else { return }
+            withAnimation(.spring(response: 0.32, dampingFraction: 0.8)) {
+                shown = true
+            }
         }
     }
 }
@@ -684,14 +701,16 @@ struct InventoryView: View {
     }
 
     var body: some View {
-        OverlayCard {
+        OverlayCard(springsIn: true) {
             HStack {
                 Text("INVENTORY")
                     .font(.system(size: 18, weight: .black, design: .rounded))
                     .foregroundColor(.yellow)
                 Spacer()
                 Button("CLOSE") {
-                    model.showingInventory = false
+                    withAnimation(.easeOut(duration: 0.18)) {
+                        model.showingInventory = false
+                    }
                 }
                 .buttonStyle(.bordered)
             }
@@ -775,7 +794,7 @@ struct HelpView: View {
     @EnvironmentObject var model: GameViewModel
 
     var body: some View {
-        OverlayCard {
+        OverlayCard(springsIn: true) {
             Text("HOW TO MINE")
                 .font(.system(size: 18, weight: .black, design: .rounded))
                 .foregroundColor(.yellow)
@@ -796,7 +815,9 @@ struct HelpView: View {
             .foregroundColor(.white)
             .fixedSize(horizontal: false, vertical: true)
             Button("Back") {
-                model.showingHelp = false
+                withAnimation(.easeOut(duration: 0.18)) {
+                    model.showingHelp = false
+                }
             }
             .buttonStyle(.borderedProminent)
         }
@@ -807,7 +828,7 @@ struct OptionsView: View {
     @EnvironmentObject var model: GameViewModel
 
     var body: some View {
-        OverlayCard {
+        OverlayCard(springsIn: true) {
             Text("OPTIONS")
                 .font(.system(size: 18, weight: .black, design: .rounded))
                 .foregroundColor(.yellow)
@@ -823,12 +844,16 @@ struct OptionsView: View {
                     .foregroundColor(.white)
             }
             Button("New Game") {
-                model.showingOptions = false
+                withAnimation(.easeOut(duration: 0.18)) {
+                    model.showingOptions = false
+                }
                 model.startNewGame()
             }
             .buttonStyle(.bordered)
             Button("Back") {
-                model.showingOptions = false
+                withAnimation(.easeOut(duration: 0.18)) {
+                    model.showingOptions = false
+                }
             }
             .buttonStyle(.borderedProminent)
         }
