@@ -70,6 +70,9 @@ final class GameViewModel: ObservableObject {
     @Published var showingVictory: Bool = false
     @Published var showingGameOver: Bool = false
     @Published var showingMenu: Bool = true
+    @Published var showingInventory: Bool = false
+    @Published var showingHelp: Bool = false
+    @Published var showingOptions: Bool = false
 
     // Audio
     @Published var isMuted: Bool {
@@ -132,6 +135,7 @@ final class GameViewModel: ObservableObject {
 
     var isModalPresented: Bool {
         activeBuilding != nil || activeTransmission != nil || showingVictory || showingGameOver
+            || showingInventory || showingHelp || showingOptions
     }
 
     // MARK: Session flow

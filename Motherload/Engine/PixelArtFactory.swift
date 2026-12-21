@@ -619,10 +619,64 @@ enum PixelArtFactory {
 
     // MARK: - Surface dressing
 
-    static func surfaceSky() -> SKTexture {
-        texture("sky", pixels: 8) { ctx, n in
-            fill(ctx, 0, 0, n, n, rgb(28, 22, 40))
-            fill(ctx, 0, 0, n, 2, rgb(52, 38, 66))
+    /// The sky above the surface, deep blue up top fading to a pale horizon at
+    /// the grass row, drawn as a column of bands and stretched over the sky.
+    static func sky() -> SKTexture {
+        if let cached = cache["sky"] { return cached }
+        let rows = 64
+        let format = UIGraphicsImageRendererFormat.default()
+        format.scale = 1
+        format.opaque = true
+        let renderer = UIGraphicsImageRenderer(size: CGSize(width: 1, height: CGFloat(rows)), format: format)
+        let image = renderer.image { context in
+            let cg = context.cgContext
+            for row in 0..<rows {
+                let t = CGFloat(row) / CGFloat(rows - 1)
+                let red = (22 + (104 - 22) * t) / 255
+                let green = (62 + (176 - 62) * t) / 255
+                let blue = (140 + (224 - 140) * t) / 255
+                cg.setFillColor(UIColor(red: red, green: green, blue: blue, alpha: 1).cgColor)
+                cg.fill(CGRect(x: 0, y: CGFloat(row), width: 1, height: 1))
+            }
+        }
+        let texture = SKTexture(image: image)
+        texture.filteringMode = .linear
+        cache["sky"] = texture
+        return texture
+    }
+
+    /// The sun that arcs over the mine by day, disc and rays as in the original.
+    static func sun() -> SKTexture {
+        texture("sun", pixels: 64) { ctx, n in
+            let c = CGFloat(n)
+            let centre = c / 2
+            let ray = rgb(255, 206, 78, 0.85)
+            for i in 0..<12 {
+                let angle = CGFloat(i) * (2 * CGFloat.pi / 12)
+                ctx.saveGState()
+                ctx.translateBy(x: centre, y: centre)
+                ctx.rotate(by: angle)
+                fill(ctx, -Int(c * 0.04), -Int(c * 0.5), Int(c * 0.08), Int(c * 0.2), ray)
+                ctx.restoreGState()
+            }
+            let rim = rgb(255, 160, 36)
+            let disc = rgb(255, 228, 96)
+            ctx.setFillColor(rim.cgColor)
+            ctx.fillEllipse(in: CGRect(x: c * 0.22, y: c * 0.22, width: c * 0.56, height: c * 0.56))
+            ctx.setFillColor(disc.cgColor)
+            ctx.fillEllipse(in: CGRect(x: c * 0.27, y: c * 0.27, width: c * 0.46, height: c * 0.46))
+        }
+    }
+
+    /// The crescent moon that takes the sun's place through the night.
+    static func moon() -> SKTexture {
+        texture("moon", pixels: 32) { ctx, n in
+            let c = CGFloat(n)
+            ctx.setFillColor(rgb(226, 232, 246).cgColor)
+            ctx.fillEllipse(in: CGRect(x: c * 0.2, y: c * 0.2, width: c * 0.6, height: c * 0.6))
+            ctx.setBlendMode(.clear)
+            ctx.fillEllipse(in: CGRect(x: c * 0.36, y: c * 0.12, width: c * 0.58, height: c * 0.58))
+            ctx.setBlendMode(.normal)
         }
     }
 

@@ -674,6 +674,15 @@ enum Boss {
     static let chamberHeightRows: Int = 6
 }
 
+// MARK: - Sky
+
+enum Sky {
+    /// Seconds for one full day and night on the surface.
+    static let dayLength: Double = 240
+    /// The share of the cycle the sun spends above the surface.
+    static let daylight: Double = 0.62
+}
+
 // MARK: - Physics tuning
 
 enum Tuning {

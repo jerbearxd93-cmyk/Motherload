@@ -65,6 +65,15 @@ struct RootView: View {
             if model.showingGameOver {
                 GameOverView()
             }
+            if model.showingInventory {
+                InventoryView()
+            }
+            if model.showingHelp {
+                HelpView()
+            }
+            if model.showingOptions {
+                OptionsView()
+            }
         }
         .sheet(item: $model.activeBuilding) { kind in
             BuildingSheet(kind: kind)
@@ -116,37 +125,56 @@ struct HUDView: View {
     var body: some View {
         VStack(spacing: 6) {
             HStack(alignment: .top, spacing: 10) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("$" + model.money.formatted())
-                        .font(.system(size: 17, weight: .heavy, design: .rounded))
-                        .foregroundColor(.yellow)
-                    Text("\(Int(model.depth)) ft")
-                        .font(.system(size: 12, weight: .semibold, design: .monospaced))
-                        .foregroundColor(Color.white.opacity(0.85))
-                    Text("Max \(Int(model.maxDepth)) ft")
-                        .font(.system(size: 10, weight: .medium, design: .monospaced))
-                        .foregroundColor(Color.white.opacity(0.55))
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 8) {
+                        TankMeter(label: "Hull", fraction: model.hullFraction,
+                                  value: Int(model.hull),
+                                  tint: Color(red: 0.93, green: 0.22, blue: 0.26))
+                        TankMeter(label: "Fuel", fraction: model.fuelFraction,
+                                  value: Int(model.fuel),
+                                  tint: Color(red: 0.86, green: 0.66, blue: 0.22))
+                    }
+                    Text("\(Int(model.depth)) ft.")
+                        .font(.system(size: 12, weight: .heavy, design: .monospaced))
+                        .foregroundColor(.white)
+                        .shadow(color: .black.opacity(0.6), radius: 1, x: 0, y: 1)
+                    GaugeBar(label: "CARGO", fraction: model.cargoCapacityFraction, tint: .orange)
+                        .frame(width: 140)
+                    CargoIcons()
                 }
                 Spacer()
-                VStack(alignment: .trailing, spacing: 6) {
-                    HStack(spacing: 8) {
+                Text("$" + model.money.formatted())
+                    .font(.system(size: 19, weight: .heavy, design: .rounded))
+                    .foregroundColor(.yellow)
+                    .shadow(color: .black.opacity(0.6), radius: 1, x: 0, y: 1)
+                Spacer()
+                VStack(alignment: .trailing, spacing: 4) {
+                    HStack(spacing: 6) {
                         Button {
-                            model.isMuted.toggle()
+                            model.showingInventory = true
                         } label: {
-                            Image(systemName: model.isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
-                                .font(.system(size: 13, weight: .bold))
-                                .foregroundColor(.white)
-                                .padding(7)
-                                .background(Circle().fill(Color.black.opacity(0.45)))
+                            HudIcon("INV", systemImage: "shippingbox.fill")
+                        }
+                        .buttonStyle(.plain)
+                        Button {
+                            model.showingHelp = true
+                        } label: {
+                            HudIcon("HELP", systemImage: "questionmark.circle.fill")
+                        }
+                        .buttonStyle(.plain)
+                        Button {
+                            model.showingOptions = true
+                        } label: {
+                            HudIcon("OPTIONS", systemImage: "gearshape.fill")
                         }
                         .buttonStyle(.plain)
                     }
-                    GaugeBar(label: "FUEL", fraction: model.fuelFraction, tint: .cyan)
-                    GaugeBar(label: "HULL", fraction: model.hullFraction, tint: .green)
-                    GaugeBar(label: "CARGO", fraction: model.cargoCapacityFraction, tint: .orange)
-                    CargoIcons()
+                    if model.isAtSurface {
+                        Text("MORE SHOPS >>")
+                            .font(.system(size: 9, weight: .heavy, design: .monospaced))
+                            .foregroundColor(Color(red: 0.2, green: 0.55, blue: 0.2))
+                    }
                 }
-                .frame(width: 170)
             }
 
             if let message = model.statusMessage {
@@ -158,6 +186,70 @@ struct HUDView: View {
                     .background(Capsule().fill(Color.black.opacity(0.6)))
             }
         }
+    }
+}
+
+/// The original's Hull and Fuel tanks in the top-left corner: a tube that fills
+/// up with the value and the number written beside it.
+struct TankMeter: View {
+    let label: String
+    let fraction: Double
+    let value: Int
+    let tint: Color
+
+    var body: some View {
+        VStack(spacing: 1) {
+            ZStack(alignment: .bottom) {
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .fill(Color.black.opacity(0.45))
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .fill(tint)
+                    .frame(height: max(3, CGFloat(max(0, min(1, fraction))) * 30))
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .stroke(Color.white.opacity(0.5), lineWidth: 1)
+            }
+            .frame(width: 22, height: 34)
+            .overlay(alignment: .topTrailing) {
+                Text("\(value)")
+                    .font(.system(size: 9, weight: .heavy, design: .monospaced))
+                    .foregroundColor(.white)
+                    .offset(x: 15, y: -1)
+            }
+            Text(label)
+                .font(.system(size: 8, weight: .heavy, design: .monospaced))
+                .foregroundColor(.white)
+        }
+    }
+}
+
+/// A green icon button in the top-right corner, like the original's.
+struct HudIcon: View {
+    private let title: String
+    private let systemImage: String
+
+    init(_ title: String, systemImage: String) {
+        self.title = title
+        self.systemImage = systemImage
+    }
+
+    var body: some View {
+        VStack(spacing: 1) {
+            Image(systemName: systemImage)
+                .font(.system(size: 14, weight: .bold))
+            Text(title)
+                .font(.system(size: 7, weight: .heavy, design: .monospaced))
+                .lineLimit(1)
+        }
+        .foregroundColor(.white)
+        .frame(width: 44, height: 38)
+        .background(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(Color(red: 0.25, green: 0.62, blue: 0.28).opacity(0.88))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .stroke(Color.black.opacity(0.55), lineWidth: 1)
+        )
     }
 }
 
@@ -436,6 +528,177 @@ struct VictoryView: View {
             }
             .buttonStyle(.borderedProminent)
             .controlSize(.large)
+        }
+    }
+}
+
+// MARK: - Inventory, help and options
+
+struct InventoryView: View {
+    @EnvironmentObject var model: GameViewModel
+
+    private struct CargoLine: Identifiable {
+        let ore: OreKind
+        let count: Int
+        var id: String { ore.rawValue }
+    }
+
+    private var cargoLines: [CargoLine] {
+        model.save.cargo.compactMap { key, count in
+            guard let ore = OreKind(rawValue: key), count > 0 else { return nil }
+            return CargoLine(ore: ore, count: count)
+        }
+        .sorted { $0.ore.value > $1.ore.value }
+    }
+
+    var body: some View {
+        OverlayCard {
+            HStack {
+                Text("INVENTORY")
+                    .font(.system(size: 18, weight: .black, design: .rounded))
+                    .foregroundColor(.yellow)
+                Spacer()
+                Button("CLOSE") {
+                    model.showingInventory = false
+                }
+                .buttonStyle(.bordered)
+            }
+            if let art = PixelArtFactory.bundledImage("hud_inventory") {
+                Image(uiImage: art)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(maxHeight: 54)
+            }
+            Text("Cargo bay · \(model.cargoWeight) of \(model.cargoCapacity)")
+                .font(.system(size: 12, weight: .heavy, design: .monospaced))
+                .foregroundColor(.white)
+            if cargoLines.isEmpty {
+                Text("The cargo bay is empty.")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+            }
+            ForEach(cargoLines) { line in
+                HStack(spacing: 8) {
+                    if let icon = PixelArtFactory.bundledImage("cargo_\(line.ore.rawValue)") {
+                        Image(uiImage: icon)
+                            .resizable()
+                            .scaledToFit()
+                            .frame(width: 24, height: 24)
+                    }
+                    Text(line.ore.displayName)
+                        .font(.system(size: 13, weight: .bold, design: .rounded))
+                        .foregroundColor(.white)
+                    Spacer()
+                    Text("×\(line.count)")
+                        .font(.system(size: 12, weight: .heavy, design: .monospaced))
+                        .foregroundColor(.white)
+                    Text("$\((line.ore.value * line.count).formatted())")
+                        .font(.system(size: 12, weight: .heavy, design: .monospaced))
+                        .foregroundColor(.yellow)
+                }
+            }
+            Text("EQUIPMENT")
+                .font(.system(size: 12, weight: .heavy, design: .monospaced))
+                .foregroundColor(.green)
+            ForEach(UpgradeCategory.allCases) { category in
+                HStack(spacing: 8) {
+                    let tier = model.tier(category)
+                    if let picture = PixelArtFactory.bundledImage("upgrade_\(category.rawValue)_\(min(tier, category.maxTier))") {
+                        Image(uiImage: picture)
+                            .resizable()
+                            .scaledToFit()
+                            .frame(width: 34, height: 34)
+                    }
+                    Text(category.name(forTier: tier))
+                        .font(.system(size: 12, weight: .bold, design: .rounded))
+                        .foregroundColor(.white)
+                    Spacer()
+                    Text(category.formattedValue(tier: tier))
+                        .font(.system(size: 11, weight: .heavy, design: .monospaced))
+                        .foregroundColor(.white)
+                }
+            }
+            Text("Items")
+                .font(.system(size: 12, weight: .heavy, design: .monospaced))
+                .foregroundColor(.green)
+            ForEach(ConsumableKind.allCases) { item in
+                HStack(spacing: 8) {
+                    Image(systemName: item.symbolName)
+                        .frame(width: 24)
+                        .foregroundColor(Color(uiColor: item.tint))
+                    Text(item.displayName)
+                        .font(.system(size: 12, weight: .bold, design: .rounded))
+                        .foregroundColor(.white)
+                    Spacer()
+                    Text("×\(model.count(item))")
+                        .font(.system(size: 12, weight: .heavy, design: .monospaced))
+                        .foregroundColor(.white)
+                }
+            }
+        }
+    }
+}
+
+struct HelpView: View {
+    @EnvironmentObject var model: GameViewModel
+
+    var body: some View {
+        OverlayCard {
+            Text("HOW TO MINE")
+                .font(.system(size: 18, weight: .black, design: .rounded))
+                .foregroundColor(.yellow)
+            if let art = PixelArtFactory.bundledImage("hud_help") {
+                Image(uiImage: art)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(maxHeight: 54)
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Hold up on the stick to fly; let go and the pod falls.")
+                Text("Hold down to drill through the ground, left or right to drill sideways.")
+                Text("Fly over the Mineral Processor to sell your cargo, the Fuel Station to refuel, the Junk Shop to repair or buy items, and the Upgrade Shop to fit better parts.")
+                Text("Gas pockets burst, lava burns, hard landings and an empty tank all hurt the hull. Watch the hull and fuel tanks in the corner.")
+                Text("Some blocks hold rare finds: dinosaur bones, treasure, Martian skeletons and religious artifacts pay out on the spot.")
+            }
+            .font(.system(size: 13, design: .rounded))
+            .foregroundColor(.white)
+            .fixedSize(horizontal: false, vertical: true)
+            Button("Back") {
+                model.showingHelp = false
+            }
+            .buttonStyle(.borderedProminent)
+        }
+    }
+}
+
+struct OptionsView: View {
+    @EnvironmentObject var model: GameViewModel
+
+    var body: some View {
+        OverlayCard {
+            Text("OPTIONS")
+                .font(.system(size: 18, weight: .black, design: .rounded))
+                .foregroundColor(.yellow)
+            if let art = PixelArtFactory.bundledImage("hud_options") {
+                Image(uiImage: art)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(maxHeight: 54)
+            }
+            Toggle(isOn: $model.isMuted) {
+                Text("Mute sound and music")
+                    .font(.system(size: 13, weight: .bold, design: .rounded))
+                    .foregroundColor(.white)
+            }
+            Button("New Game") {
+                model.showingOptions = false
+                model.startNewGame()
+            }
+            .buttonStyle(.bordered)
+            Button("Back") {
+                model.showingOptions = false
+            }
+            .buttonStyle(.borderedProminent)
         }
     }
 }

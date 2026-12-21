@@ -20,6 +20,11 @@ final class GameScene: SKScene {
     private let flameNode = SKSpriteNode()
     private var tileNodes: [Int: SKSpriteNode] = [:]
     private var boss: SKSpriteNode?
+    private let skyNode = SKSpriteNode()
+    private let sunNode = SKSpriteNode()
+    private let moonNode = SKSpriteNode()
+    private let nightShade = SKSpriteNode()
+    private var dayTime: Double = 0
 
     private let tile = World.tile
     private var velocity = CGVector.zero
@@ -59,6 +64,7 @@ final class GameScene: SKScene {
         camera = cameraNode
         buildBackdrop()
         buildSurface()
+        buildSky()
         buildPod()
         placePodAtSurface()
 
@@ -142,6 +148,12 @@ final class GameScene: SKScene {
                                                                     resize: false,
                                                                     restore: true)))
         }
+        // The original pod frames already draw the thruster flame, so the
+        // procedural glow only stands in when those frames are missing.
+        podArtHasFlame = PixelArtFactory.podFrames().count > 1
+        if podArtHasFlame {
+            flameNode.isHidden = true
+        }
         podNode.addChild(flameNode)
         setPodAnimation(.flying)
     }
@@ -153,6 +165,8 @@ final class GameScene: SKScene {
     }
 
     private var podAnimation: PodAnimation?
+    /// True when the bundled pod frames already draw the thruster flame.
+    private var podArtHasFlame = false
 
     private func setPodAnimation(_ wanted: PodAnimation) {
         guard wanted != podAnimation else { return }
@@ -227,6 +241,77 @@ final class GameScene: SKScene {
 
         refreshTiles()
         updateCamera(dt)
+        updateSky(dt)
+    }
+
+    // MARK: - Sky
+
+    /// The sky over the surface and the sun and moon that cross it.
+    private func buildSky() {
+        let horizon = World.yTop(forRow: World.surfaceRow)
+        let skyHeight = World.heightPoints + 600
+        skyNode.texture = PixelArtFactory.sky()
+        skyNode.size = CGSize(width: World.widthPoints + 800, height: skyHeight)
+        skyNode.anchorPoint = CGPoint(x: 0, y: 1)
+        skyNode.position = CGPoint(x: -400, y: horizon + skyHeight)
+        skyNode.zPosition = -19
+        worldNode.addChild(skyNode)
+
+        sunNode.texture = PixelArtFactory.sun()
+        sunNode.size = CGSize(width: 150, height: 150)
+        sunNode.zPosition = -18
+        worldNode.addChild(sunNode)
+
+        moonNode.texture = PixelArtFactory.moon()
+        moonNode.size = CGSize(width: 96, height: 96)
+        moonNode.zPosition = -18
+        moonNode.isHidden = true
+        worldNode.addChild(moonNode)
+
+        nightShade.color = UIColor(red: 0.02, green: 0.04, blue: 0.16, alpha: 1)
+        nightShade.size = CGSize(width: size.width * 2, height: size.height * 2)
+        nightShade.zPosition = 40
+        nightShade.alpha = 0
+        cameraNode.addChild(nightShade)
+    }
+
+    /// The sun arcs from off the left edge to off the right edge over the
+    /// surface; the moon takes its place at night and the light fades down and
+    /// back up through the day.
+    private func updateSky(_ dt: Double) {
+        dayTime = (dayTime + dt).truncatingRemainder(dividingBy: Sky.dayLength)
+        let cycle = dayTime / Sky.dayLength
+        let horizon = World.yTop(forRow: World.surfaceRow)
+        let travel = World.widthPoints + 260
+        let rise: CGFloat = 470
+
+        let night = nightAmount(cycle)
+        nightShade.alpha = night * 0.38
+        skyNode.color = UIColor(red: 0.30, green: 0.34, blue: 0.55, alpha: 1)
+        skyNode.colorBlendFactor = night * 0.85
+
+        if cycle < Sky.daylight {
+            let t = CGFloat(cycle / Sky.daylight)
+            sunNode.position = CGPoint(x: -130 + t * travel, y: horizon + sin(.pi * t) * rise)
+            sunNode.isHidden = false
+            moonNode.isHidden = true
+        } else {
+            let t = CGFloat((cycle - Sky.daylight) / (1 - Sky.daylight))
+            moonNode.position = CGPoint(x: -110 + t * travel, y: horizon + sin(.pi * t) * rise * 0.8)
+            moonNode.isHidden = false
+            sunNode.isHidden = true
+        }
+    }
+
+    /// 0 in full daylight, rising to 1 once the sun has set.
+    private func nightAmount(_ cycle: Double) -> CGFloat {
+        let edge = 0.06
+        let dusk = Sky.daylight
+        if cycle < edge { return CGFloat(1 - cycle / edge) }
+        if cycle < dusk { return 0 }
+        if cycle < dusk + edge { return CGFloat((cycle - dusk) / edge) }
+        if cycle < 1 - edge { return 1 }
+        return CGFloat((1 - cycle) / edge)
     }
 
     private func processCommands() {
@@ -359,7 +444,7 @@ final class GameScene: SKScene {
             AudioEngine.shared.play(.land)
         }
 
-        flameNode.isHidden = !thrusting
+        flameNode.isHidden = !thrusting || podArtHasFlame
         setDrillLoop(drilling)
         setThrustLoop(thrusting)
         setPodAnimation(drilling ? .drilling : .flying)
