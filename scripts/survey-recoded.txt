@@ -1,3 +1,5 @@
 Compare the port with the original Motherload game data in
 gitlab.com/Nemael/motherload-recorded (the Unity rebuild of the original's
 assets and gameplay). Push a change to this file to re-run the survey.
+
+Survey 2: guard the ProjectSettings listing, which the clone does not have.

@@ -60,7 +60,11 @@ jobs:
             find recoded -type f \( -iname '*icon*' -o -iname '*.icns' -o -iname '*.ico' \) ! -name '*.meta' -printf '%s %P\n' | sort -k2
             echo
             echo "# Project settings"
-            find recoded/ProjectSettings -maxdepth 1 -type f ! -name '*.meta' -printf '%s %P\n' | sort -k2
+            if [ -d recoded/ProjectSettings ]; then
+              find recoded/ProjectSettings -maxdepth 1 -type f ! -name '*.meta' -printf '%s %P\n' | sort -k2
+            else
+              echo "(no ProjectSettings folder)"
+            fi
           } > recoded-review/_listing.txt
           wc -l recoded-review/_listing.txt
 
