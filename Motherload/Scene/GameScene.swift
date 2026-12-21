@@ -195,16 +195,54 @@ final class GameScene: SKScene {
             building.position = CGPoint(x: (kind.column + 0.5) * tile, y: ground)
             building.zPosition = 5
 
-            let label = SKLabelNode(fontNamed: "Menlo-Bold")
-            label.text = kind.displayName.uppercased()
-            label.fontSize = 9
-            label.fontColor = kind.tint
-            label.verticalAlignmentMode = .bottom
-            label.position = CGPoint(x: 0, y: size.height + 4)
-            building.addChild(label)
+            if kind == .fuelStation {
+                // The original's red FUEL sign stands on the station's roof so
+                // the station reads from above ground.
+                let sign = fuelSign()
+                sign.position = CGPoint(x: 0, y: size.height + 8)
+                sign.zPosition = 1
+                building.addChild(sign)
+            } else {
+                let label = SKLabelNode(fontNamed: "Menlo-Bold")
+                label.text = kind.displayName.uppercased()
+                label.fontSize = 9
+                label.fontColor = kind.tint
+                label.verticalAlignmentMode = .bottom
+                label.position = CGPoint(x: 0, y: size.height + 4)
+                building.addChild(label)
+            }
 
             worldNode.addChild(building)
         }
+    }
+
+    /// The original's red rectangular FUEL sign: a red plate bolted to the roof
+    /// with the word in dark lettering, so the station stands out.
+    private func fuelSign() -> SKNode {
+        let sign = SKNode()
+        let plate = SKShapeNode(rectOf: CGSize(width: 44, height: 17), cornerRadius: 1.5)
+        plate.fillColor = UIColor(red: 0.82, green: 0.17, blue: 0.14, alpha: 1)
+        plate.strokeColor = UIColor(red: 0.30, green: 0.04, blue: 0.04, alpha: 1)
+        plate.lineWidth = 1.5
+        plate.isAntialiased = false
+        sign.addChild(plate)
+
+        let shine = SKShapeNode(rectOf: CGSize(width: 39, height: 1.5))
+        shine.fillColor = UIColor(red: 0.95, green: 0.30, blue: 0.24, alpha: 1)
+        shine.strokeColor = .clear
+        shine.isAntialiased = false
+        shine.position = CGPoint(x: 0, y: 6.2)
+        sign.addChild(shine)
+
+        let word = SKLabelNode(fontNamed: "Menlo-Bold")
+        word.text = "FUEL"
+        word.fontSize = 11
+        word.fontColor = UIColor(red: 0.16, green: 0.02, blue: 0.02, alpha: 1)
+        word.verticalAlignmentMode = .center
+        word.horizontalAlignmentMode = .center
+        word.position = CGPoint(x: 0, y: -0.5)
+        sign.addChild(word)
+        return sign
     }
 
     /// The mother ship the pod launches from, when its art is bundled.
