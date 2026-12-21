@@ -271,6 +271,19 @@ final class GameScene: SKScene {
     /// The angle the pod sprite has turned to, in radians.
     private var podFacing: CGFloat = 0
 
+    /// A teleporter warp in progress: the pod's controls are locked while
+    /// the original's frames beam it up, move it, and bring it back down.
+    private var warpRunning = false
+    private var warpRisky = false
+    private var warpTime: Double = 0
+    private var warpArrived = false
+
+    /// The original's teleporter clips run their frames at thirty a second:
+    /// the pod is moved halfway through and its controls come back at the end.
+    private enum WarpClip {
+        static let frameTime: Double = 1.0 / 30.0
+    }
+
     private func setPodAnimation(_ wanted: PodAnimation) {
         guard wanted != podAnimation else { return }
         podAnimation = wanted
@@ -343,6 +356,7 @@ final class GameScene: SKScene {
         }
         tileNodes.removeAll()
         removeBoss()
+        warpRunning = false
         world = MineWorld(seed: MineWorld.newSeed(), mined: [])
         model.storeWorld(seed: world.seed, mined: [])
         placePodAtSurface()
@@ -564,12 +578,12 @@ final class GameScene: SKScene {
                     AudioEngine.shared.play(.repair)
                 }
             case .teleporter:
-                if model.useConsumable(.teleporter) {
-                    warpToSurface()
+                if !warpRunning, model.useConsumable(.teleporter) {
+                    startWarp(risky: false)
                 }
             case .quantumTeleporter:
-                if model.useConsumable(.quantumTeleporter) {
-                    warpRisky()
+                if !warpRunning, model.useConsumable(.quantumTeleporter) {
+                    startWarp(risky: true)
                 }
             case .respawn:
                 placePodAtSurface()
@@ -583,6 +597,13 @@ final class GameScene: SKScene {
     // MARK: - Pod physics
 
     private func stepPhysics(_ dt: Double) {
+        // While a teleporter beams the pod up its controls are locked and the
+        // warp's own frames carry it to the surface.
+        if warpRunning {
+            warpStep(dt)
+            return
+        }
+
         let input = model.input.direction
         let step = CGFloat(dt)
         let thrusting = input.dy > 0.25 && model.fuel > 0.01
@@ -998,28 +1019,80 @@ final class GameScene: SKScene {
         ]))
     }
 
-    private func warpToSurface() {
-        spawnBurst(at: podNode.position, color: UIColor(red: 0.68, green: 0.45, blue: 0.98, alpha: 1),
-                   count: 20, speed: 160)
-        placePodAtSurface()
-        AudioEngine.shared.play(.transmission, volume: 0.6)
-        model.flash("Matter transmitter: back on the surface")
-    }
-
-    /// The original's risky quantum teleport drops the pod at a random spot
-    /// above the surface, cargo and all.
-    private func warpRisky() {
-        spawnBurst(at: podNode.position, color: UIColor(red: 0.68, green: 0.45, blue: 0.98, alpha: 1),
-                   count: 20, speed: 160)
+    /// The original's Matter Transmitter and Quantum Teleporter warps: the
+    /// pod is beamed up in the original's frames, moved where it arrives at
+    /// the halfway point, and brought back down in the end frames, with its
+    /// controls locked until the warp finishes.
+    private func startWarp(risky: Bool) {
         clearDrillTarget()
+        stopLoops()
         velocity = .zero
         grounded = false
-        let x = CGFloat.random(in: tile...(World.widthPoints - tile))
-        podNode.position = CGPoint(x: x, y: surfaceSpawn.y)
-        cameraNode.position = podNode.position
-        autosaveDirty = true
+        warpRunning = true
+        warpRisky = risky
+        warpTime = 0
+        warpArrived = false
+        flameNode.isHidden = true
+        podFacing = 0
+        podNode.zRotation = 0
+
+        let frames = risky ? PixelArtFactory.riskyTeleportFrames()
+                            : PixelArtFactory.safeTeleportFrames()
+        podNode.removeAction(forKey: "pod")
+        podNode.texture = frames.first ?? PixelArtFactory.pod()
+        if frames.count > 1 {
+            podNode.run(SKAction.animate(with: frames, timePerFrame: WarpClip.frameTime,
+                                          resize: false, restore: false),
+                        withKey: "pod")
+        }
+        spawnBurst(at: podNode.position, color: warpColor, count: 20, speed: 160)
         AudioEngine.shared.play(.transmission, volume: 0.6)
-        model.flash("Quantum teleport: somewhere above the surface")
+    }
+
+    private var warpColor: UIColor {
+        warpRisky ? UIColor(red: 0.68, green: 0.45, blue: 0.98, alpha: 1)
+                  : UIColor(red: 0.40, green: 0.80, blue: 0.62, alpha: 1)
+    }
+
+    /// Runs the warp's clock: the pod arrives when the frames reach their
+    /// peak, then the end frames bring it back down before the controls return.
+    private func warpStep(_ dt: Double) {
+        warpTime += dt
+        let frames = warpRisky ? PixelArtFactory.riskyTeleportFrames()
+                                : PixelArtFactory.safeTeleportFrames()
+        let half = Double(max(1, frames.count)) * WarpClip.frameTime
+
+        if !warpArrived, warpTime >= half {
+            warpArrived = true
+            // The pod arrives where the original's teleport puts it.
+            if warpRisky {
+                let x = CGFloat.random(in: tile...(World.widthPoints - tile))
+                podNode.position = CGPoint(x: x, y: surfaceSpawn.y)
+                cameraNode.position = podNode.position
+                autosaveDirty = true
+                model.flash("Quantum teleport: somewhere above the surface")
+            } else {
+                placePodAtSurface()
+                model.flash("Matter transmitter: back on the surface")
+            }
+            spawnBurst(at: podNode.position, color: warpColor, count: 20, speed: 160)
+
+            // The warp's end runs the frames back down on the pod.
+            let tail = Array(frames.reversed())
+            podNode.removeAction(forKey: "pod")
+            podNode.texture = tail.first ?? PixelArtFactory.pod()
+            if tail.count > 1 {
+                podNode.run(SKAction.animate(with: tail, timePerFrame: WarpClip.frameTime,
+                                              resize: false, restore: false),
+                            withKey: "pod")
+            }
+        }
+
+        if warpArrived, warpTime >= half * 2 {
+            warpRunning = false
+            podAnimation = nil
+            setPodAnimation(.flying)
+        }
     }
 
     private func distanceToPod(_ point: CGPoint) -> CGFloat {

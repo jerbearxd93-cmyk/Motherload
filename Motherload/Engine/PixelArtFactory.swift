@@ -567,6 +567,17 @@ enum PixelArtFactory {
         animation((0..<11).map { "boss_p2_death_\($0)" }, fallback: boss())
     }
 
+    /// The Matter Transmitter's warp: the pod beamed up in forty-seven frames.
+    /// The end of the warp runs the same frames back down.
+    static func safeTeleportFrames() -> [SKTexture] {
+        animation((0..<47).map { "teleport_safe_\($0)" }, fallback: pod())
+    }
+
+    /// The Quantum Teleporter's warp: forty-two frames, run back to arrive.
+    static func riskyTeleportFrames() -> [SKTexture] {
+        animation((0..<42).map { "teleport_risky_\($0)" }, fallback: pod())
+    }
+
     /// A fireball the true form spits at the pod, glowing hot.
     static func fireball() -> SKTexture {
         texture("fireball", pixels: 8) { ctx, n in

@@ -185,3 +185,16 @@ for n in 381 383 385 387 389 391 393 395 397 399 401 405; do
     copy "Assets/Resources/PlayerAnimations/FlyingOpeningBlades/$n.png" "open_$i.png"
     i=$((i + 1))
 done
+
+# The two teleporters' warps: the Matter Transmitter's forty-seven frames
+# and the Quantum Teleporter's forty-two, which the end of the warp runs back.
+i=0
+for n in $(seq 1571 2 1663); do
+    copy "Assets/Resources/PlayerAnimations/SafeTeleport/$n.png" "teleport_safe_$i.png"
+    i=$((i + 1))
+done
+i=0
+for n in $(seq 1484 2 1566); do
+    copy "Assets/Resources/PlayerAnimations/RiskyTeleport/$n.png" "teleport_risky_$i.png"
+    i=$((i + 1))
+done
