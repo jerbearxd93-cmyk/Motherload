@@ -25,18 +25,42 @@ jobs:
       - name: Check out
         uses: actions/checkout@v4
 
-      - name: Install yt-dlp and ffmpeg
+      - name: Install yt-dlp, ffmpeg and deno
         run: |
           sudo apt-get update
           sudo apt-get install -y ffmpeg
-          python3 -m pip install --quiet yt-dlp
+          python3 -m pip install --quiet -U yt-dlp
+          curl -fsSL https://deno.land/install.sh | sh
+          echo "$HOME/.deno/bin" >> "$GITHUB_PATH"
 
       - name: Download the video
         run: |
           set -euo pipefail
           mkdir -p video-review
-          yt-dlp --no-progress -f "bv*[height<=480][ext=mp4]/b[height<=480]/b" \
-            -o "video-review/source.mkv" "https://youtu.be/ODyjav1ZGNc"
+          # A JavaScript runtime lets yt-dlp answer YouTube's bot check, and the
+          # TV client is the one that still serves a datacenter address.
+          if ! yt-dlp --no-progress --js-runtimes deno \
+              --extractor-args "youtube:player_client=tv,web_safari,web" \
+              -f "bv*[height<=480][ext=mp4]/b[height<=480]/b" \
+              -o "video-review/source.mkv" "https://youtu.be/ODyjav1ZGNc"; then
+            echo "yt-dlp could not fetch it; asking Piped for a stream"
+            for api in https://pipedapi.kavin.rocks https://pipedapi.adminforge.de https://api.piped.private.coffee; do
+              if curl -fsSL --max-time 60 "$api/streams/ODyjav1ZGNc" -o video-review/piped.json; then break; fi
+            done
+            python3 - <<'PY'
+import json, subprocess
+data = json.load(open("video-review/piped.json"))
+streams = [s for s in data.get("videoStreams", [])
+           if s.get("videoOnly") is False and (s.get("height") or 0) <= 480]
+streams.sort(key=lambda s: -(s.get("height") or 0))
+if not streams:
+    raise SystemExit("No stream found")
+print("Piped stream:", streams[0].get("quality"))
+subprocess.run(["curl", "-fL", "--retry", "3", "-o", "video-review/source.mkv",
+                streams[0]["url"]], check=True)
+PY
+          fi
+          test -s video-review/source.mkv
           yt-dlp --no-progress --skip-download --print "%(title)s" --print "%(duration)s" \
             --print "%(description)s" "https://youtu.be/ODyjav1ZGNc" > video-review/info.txt || true
           ls -l video-review

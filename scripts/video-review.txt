@@ -2,3 +2,6 @@ The Motherload full game video (https://youtu.be/ODyjav1ZGNc) is cut into
 contact sheets here by .github/workflows/video-frames.yml: sheet_01.. sheet_09
 cover the run in nine minute pages, and start_01 covers the first minute.
 Push a change to this file to run it again.
+
+Run 2: yt-dlp hit YouTube's bot check; install deno and ask the TV client,
+with Piped as the fallback.
