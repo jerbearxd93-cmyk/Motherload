@@ -138,7 +138,8 @@ final class GameScene: SKScene {
             flameNode.colorBlendFactor = 0
             flameNode.run(SKAction.repeatForever(SKAction.animate(with: frames,
                                                                     timePerFrame: 0.08,
-                                                                    resize: false)))
+                                                                    resize: false,
+                                                                    restore: true)))
         }
         podNode.addChild(flameNode)
         setPodAnimation(.flying)
@@ -162,7 +163,8 @@ final class GameScene: SKScene {
         let time: TimeInterval = wanted == .drilling ? 0.06 : 0.09
         podNode.run(SKAction.repeatForever(SKAction.animate(with: frames,
                                                             timePerFrame: time,
-                                                            resize: false)),
+                                                            resize: false,
+                                                            restore: true)),
                     withKey: "pod")
     }
 
