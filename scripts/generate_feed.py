@@ -40,17 +40,17 @@ SUBTITLE = "Dig for ore on Mars"
 
 DESCRIPTION = (
     "A portrait mining game set under the surface of Mars. Fly your pod "
-    "through a tile-based mine stretching from the surface to 7,000 feet, "
-    "drill sideways and down, haul ore and artifacts up to the Mineral "
+    "through a tile-based mine stretching 10,000 feet down, drill sideways and "
+    "down, haul ore, artifacts and buried treasure up to the Mineral "
     "Processor, and spend the profits on drill, hull, engine, fuel tank, "
-    "radiator and cargo bay upgrades. Gas pockets, lava and fall damage all "
-    "cost hull, and Mr. Natas keeps talking the deeper you go. His guardian "
-    "is waiting at the bottom of the mine."
+    "radiator and cargo bay upgrades. Gas pockets, lava, hard landings and an "
+    "empty tank all cost hull, and Mr. Natas keeps talking the deeper you go. "
+    "His guardian is waiting at the bottom of the mine."
 )
 
 VERSION_DESCRIPTION = (
     "Unsigned build from GitHub Actions (macos-15, XcodeGen, iOS 16.0+). "
-    "Sign it with Feather or AltStore before installing."
+    "Feather or AltStore signs it with your own certificate when installing."
 )
 
 

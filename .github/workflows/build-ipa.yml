@@ -45,6 +45,42 @@ jobs:
       - name: Install XcodeGen
         run: brew install xcodegen
 
+      - name: Build the app icon set
+        run: |
+          set -euo pipefail
+          # The project icon FreeMilk generated is a 1024 px icon, which is what
+          # an iOS 16 asset catalog wants, so it becomes the app's AppIcon.
+          test -f .freemilk/icon.png
+          rm -rf Motherload/Assets.xcassets
+          mkdir -p Motherload/Assets.xcassets/AppIcon.appiconset
+          cat > Motherload/Assets.xcassets/Contents.json <<'JSON'
+          {
+            "info" : {
+              "author" : "xcode",
+              "version" : 1
+            }
+          }
+          JSON
+          cat > Motherload/Assets.xcassets/AppIcon.appiconset/Contents.json <<'JSON'
+          {
+            "images" : [
+              {
+                "filename" : "AppIcon.png",
+                "idiom" : "universal",
+                "platform" : "ios",
+                "size" : "1024x1024"
+              }
+            ],
+            "info" : {
+              "author" : "xcode",
+              "version" : 1
+            }
+          }
+          JSON
+          sips -s format png -z 1024 1024 .freemilk/icon.png \
+            --out Motherload/Assets.xcassets/AppIcon.appiconset/AppIcon.png
+          ls -l Motherload/Assets.xcassets/AppIcon.appiconset/AppIcon.png
+
       - name: Generate Xcode project
         run: xcodegen generate --spec project.yml
 
@@ -83,8 +119,9 @@ jobs:
             TAG="${GITHUB_REF_NAME}"
           elif [[ -n "${{ inputs.release_tag }}" ]]; then
             TAG="${{ inputs.release_tag }}"
-          elif [[ "${GITHUB_REF}" == refs/heads/main && "${GITHUB_EVENT_NAME}" == push ]]; then
-            # Every push to main republishes the rolling release and the feed.
+          elif [[ "${GITHUB_REF}" == refs/heads/main ]]; then
+            # Every build of main, pushed or started by hand, republishes the
+            # rolling release and the feed that Feather and AltStore read.
             TAG="latest"
             LATEST="true"
           fi
