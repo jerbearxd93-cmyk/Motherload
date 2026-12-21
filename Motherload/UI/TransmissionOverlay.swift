@@ -141,7 +141,7 @@ private struct IntercomRadio: View {
                 }
 
                 Text(printed)
-                    .font(.system(size: textSize, weight: .bold, design: .monospaced))
+                    .font(GameFont.font(.radio, size: textSize))
                     .foregroundColor(Color(red: 0.56, green: 1.0, blue: 0.5))
                     .minimumScaleFactor(0.6)
                     .frame(width: glassWidth, height: glassHeight, alignment: .topLeading)
@@ -191,7 +191,7 @@ private struct TerminalCard: View {
 
     var body: some View {
         Text(printed)
-            .font(.system(size: 13, weight: .bold, design: .monospaced))
+            .font(GameFont.font(.radio, size: 13))
             .foregroundColor(Color(red: 0.56, green: 1.0, blue: 0.5))
             .fixedSize(horizontal: false, vertical: true)
             .padding(20)

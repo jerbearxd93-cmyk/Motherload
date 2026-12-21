@@ -36,7 +36,7 @@ struct RootView: View {
                             model.activeBuilding = building
                         } label: {
                             Label("Enter \(building.displayName)", systemImage: building.symbolName)
-                                .font(.system(size: 13, weight: .bold, design: .rounded))
+                                .font(GameFont.font(.hud, size: 13))
                         }
                         .buttonStyle(.borderedProminent)
                         .tint(Color(uiColor: building.tint))
@@ -146,12 +146,12 @@ struct HUDView: View {
                                   levelMarks: true,
                                   blinking: model.fuelFraction < 0.15 && !model.isAtSurface)
                         Text(model.save.totalEarned.formatted())
-                            .font(.system(size: 14, weight: .heavy, design: .rounded))
+                            .font(GameFont.font(.hud, size: 14))
                             .foregroundColor(.yellow)
                             .shadow(color: .black.opacity(0.6), radius: 1, x: 0, y: 1)
                     }
                     Text("\(Int(model.depth)) ft.")
-                        .font(.system(size: 12, weight: .heavy, design: .monospaced))
+                        .font(GameFont.font(.hud, size: 12))
                         .foregroundColor(.white)
                         .shadow(color: .black.opacity(0.6), radius: 1, x: 0, y: 1)
                     GaugeBar(label: "CARGO", fraction: model.cargoCapacityFraction, tint: .orange)
@@ -160,7 +160,7 @@ struct HUDView: View {
                 }
                 Spacer()
                 Text("$" + model.money.formatted())
-                    .font(.system(size: 19, weight: .heavy, design: .rounded))
+                    .font(GameFont.font(.hud, size: 19))
                     .foregroundColor(.yellow)
                     .shadow(color: .black.opacity(0.6), radius: 1, x: 0, y: 1)
                 Spacer()
@@ -187,7 +187,7 @@ struct HUDView: View {
                     }
                     if model.isAtSurface {
                         Text("MORE SHOPS >>")
-                            .font(.system(size: 9, weight: .heavy, design: .monospaced))
+                            .font(GameFont.font(.hud, size: 9))
                             .foregroundColor(Color(red: 0.2, green: 0.55, blue: 0.2))
                     }
                 }
@@ -195,13 +195,13 @@ struct HUDView: View {
 
             if model.isAtSurface && model.activeBuilding == nil && model.statusMessage == nil {
                 Text("SAVE GAME")
-                    .font(.system(size: 12, weight: .heavy, design: .monospaced))
+                    .font(GameFont.font(.hud, size: 12))
                     .foregroundColor(Color(red: 0.36, green: 0.95, blue: 0.40))
             }
 
             if let message = model.statusMessage {
                 Text(message)
-                    .font(.system(size: 12, weight: .semibold, design: .rounded))
+                    .font(GameFont.font(.hud, size: 12, weight: .semibold))
                     .foregroundColor(.white)
                     .padding(.horizontal, 12)
                     .padding(.vertical, 6)
@@ -244,7 +244,7 @@ struct TankMeter: View {
                         Spacer(minLength: 0)
                         Text("E")
                     }
-                    .font(.system(size: 8, weight: .heavy, design: .monospaced))
+                    .font(GameFont.font(.hud, size: 8))
                     .foregroundColor(.white)
                     .shadow(color: .black.opacity(0.8), radius: 1, x: 0, y: 1)
                     .padding(.leading, 4)
@@ -254,12 +254,12 @@ struct TankMeter: View {
             .opacity(blinking && dimmed ? 0.35 : 1)
             .overlay(alignment: .topTrailing) {
                 Text("\(value)")
-                    .font(.system(size: 9, weight: .heavy, design: .monospaced))
+                    .font(GameFont.font(.hud, size: 9))
                     .foregroundColor(.white)
                     .offset(x: 15, y: -1)
             }
             Text(label)
-                .font(.system(size: 8, weight: .heavy, design: .monospaced))
+                .font(GameFont.font(.hud, size: 8))
                 .foregroundColor(.white)
         }
         .onAppear { startPulseIfNeeded() }
@@ -298,7 +298,7 @@ struct HudIcon: View {
             Image(systemName: systemImage)
                 .font(.system(size: 14, weight: .bold))
             Text(title)
-                .font(.system(size: 7, weight: .heavy, design: .monospaced))
+                .font(GameFont.font(.hud, size: 7))
                 .lineLimit(1)
         }
         .foregroundColor(.white)
@@ -344,7 +344,7 @@ struct CargoIcons: View {
                                 .frame(width: 18, height: 18)
                         }
                         Text("\(line.count)")
-                            .font(.system(size: 10, weight: .heavy, design: .monospaced))
+                            .font(GameFont.font(.hud, size: 10))
                             .foregroundColor(.white)
                     }
                 }
@@ -360,7 +360,7 @@ struct GaugeBar: View {
     var body: some View {
         HStack(spacing: 6) {
             Text(label)
-                .font(.system(size: 9, weight: .bold, design: .monospaced))
+                .font(GameFont.font(.hud, size: 9))
                 .foregroundColor(Color.white.opacity(0.85))
                 .frame(width: 40, alignment: .leading)
             GeometryReader { geo in
@@ -446,9 +446,9 @@ struct ConsumableBar: View {
                 Image(systemName: kind.symbolName)
                     .font(.system(size: 15, weight: .bold))
                 Text(kind.shortLabel)
-                    .font(.system(size: 9, weight: .heavy, design: .monospaced))
+                    .font(GameFont.font(.hud, size: 9))
                 Text("\(owned)")
-                    .font(.system(size: 10, weight: .bold, design: .rounded))
+                    .font(GameFont.font(.hud, size: 10, weight: .bold))
             }
             .foregroundColor(.white)
             .frame(width: 60, height: 60)
@@ -536,7 +536,7 @@ struct MenuView: View {
                         .padding(.top, geo.size.height * 0.02)
                 } else {
                     Text("MOTHERLOAD")
-                        .font(.system(size: 40, weight: .black, design: .rounded))
+                        .font(GameFont.font(.heading, size: 40))
                         .foregroundColor(.orange)
                         .padding(.top, 70)
                         .frame(width: geo.size.width, height: geo.size.height, alignment: .top)
@@ -569,7 +569,7 @@ struct MenuView: View {
                 .position(x: geo.size.width * 0.425, y: geo.size.height * 0.40)
 
                 Text(version)
-                    .font(.system(size: 12, weight: .heavy, design: .monospaced))
+                    .font(GameFont.font(.terminal, size: 12))
                     .foregroundColor(Color(red: 0.35, green: 0.95, blue: 0.35))
                     .position(x: geo.size.width - 42, y: geo.size.height * 0.045)
             }
@@ -631,7 +631,7 @@ struct MenuChoice: View {
     var body: some View {
         Button(action: action) {
             Text(title)
-                .font(.system(size: 14, weight: .heavy, design: .monospaced))
+                .font(GameFont.font(.terminal, size: 14))
                 .foregroundColor(selected
                     ? Color(red: 0.04, green: 0.22, blue: 0.08)
                     : Color(red: 0.35, green: 0.95, blue: 0.35).opacity(dimmed ? 0.35 : 1))

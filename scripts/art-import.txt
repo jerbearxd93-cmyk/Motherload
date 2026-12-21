@@ -146,7 +146,8 @@ UI/upgradesShop/Cargo/Leviathan Bay.jpg|upgrade_cargoBay_5.png
 
 # The blast, pod-break and guardian frames are listed in scripts/import_art.sh.
 # Re-run: install them for the animated explosions, hull breach and boss.
-# Also the pod's drill-out, ground and blade-opening frames, and the original's
-# smoke and dirt chip particles.
+# Also the pod's drill-out, ground and blade-opening frames, the original's
+# smoke and dirt chip particles, the two teleporters' warps, and the original's
+# fonts in Assets/MyFonts, installed into Motherload/Fonts.
 Particles/SmokeParticle.png|smoke.png
 Particles/ParticleChunkTextureSheet.png|chunk.png

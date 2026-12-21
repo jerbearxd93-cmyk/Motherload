@@ -23,7 +23,7 @@ private let capMetal = LinearGradient(colors: [Color(white: 0.66), Color(white: 
 /// A green line of the panel's terminal text.
 private func terminal(_ text: String, size: CGFloat, weight: Font.Weight = .bold) -> some View {
     Text(text)
-        .font(.system(size: size, weight: weight, design: .monospaced))
+        .font(GameFont.font(.terminal, size: size, weight: weight))
         .foregroundColor(terminalGreen)
         .minimumScaleFactor(0.6)
         .lineLimit(1)
@@ -344,7 +344,7 @@ struct FuelShopPanel: View {
                         .frame(height: rowHeight)
                     VStack(alignment: .leading, spacing: 10 * s) {
                         Text("\(Int(model.fuel)) L")
-                            .font(.system(size: 22 * s, weight: .heavy, design: .monospaced))
+                            .font(GameFont.font(.terminal, size: 22 * s))
                             .foregroundColor(terminalGreen)
                             .minimumScaleFactor(0.5)
                             .lineLimit(1)
@@ -527,7 +527,7 @@ struct SellShopPanel: View {
                                     sold = nil
                                 } label: {
                                     Text("OK")
-                                        .font(.system(size: 17 * s, weight: .heavy, design: .monospaced))
+                                        .font(GameFont.font(.terminal, size: 17 * s))
                                         .foregroundColor(terminalAmber)
                                         .frame(width: 96 * s, height: 40 * s)
                                         .background(RoundedRectangle(cornerRadius: 5, style: .continuous)
@@ -619,7 +619,7 @@ struct JunkShopPanel: View {
                     HullGaugeView(fraction: model.hullFraction)
                         .frame(height: 40 * s)
                     Text("\(Int(model.hull)) / \(Int(model.maxHull)) hp")
-                        .font(.system(size: 14 * s, weight: .heavy, design: .monospaced))
+                        .font(GameFont.font(.terminal, size: 14 * s))
                         .foregroundColor(terminalGreen)
                         .minimumScaleFactor(0.6)
                         .lineLimit(1)
@@ -761,12 +761,12 @@ struct UpgradeShopPanel: View {
     private func welcomeScreen(_ s: CGFloat) -> some View {
         VStack(alignment: .leading, spacing: 14 * s) {
             Text("Welcome to the upgrades shop!")
-                .font(.system(size: 20 * s, weight: .bold, design: .monospaced))
+                .font(GameFont.font(.terminal, size: 20 * s))
                 .foregroundColor(terminalGreen)
                 .minimumScaleFactor(0.6)
                 .lineLimit(2)
             Text("If you're looking to enhance your digging machine, you've come to the right place! Use the buttons above to browse the different upgrade categories.")
-                .font(.system(size: 15 * s, weight: .bold, design: .monospaced))
+                .font(GameFont.font(.terminal, size: 15 * s))
                 .foregroundColor(terminalGreen)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -837,7 +837,7 @@ struct UpgradeShopPanel: View {
                         selected = nil
                     } label: {
                         Text("PURCHASE")
-                            .font(.system(size: 15 * s, weight: .heavy, design: .monospaced))
+                            .font(GameFont.font(.terminal, size: 15 * s))
                             .foregroundColor(terminalAmber)
                             .frame(width: 122 * s, height: 44 * s)
                             .background(RoundedRectangle(cornerRadius: 6, style: .continuous)

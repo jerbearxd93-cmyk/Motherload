@@ -200,3 +200,22 @@ for n in $(seq 1484 2 1566); do
     copy "Assets/Resources/PlayerAnimations/RiskyTeleport/$n.png" "teleport_risky_$i.png"
     i=$((i + 1))
 done
+
+# The original game's fonts, installed in Motherload/Fonts and registered when
+# the app starts so the game's text is drawn in the original's faces.
+FONTS="Motherload/Fonts"
+mkdir -p "$FONTS"
+copy_font() {
+    local src="$SOURCE/Assets/MyFonts/$1" dst="$FONTS/$1"
+    if [[ ! -f "$src" ]]; then
+        echo "::error::Missing source font: $src"
+        exit 1
+    fi
+    cp "$src" "$dst"
+}
+for name in "39_Arial.ttf" "214_Arial Black.ttf" "274_Arial Black.ttf" \
+    "240__typewriter.ttf" "313__sans_12pt_st.ttf" "677_Wingdings 3.ttf" \
+    "861_Courier New TUR.ttf"; do
+    copy_font "$name"
+done
+echo "Imported $(find "$FONTS" -name '*.ttf' | wc -l) fonts into $FONTS"
