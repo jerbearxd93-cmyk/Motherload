@@ -21,6 +21,7 @@ final class GameScene: SKScene {
     private var tileNodes: [Int: SKSpriteNode] = [:]
     private var boss: SKSpriteNode?
     private let skyNode = SKSpriteNode()
+    private let backdropNode = SKSpriteNode()
     private let sunNode = SKSpriteNode()
     private let moonNode = SKSpriteNode()
     private let nightShade = SKSpriteNode()
@@ -78,13 +79,42 @@ final class GameScene: SKScene {
     }
 
     private func buildBackdrop() {
-        let backdrop = SKSpriteNode(
-            color: UIColor(red: 0.17, green: 0.12, blue: 0.10, alpha: 1),
-            size: CGSize(width: World.widthPoints + 800, height: World.heightPoints + 800))
-        backdrop.anchorPoint = CGPoint(x: 0, y: 1)
-        backdrop.position = CGPoint(x: -400, y: 0)
-        backdrop.zPosition = -20
-        worldNode.addChild(backdrop)
+        backdropNode.color = UIColor(red: 0.17, green: 0.12, blue: 0.10, alpha: 1)
+        backdropNode.size = CGSize(width: World.widthPoints + 800,
+                                   height: World.heightPoints + 800)
+        backdropNode.anchorPoint = CGPoint(x: 0, y: 1)
+        backdropNode.position = CGPoint(x: -400, y: 0)
+        backdropNode.zPosition = -20
+        worldNode.addChild(backdropNode)
+    }
+
+    /// The cave behind the tunnels takes the original's colours with depth:
+    /// earthy brown by the surface, then blue-black down in the mine.
+    private func backdropColor(forDepth depth: Double) -> UIColor {
+        let stops: [(depth: Double, red: Double, green: Double, blue: Double)] = [
+            (0, 0.17, 0.12, 0.10),
+            (3_000, 0.15, 0.11, 0.11),
+            (6_000, 0.05, 0.08, 0.22),
+            (9_500, 0.03, 0.05, 0.16),
+        ]
+        if depth <= stops[0].depth {
+            return UIColor(red: CGFloat(stops[0].red), green: CGFloat(stops[0].green),
+                           blue: CGFloat(stops[0].blue), alpha: 1)
+        }
+        for index in 1..<stops.count {
+            let low = stops[index - 1]
+            let high = stops[index]
+            if depth <= high.depth {
+                let t = (depth - low.depth) / (high.depth - low.depth)
+                return UIColor(red: CGFloat(low.red + (high.red - low.red) * t),
+                               green: CGFloat(low.green + (high.green - low.green) * t),
+                               blue: CGFloat(low.blue + (high.blue - low.blue) * t),
+                               alpha: 1)
+            }
+        }
+        let last = stops[stops.count - 1]
+        return UIColor(red: CGFloat(last.red), green: CGFloat(last.green),
+                       blue: CGFloat(last.blue), alpha: 1)
     }
 
     private func buildSurface() {
@@ -305,6 +335,9 @@ final class GameScene: SKScene {
             moonNode.isHidden = false
             sunNode.isHidden = true
         }
+
+        // The cave behind the tunnels darkens to blue with depth.
+        backdropNode.color = backdropColor(forDepth: World.feet(forY: cameraNode.position.y))
     }
 
     /// The original's pod breaks up on screen when its hull gives way.
