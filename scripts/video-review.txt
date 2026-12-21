@@ -9,3 +9,7 @@ and stopped the workflow from being picked up: indent it with the block.
 
 Run 3: YouTube still refused the runner and Piped answered 521 / 410 / 500, so
 the clip on pCloud is fetched through its public link API instead.
+
+Run 4: the pCloud clip is only a few seconds long, so the frames now come
+from JCodesMore/youtube-for-ai-agents, whose tools reach YouTube without an
+API key.

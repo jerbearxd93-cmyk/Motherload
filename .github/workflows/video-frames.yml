@@ -84,3 +84,38 @@ jobs:
             git commit -m "Extract contact sheets from the Motherload full game video"
             git push
           fi
+
+  youtube:
+    name: Frames from YouTube
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install the YouTube tools
+        run: |
+          npm install --no-save --no-package-lock @modelcontextprotocol/sdk
+
+      - name: Grab the frames
+        run: node scripts/youtube_frames.mjs
+
+      - name: Commit the frames
+        run: |
+          set -euo pipefail
+          # The tools' install is only needed for this run.
+          rm -rf node_modules package.json package-lock.json
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add video-review
+          if git diff --cached --quiet; then
+            echo "Nothing new"
+          else
+            git commit -m "Grab frames from the Motherload video with the YouTube tools"
+            git push
+          fi
