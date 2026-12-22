@@ -58,6 +58,18 @@ final class AudioEngine: ObservableObject {
         didSet { applySoundMute() }
     }
 
+    /// How loud the music plays, from silent to full: the options card's
+    /// slider sets it, while the switch mutes the music without losing it.
+    @Published var musicVolume: Double = 1.0 {
+        didSet { applyMusicMute() }
+    }
+
+    /// How loud the sounds play, from silent to full: the options card's
+    /// slider sets it, while the switch mutes them without losing it.
+    @Published var soundVolume: Double = 1.0 {
+        didSet { applySoundMute() }
+    }
+
     private let engine = AVAudioEngine()
     private let sampleRate: Double = 44_100
     private var loopPlayers: [LoopSound: AVAudioPlayerNode] = [:]
@@ -145,6 +157,16 @@ final class AudioEngine: ObservableObject {
         musicPlayer?.volume = isMusicMuted ? 0 : musicLevel
     }
 
+    /// The sound slider's setting, between silent and full.
+    private var soundGain: Float {
+        Float(min(1, max(0, soundVolume)))
+    }
+
+    /// The music slider's setting, between silent and full.
+    private var musicGain: Float {
+        Float(min(1, max(0, musicVolume)))
+    }
+
     private func applySoundMute() {
         if isSoundMuted {
             for player in loopPlayers.values { player.volume = 0 }
@@ -153,10 +175,10 @@ final class AudioEngine: ObservableObject {
         } else {
             engine.mainMixerNode.outputVolume = 1
             for (loop, player) in loopPlayers {
-                player.volume = activeLoops.contains(loop) ? loopVolume(loop) : 0
+                player.volume = activeLoops.contains(loop) ? loopVolume(loop) * soundGain : 0
             }
             for (loop, player) in loopFilePlayers {
-                player.volume = activeLoops.contains(loop) ? loopVolume(loop) : 0
+                player.volume = activeLoops.contains(loop) ? loopVolume(loop) * soundGain : 0
             }
         }
     }
@@ -171,14 +193,15 @@ final class AudioEngine: ObservableObject {
     // MARK: - Public control
 
     func play(_ sound: Sound, volume: Float = 0.8) {
-        guard !isSoundMuted else { return }
+        guard !isSoundMuted, soundGain > 0.001 else { return }
+        let gain = volume * soundGain
         // The original's sound file plays first; synthesised sound stands in.
-        if let name = AudioEngine.soundFile(sound), playFile(name, volume: volume) { return }
+        if let name = AudioEngine.soundFile(sound), playFile(name, volume: gain) { return }
         startEngine()
         guard isRunning, let buffer = fxBuffers[sound], !fxPlayers.isEmpty else { return }
         let player = fxPlayers[fxCursor % fxPlayers.count]
         fxCursor &+= 1
-        player.volume = volume
+        player.volume = gain
         player.scheduleBuffer(buffer, at: nil, options: .interrupts, completionHandler: nil)
         if !player.isPlaying { player.play() }
     }
@@ -206,22 +229,24 @@ final class AudioEngine: ObservableObject {
         musicPlayer?.setVolume(isMusicMuted ? 0 : musicLevel, fadeDuration: 0.15)
     }
 
-    /// How loud the music plays: a third of its usual level while ducked.
+    /// How loud the music plays: its usual level at the slider's setting,
+    /// and a third of that while ducked.
     private var musicLevel: Float {
-        musicDucked ? AudioEngine.musicVolume / 3 : AudioEngine.musicVolume
+        let level = AudioEngine.baseMusicVolume * musicGain
+        return musicDucked ? level / 3 : level
     }
 
     func startLoop(_ loop: LoopSound, volume: Float? = nil) {
         activeLoops.insert(loop)
         if let player = loopFilePlayer(loop) {
-            player.volume = isSoundMuted ? 0 : (volume ?? loopVolume(loop))
+            player.volume = isSoundMuted ? 0 : (volume ?? loopVolume(loop)) * soundGain
             if !player.isPlaying { player.play() }
             return
         }
         startEngine()
         guard let player = loopPlayers[loop] else { return }
         if !player.isPlaying { player.play() }
-        player.volume = isSoundMuted ? 0 : (volume ?? loopVolume(loop))
+        player.volume = isSoundMuted ? 0 : (volume ?? loopVolume(loop)) * soundGain
     }
 
     func stopLoop(_ loop: LoopSound) {
@@ -252,7 +277,7 @@ final class AudioEngine: ObservableObject {
 
     // MARK: - Bundled sound files
 
-    private static let musicVolume: Float = 0.45
+    private static let baseMusicVolume: Float = 0.45
 
     /// Where the original game's file for a sound lives, when it is bundled.
     private static func fileURL(_ name: String) -> URL? {

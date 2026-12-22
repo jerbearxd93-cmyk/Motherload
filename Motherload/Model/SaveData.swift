@@ -23,6 +23,10 @@ struct SaveData: Codable {
     /// `musicMuted`, everything else `soundMuted`.
     var musicMuted: Bool = false
     var soundMuted: Bool = false
+    /// How loud each plays, from silent to full: saves from before the
+    /// sliders load at full volume.
+    var musicVolume: Double = 1.0
+    var soundVolume: Double = 1.0
     /// The single mute flag older saves carry: it turns both off.
     var muted: Bool = false
     var worldSeed: UInt64 = 0
@@ -45,6 +49,8 @@ struct SaveData: Codable {
         muted = try c.decodeIfPresent(Bool.self, forKey: .muted) ?? false
         musicMuted = try c.decodeIfPresent(Bool.self, forKey: .musicMuted) ?? muted
         soundMuted = try c.decodeIfPresent(Bool.self, forKey: .soundMuted) ?? muted
+        musicVolume = try c.decodeIfPresent(Double.self, forKey: .musicVolume) ?? 1
+        soundVolume = try c.decodeIfPresent(Double.self, forKey: .soundVolume) ?? 1
         worldSeed = try c.decodeIfPresent(UInt64.self, forKey: .worldSeed) ?? 0
         minedTiles = try c.decodeIfPresent([Int].self, forKey: .minedTiles) ?? []
 

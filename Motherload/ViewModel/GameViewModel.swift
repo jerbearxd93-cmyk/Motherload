@@ -100,6 +100,20 @@ final class GameViewModel: ObservableObject {
             SaveStore.save(save)
         }
     }
+    @Published var musicVolume: Double {
+        didSet {
+            save.musicVolume = musicVolume
+            AudioEngine.shared.musicVolume = musicVolume
+            SaveStore.save(save)
+        }
+    }
+    @Published var soundVolume: Double {
+        didSet {
+            save.soundVolume = soundVolume
+            AudioEngine.shared.soundVolume = soundVolume
+            SaveStore.save(save)
+        }
+    }
 
     let input = InputState()
     private var statusToken = 0
@@ -109,8 +123,12 @@ final class GameViewModel: ObservableObject {
         save = loaded
         isMusicMuted = loaded.musicMuted
         isSoundMuted = loaded.soundMuted
+        musicVolume = loaded.musicVolume
+        soundVolume = loaded.soundVolume
         AudioEngine.shared.isMusicMuted = loaded.musicMuted
         AudioEngine.shared.isSoundMuted = loaded.soundMuted
+        AudioEngine.shared.musicVolume = loaded.musicVolume
+        AudioEngine.shared.soundVolume = loaded.soundVolume
         // Fuel and hull are restored by the scene on its first frame.
     }
 
@@ -174,8 +192,12 @@ final class GameViewModel: ObservableObject {
         save = SaveData()
         save.musicMuted = isMusicMuted
         save.soundMuted = isSoundMuted
+        save.musicVolume = musicVolume
+        save.soundVolume = soundVolume
         AudioEngine.shared.isMusicMuted = isMusicMuted
         AudioEngine.shared.isSoundMuted = isSoundMuted
+        AudioEngine.shared.musicVolume = musicVolume
+        AudioEngine.shared.soundVolume = soundVolume
         fuel = maxFuel
         hull = maxHull
         depth = 0
