@@ -19,6 +19,11 @@ struct SaveData: Codable {
     var defeatedBoss: Bool = false
     var totalEarned: Int = 0
     var runs: Int = 1
+    /// The music and the sounds are muted apart: the music follows
+    /// `musicMuted`, everything else `soundMuted`.
+    var musicMuted: Bool = false
+    var soundMuted: Bool = false
+    /// The single mute flag older saves carry: it turns both off.
     var muted: Bool = false
     var worldSeed: UInt64 = 0
     var minedTiles: [Int] = []
@@ -38,6 +43,8 @@ struct SaveData: Codable {
         totalEarned = try c.decodeIfPresent(Int.self, forKey: .totalEarned) ?? 0
         runs = try c.decodeIfPresent(Int.self, forKey: .runs) ?? 1
         muted = try c.decodeIfPresent(Bool.self, forKey: .muted) ?? false
+        musicMuted = try c.decodeIfPresent(Bool.self, forKey: .musicMuted) ?? muted
+        soundMuted = try c.decodeIfPresent(Bool.self, forKey: .soundMuted) ?? muted
         worldSeed = try c.decodeIfPresent(UInt64.self, forKey: .worldSeed) ?? 0
         minedTiles = try c.decodeIfPresent([Int].self, forKey: .minedTiles) ?? []
 

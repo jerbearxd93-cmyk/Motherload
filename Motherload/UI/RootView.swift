@@ -894,9 +894,14 @@ struct OptionsView: View {
 
                 VStack(spacing: 14) {
                     saveSection
-                    Toggle(isOn: $model.isMuted) {
-                        Text("Mute sound and music")
-                            .font(GameFont.font(.hud, size: 13))
+                    Toggle(isOn: $model.isMusicMuted) {
+                        Text("MUSIC")
+                            .font(GameFont.font(.terminal, size: 13))
+                            .foregroundColor(.white)
+                    }
+                    Toggle(isOn: $model.isSoundMuted) {
+                        Text("SOUND")
+                            .font(GameFont.font(.terminal, size: 13))
                             .foregroundColor(.white)
                     }
                     Button("New Game") {

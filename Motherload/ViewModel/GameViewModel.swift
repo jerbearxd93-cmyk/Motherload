@@ -86,10 +86,17 @@ final class GameViewModel: ObservableObject {
     @Published var showingPause: Bool = false
 
     // Audio
-    @Published var isMuted: Bool {
+    @Published var isMusicMuted: Bool {
         didSet {
-            save.muted = isMuted
-            AudioEngine.shared.isMuted = isMuted
+            save.musicMuted = isMusicMuted
+            AudioEngine.shared.isMusicMuted = isMusicMuted
+            SaveStore.save(save)
+        }
+    }
+    @Published var isSoundMuted: Bool {
+        didSet {
+            save.soundMuted = isSoundMuted
+            AudioEngine.shared.isSoundMuted = isSoundMuted
             SaveStore.save(save)
         }
     }
@@ -100,8 +107,10 @@ final class GameViewModel: ObservableObject {
     init() {
         let loaded = SaveStore.load() ?? SaveData()
         save = loaded
-        isMuted = loaded.muted
-        AudioEngine.shared.isMuted = loaded.muted
+        isMusicMuted = loaded.musicMuted
+        isSoundMuted = loaded.soundMuted
+        AudioEngine.shared.isMusicMuted = loaded.musicMuted
+        AudioEngine.shared.isSoundMuted = loaded.soundMuted
         // Fuel and hull are restored by the scene on its first frame.
     }
 
@@ -163,7 +172,10 @@ final class GameViewModel: ObservableObject {
     func startNewGame() {
         SaveStore.clear()
         save = SaveData()
-        AudioEngine.shared.isMuted = isMuted
+        save.musicMuted = isMusicMuted
+        save.soundMuted = isSoundMuted
+        AudioEngine.shared.isMusicMuted = isMusicMuted
+        AudioEngine.shared.isSoundMuted = isSoundMuted
         fuel = maxFuel
         hull = maxHull
         depth = 0
@@ -240,7 +252,7 @@ final class GameViewModel: ObservableObject {
     /// Plays one of the run's taps unless the sound is muted or a shop or any
     /// other overlay is covering the mine.
     func runTap(_ kind: RunHaptic) {
-        guard hasStarted, !isMuted, !showingMenu, !showingIntro, !isModalPresented else { return }
+        guard hasStarted, !isSoundMuted, !showingMenu, !showingIntro, !isModalPresented else { return }
         Haptics.tap(kind)
     }
 

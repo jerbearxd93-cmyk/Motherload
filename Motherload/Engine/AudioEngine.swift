@@ -46,8 +46,16 @@ final class AudioEngine: ObservableObject {
 
     static let shared = AudioEngine()
 
-    @Published var isMuted: Bool = false {
-        didSet { applyMute() }
+    /// True while the player has the music silenced: the mine, shop and boss
+    /// music play at zero volume.
+    @Published var isMusicMuted: Bool = false {
+        didSet { applyMusicMute() }
+    }
+
+    /// True while the player has the sounds silenced: the drill, clinks,
+    /// blasts, transmissions and shop sounds all stay quiet.
+    @Published var isSoundMuted: Bool = false {
+        didSet { applySoundMute() }
     }
 
     private let engine = AVAudioEngine()
@@ -133,9 +141,12 @@ final class AudioEngine: ObservableObject {
         player.scheduleBuffer(buffer, at: nil, options: .loops, completionHandler: nil)
     }
 
-    private func applyMute() {
-        musicPlayer?.volume = isMuted ? 0 : musicLevel
-        if isMuted {
+    private func applyMusicMute() {
+        musicPlayer?.volume = isMusicMuted ? 0 : musicLevel
+    }
+
+    private func applySoundMute() {
+        if isSoundMuted {
             for player in loopPlayers.values { player.volume = 0 }
             for player in loopFilePlayers.values { player.volume = 0 }
             engine.mainMixerNode.outputVolume = 0
@@ -160,7 +171,7 @@ final class AudioEngine: ObservableObject {
     // MARK: - Public control
 
     func play(_ sound: Sound, volume: Float = 0.8) {
-        guard !isMuted else { return }
+        guard !isSoundMuted else { return }
         // The original's sound file plays first; synthesised sound stands in.
         if let name = AudioEngine.soundFile(sound), playFile(name, volume: volume) { return }
         startEngine()
@@ -181,7 +192,7 @@ final class AudioEngine: ObservableObject {
         guard let track, let url = AudioEngine.fileURL(track.rawValue),
               let player = try? AVAudioPlayer(contentsOf: url) else { return }
         player.numberOfLoops = -1
-        player.volume = isMuted ? 0 : musicLevel
+        player.volume = isMusicMuted ? 0 : musicLevel
         player.prepareToPlay()
         player.play()
         musicPlayer = player
@@ -192,7 +203,7 @@ final class AudioEngine: ObservableObject {
     func duckMusic(_ ducked: Bool) {
         guard ducked != musicDucked else { return }
         musicDucked = ducked
-        musicPlayer?.setVolume(isMuted ? 0 : musicLevel, fadeDuration: 0.15)
+        musicPlayer?.setVolume(isMusicMuted ? 0 : musicLevel, fadeDuration: 0.15)
     }
 
     /// How loud the music plays: a third of its usual level while ducked.
@@ -203,14 +214,14 @@ final class AudioEngine: ObservableObject {
     func startLoop(_ loop: LoopSound, volume: Float? = nil) {
         activeLoops.insert(loop)
         if let player = loopFilePlayer(loop) {
-            player.volume = isMuted ? 0 : (volume ?? loopVolume(loop))
+            player.volume = isSoundMuted ? 0 : (volume ?? loopVolume(loop))
             if !player.isPlaying { player.play() }
             return
         }
         startEngine()
         guard let player = loopPlayers[loop] else { return }
         if !player.isPlaying { player.play() }
-        player.volume = isMuted ? 0 : (volume ?? loopVolume(loop))
+        player.volume = isSoundMuted ? 0 : (volume ?? loopVolume(loop))
     }
 
     func stopLoop(_ loop: LoopSound) {
