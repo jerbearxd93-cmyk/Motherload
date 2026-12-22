@@ -55,6 +55,7 @@ enum PixelArtFactory {
     }
 
     private static var cropCache: [String: UIImage] = [:]
+    private static var surfaceCache: [String: UIImage] = [:]
 
     /// A rectangle cut out of a bundled picture, in its own pixels: the shop
     /// panels reuse the original's title bands, buttons and screens from the
@@ -689,10 +690,68 @@ enum PixelArtFactory {
         hasSurfacePicture(kind) ? pictureSinkTiles : 0
     }
 
+    /// The bundled picture of a building, with any strip of the recording's
+    /// dark letterbox border cut from its left edge: the mineral processor's
+    /// box touched the border, so its art carried a few border columns that
+    /// showed down the building's side. A picture re-cut clear of the border
+    /// has no such columns and is drawn whole.
+    private static func surfacePicture(_ name: String) -> UIImage? {
+        let key = "surface|\(name)"
+        if let cached = surfaceCache[key] { return cached }
+        guard let image = bundledImage(name) else { return nil }
+        let result: UIImage
+        if let cg = image.cgImage {
+            let border = leftBorderColumns(of: cg)
+            if border > 0, border < cg.width,
+               let cut = cg.cropping(to: CGRect(x: border, y: 0,
+                                                width: cg.width - border,
+                                                height: cg.height)) {
+                result = UIImage(cgImage: cut, scale: image.scale,
+                                 orientation: image.imageOrientation)
+            } else {
+                result = image
+            }
+        } else {
+            result = image
+        }
+        surfaceCache[key] = result
+        return result
+    }
+
+    /// How many columns on the picture's left edge are still the recording's
+    /// letterbox border: the border is opaque and dark down the whole column,
+    /// while the building's own edge beside it is its lit wall.
+    private static func leftBorderColumns(of image: CGImage) -> Int {
+        let width = image.width, height = image.height
+        guard width > 0, height > 0 else { return 0 }
+        var pixels = [UInt8](repeating: 0, count: width * height * 4)
+        guard let ctx = CGContext(data: &pixels, width: width, height: height,
+                                  bitsPerComponent: 8, bytesPerRow: width * 4,
+                                  space: CGColorSpaceCreateDeviceRGB(),
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else {
+            return 0
+        }
+        ctx.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        var columns = 0
+        while columns < min(width, 8) {
+            var opaque = 0
+            var dark = 0
+            for y in 0..<height {
+                let i = (y * width + columns) * 4
+                guard pixels[i + 3] > 0 else { continue }
+                opaque += 1
+                if max(pixels[i], pixels[i + 1], pixels[i + 2]) < 110 { dark += 1 }
+            }
+            guard opaque * 5 >= height * 3, dark * 10 >= opaque * 7 else { break }
+            columns += 1
+        }
+        return columns
+    }
+
     /// Footprint of a building in tiles, matching the original tile grid, or
     /// the newer picture's own size where one is bundled.
     static func buildingTiles(_ kind: BuildingKind) -> CGSize {
-        if let name = surfacePictures[kind], let image = bundledImage(name) {
+        if let name = surfacePictures[kind], let image = surfacePicture(name) {
             let width = image.size.width * image.scale
             let height = image.size.height * image.scale
             return CGSize(width: width / pictureTilePixels,
@@ -710,7 +769,7 @@ enum PixelArtFactory {
 
         let texture: SKTexture
         var filtering: SKTextureFilteringMode = .nearest
-        if let picture = surfacePictures[kind], let image = bundledImage(picture) {
+        if let picture = surfacePictures[kind], let image = surfacePicture(picture) {
             texture = SKTexture(image: image)
             // The cut pictures are smooth renders, so they read best with
             // linear filtering rather than nearest-neighbour steps.
