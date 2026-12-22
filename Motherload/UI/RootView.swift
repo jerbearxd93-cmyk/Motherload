@@ -694,8 +694,8 @@ private struct PodPortrait: View {
     var body: some View {
         ZStack {
             Circle()
-                .fill(RadialGradient(colors: [Color(red: 1.0, green: 0.72, blue: 0.28, alpha: 0.32),
-                                              Color(red: 1.0, green: 0.62, blue: 0.2, alpha: 0)],
+                .fill(RadialGradient(colors: [Color(red: 1.0, green: 0.72, blue: 0.28, opacity: 0.32),
+                                              Color(red: 1.0, green: 0.62, blue: 0.2, opacity: 0)],
                                      center: .center, startRadius: 6, endRadius: 150))
             if let image = PixelArtFactory.bundledImage("pod_0") {
                 Image(uiImage: image)
@@ -845,8 +845,8 @@ private struct CaveBackdrop: View {
                 }
                 ForEach([0.25, 0.75], id: \.self) { spot in
                     Circle()
-                        .fill(RadialGradient(colors: [Color(red: 1.0, green: 0.85, blue: 0.55, alpha: 0.32),
-                                                      Color(red: 1.0, green: 0.7, blue: 0.3, alpha: 0)],
+                        .fill(RadialGradient(colors: [Color(red: 1.0, green: 0.85, blue: 0.55, opacity: 0.32),
+                                                      Color(red: 1.0, green: 0.7, blue: 0.3, opacity: 0)],
                                              center: .center, startRadius: 2, endRadius: 110))
                         .frame(width: 220, height: 220)
                         .position(x: geo.size.width * spot, y: geo.size.height * 0.08)
