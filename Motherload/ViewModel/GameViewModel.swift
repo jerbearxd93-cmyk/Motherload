@@ -235,6 +235,15 @@ final class GameViewModel: ObservableObject {
         bossHealth = Boss.health
     }
 
+    // MARK: Haptics
+
+    /// Plays one of the run's taps unless the sound is muted or a shop or any
+    /// other overlay is covering the mine.
+    func runTap(_ kind: RunHaptic) {
+        guard hasStarted, !isMuted, !showingMenu, !showingIntro, !isModalPresented else { return }
+        Haptics.tap(kind)
+    }
+
     // MARK: Status lines
 
     func flash(_ message: String) {
@@ -282,6 +291,7 @@ final class GameViewModel: ObservableObject {
         guard amount > 0 else { return false }
         hull = max(0, hull - amount)
         if hull <= 0 {
+            runTap(.breach)
             endRun()
             return true
         }
