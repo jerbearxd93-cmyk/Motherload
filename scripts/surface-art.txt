@@ -52,3 +52,17 @@ key = yes
 trim = yes
 erase = 960:326:1112:334
 scale = 1.24
+
+# The floating save probe: the round metal buoy with its blue lens, pedestal,
+# dish arm and tall antenna, cut with the moon behind the antenna erased on
+# either side of the antenna so the tall aerial stays whole.
+[save_probe]
+frame = video-review/newer/frame_1-21.jpg
+left = 378
+top = 52
+right = 530
+bottom = 256
+key_top = 256
+key = yes
+trim = yes
+erase = 290:50:435:119; 440:50:520:119
