@@ -393,15 +393,17 @@ final class GameScene: SKScene {
 
     private func buildPod() {
         podNode.texture = PixelArtFactory.pod()
-        podNode.size = CGSize(width: 42, height: 42)
+        // The pod reads at the newer video's size against the large sculpted
+        // buildings: two tiles across, with its rig sized to match.
+        podNode.size = CGSize(width: 60, height: 60)
         podNode.zPosition = 20
         worldNode.addChild(podNode)
 
         flameNode.texture = PixelArtFactory.glow()
-        flameNode.size = CGSize(width: 20, height: 20)
+        flameNode.size = CGSize(width: 28, height: 28)
         flameNode.color = UIColor(red: 1, green: 0.6, blue: 0.2, alpha: 1)
         flameNode.colorBlendFactor = 1
-        flameNode.position = CGPoint(x: 0, y: -21)
+        flameNode.position = CGPoint(x: 0, y: -30)
         flameNode.zPosition = -1
         flameNode.isHidden = true
 
@@ -938,7 +940,7 @@ final class GameScene: SKScene {
         if landing > Tuning.fallDamageSpeed {
             // A hard landing costs half the fall speed, counted in tiles a second.
             model.damageHull(Double(landing / tile) * 0.5)
-            spawnBurst(at: CGPoint(x: moved.x, y: moved.y - 12),
+            spawnBurst(at: CGPoint(x: moved.x, y: moved.y - Tuning.podHalfHeight),
                        color: UIColor(red: 0.6, green: 0.45, blue: 0.3, alpha: 1), count: 8, speed: 120)
             AudioEngine.shared.play(.land)
         }
@@ -1622,12 +1624,12 @@ final class GameScene: SKScene {
         puff.zPosition = 29
 
         var origin = CGPoint(x: podNode.position.x + CGFloat.random(in: -3...3),
-                             y: podNode.position.y - 14)
+                             y: podNode.position.y - Tuning.podHalfHeight - 2)
         var drift = CGVector(dx: CGFloat.random(in: -5...5),
                              dy: -CGFloat.random(in: 12...20))
         if sideways, abs(velocity.dx) > 30 {
             let back: CGFloat = velocity.dx > 0 ? -1 : 1
-            origin = CGPoint(x: podNode.position.x + back * 15,
+            origin = CGPoint(x: podNode.position.x + back * (Tuning.podHalfWidth + 3),
                              y: podNode.position.y + CGFloat.random(in: -4...4))
             drift = CGVector(dx: back * CGFloat.random(in: 12...20),
                              dy: CGFloat.random(in: -6...2))
