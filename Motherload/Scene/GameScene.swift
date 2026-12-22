@@ -258,63 +258,124 @@ final class GameScene: SKScene {
         shipNode = ship
     }
 
-    /// The save device floating in the middle of the surface, near the
-    /// drop-off where the mother ship lowers the pod: a hovering buoy with a
-    /// green lamp and a SAVE plate, which saves the run when the pod pulls up
-    /// beside it.
+    /// The newer video's save probe hovering in the middle of the surface
+    /// beside the drop-off: a round metal buoy with a blue lens, a small
+    /// pedestal, a dish arm and a tall antenna reaching up toward the top of
+    /// the screen. It saves the run when the pod pulls up beside it.
     private func buildSaveDevice() {
         let ground = World.yTop(forRow: World.surfaceRow)
-        saveDevicePark = CGPoint(x: World.widthPoints / 2, y: ground + tile * 2.4)
+        saveDevicePark = CGPoint(x: World.widthPoints / 2, y: ground + tile * 6.0)
         let device = SKNode()
         device.position = saveDevicePark
         device.zPosition = 6
 
-        let bodyWidth = tile * 1.6
-        let bodyHeight = tile * 0.9
-        let body = SKShapeNode(rectOf: CGSize(width: bodyWidth, height: bodyHeight),
-                               cornerRadius: bodyHeight / 2)
-        body.fillColor = UIColor(red: 0.24, green: 0.30, blue: 0.34, alpha: 1)
-        body.strokeColor = UIColor(red: 0.62, green: 0.72, blue: 0.76, alpha: 1)
-        body.lineWidth = 2
-        device.addChild(body)
+        let metal = UIColor(red: 0.55, green: 0.58, blue: 0.60, alpha: 1)
+        let metalDark = UIColor(red: 0.31, green: 0.33, blue: 0.35, alpha: 1)
+        let metalLight = UIColor(red: 0.76, green: 0.78, blue: 0.80, alpha: 1)
+        let radius = tile * 1.45
 
-        // The green lamp that says the device is on and ready to save.
-        let lamp = SKShapeNode(circleOfRadius: tile * 0.26)
-        lamp.fillColor = UIColor(red: 0.36, green: 0.95, blue: 0.40, alpha: 1)
-        lamp.strokeColor = UIColor(red: 0.10, green: 0.35, blue: 0.14, alpha: 1)
-        lamp.lineWidth = 1.5
-        device.addChild(lamp)
+        // The pedestal under the buoy, with its collar and skids.
+        let collar = SKShapeNode(rectOf: CGSize(width: tile * 1.30, height: 6))
+        collar.fillColor = metal
+        collar.strokeColor = metalDark
+        collar.lineWidth = 1
+        collar.position = CGPoint(x: 0, y: -radius + 1)
+        device.addChild(collar)
 
-        // The antenna the lamp sits on.
-        let aerial = SKShapeNode(rectOf: CGSize(width: 2, height: tile * 0.5))
-        aerial.fillColor = UIColor(red: 0.62, green: 0.72, blue: 0.76, alpha: 1)
-        aerial.strokeColor = .clear
-        aerial.position = CGPoint(x: 0, y: bodyHeight / 2 + tile * 0.2)
-        device.addChild(aerial)
+        let pedestal = SKShapeNode()
+        let stem = CGMutablePath()
+        stem.move(to: CGPoint(x: -tile * 0.55, y: -radius))
+        stem.addLine(to: CGPoint(x: tile * 0.55, y: -radius))
+        stem.addLine(to: CGPoint(x: tile * 0.38, y: -radius - tile * 0.95))
+        stem.addLine(to: CGPoint(x: -tile * 0.38, y: -radius - tile * 0.95))
+        stem.closeSubpath()
+        pedestal.path = stem
+        pedestal.fillColor = metal
+        pedestal.strokeColor = metalDark
+        pedestal.lineWidth = 1.5
+        device.addChild(pedestal)
 
-        // The hover glow under the buoy pulses so it reads as floating.
-        let glow = SKShapeNode(ellipseOf: CGSize(width: bodyWidth * 0.95, height: 10))
-        glow.fillColor = UIColor(red: 0.36, green: 0.95, blue: 0.55, alpha: 0.3)
+        for side in [-1.0, 1.0] as [CGFloat] {
+            let skid = SKShapeNode(rectOf: CGSize(width: 9, height: 5), cornerRadius: 2)
+            skid.fillColor = metalDark
+            skid.strokeColor = .clear
+            skid.position = CGPoint(x: side * tile * 0.28, y: -radius - tile * 0.95 - 1)
+            device.addChild(skid)
+        }
+
+        // The round metal buoy: the body, a lit side and its rim.
+        let shell = SKShapeNode(circleOfRadius: radius)
+        shell.fillColor = metal
+        shell.strokeColor = metalDark
+        shell.lineWidth = 2.5
+        device.addChild(shell)
+
+        let shade = SKShapeNode(circleOfRadius: radius * 0.82)
+        shade.fillColor = metalLight
+        shade.strokeColor = .clear
+        shade.alpha = 0.35
+        shade.position = CGPoint(x: -radius * 0.12, y: radius * 0.12)
+        device.addChild(shade)
+
+        // The buoy's blue lens with its dark iris and a glint.
+        let lens = SKShapeNode(circleOfRadius: radius * 0.42)
+        lens.fillColor = UIColor(red: 0.44, green: 0.62, blue: 0.86, alpha: 1)
+        lens.strokeColor = metalDark
+        lens.lineWidth = 2
+        device.addChild(lens)
+
+        let iris = SKShapeNode(circleOfRadius: radius * 0.22)
+        iris.fillColor = UIColor(red: 0.16, green: 0.24, blue: 0.42, alpha: 1)
+        iris.strokeColor = .clear
+        device.addChild(iris)
+
+        let glint = SKShapeNode(circleOfRadius: radius * 0.09)
+        glint.fillColor = UIColor(white: 0.96, alpha: 0.85)
+        glint.strokeColor = .clear
+        glint.position = CGPoint(x: -radius * 0.12, y: radius * 0.13)
+        device.addChild(glint)
+
+        // The tall antenna reaching up toward the top of the screen.
+        let antenna = SKShapeNode(rectOf: CGSize(width: 2.5, height: tile * 2.0))
+        antenna.fillColor = metalLight
+        antenna.strokeColor = .clear
+        antenna.position = CGPoint(x: 0, y: radius + tile * 1.0)
+        device.addChild(antenna)
+
+        let tip = SKShapeNode(circleOfRadius: 2.5)
+        tip.fillColor = metalLight
+        tip.strokeColor = .clear
+        tip.position = CGPoint(x: 0, y: radius + tile * 2.0 + 2)
+        device.addChild(tip)
+
+        // The dish arm on the right side of the buoy.
+        let arm = SKShapeNode(rectOf: CGSize(width: tile * 1.05, height: 2.5))
+        arm.fillColor = metalLight
+        arm.strokeColor = .clear
+        arm.position = CGPoint(x: radius + tile * 0.5, y: tile * 0.22)
+        device.addChild(arm)
+
+        let dish = SKShapeNode(circleOfRadius: tile * 0.24)
+        dish.fillColor = metal
+        dish.strokeColor = metalDark
+        dish.lineWidth = 1
+        dish.position = CGPoint(x: radius + tile * 1.05 + 3, y: tile * 0.22)
+        device.addChild(dish)
+
+        // A short aerial on the other side, as the probe has beside its lens.
+        let sideAerial = SKShapeNode(rectOf: CGSize(width: 2.5, height: tile * 0.8))
+        sideAerial.fillColor = metalLight
+        sideAerial.strokeColor = .clear
+        sideAerial.position = CGPoint(x: radius + tile * 0.1, y: tile * 0.55)
+        device.addChild(sideAerial)
+
+        // The hover glow under the pedestal pulses so it reads as floating.
+        let glow = SKShapeNode(ellipseOf: CGSize(width: tile * 1.3, height: 8))
+        glow.fillColor = UIColor(red: 0.62, green: 0.80, blue: 1.0, alpha: 0.30)
         glow.strokeColor = .clear
-        glow.position = CGPoint(x: 0, y: -bodyHeight / 2 - 3)
+        glow.position = CGPoint(x: 0, y: -radius - tile * 1.15)
         glow.name = "saveGlow"
         device.addChild(glow)
-
-        // The plate under it says what the device is for.
-        let plate = SKShapeNode(rectOf: CGSize(width: 42, height: 15), cornerRadius: 3)
-        plate.fillColor = UIColor(red: 0.05, green: 0.16, blue: 0.08, alpha: 0.92)
-        plate.strokeColor = UIColor(red: 0.36, green: 0.95, blue: 0.40, alpha: 0.8)
-        plate.lineWidth = 1
-        plate.position = CGPoint(x: 0, y: -bodyHeight / 2 - 14)
-        let word = SKLabelNode(fontNamed: "Menlo-Bold")
-        word.text = "SAVE"
-        word.fontSize = 9
-        word.fontColor = UIColor(red: 0.36, green: 0.95, blue: 0.40, alpha: 1)
-        word.verticalAlignmentMode = .center
-        word.horizontalAlignmentMode = .center
-        word.position = CGPoint(x: 0, y: -0.5)
-        plate.addChild(word)
-        device.addChild(plate)
 
         worldNode.addChild(device)
         saveDeviceNode = device
@@ -1628,10 +1689,11 @@ final class GameScene: SKScene {
         model.setNearBuilding(nearBuilding(atSurface: atSurface, x: position.x))
         model.checkTransmission(depth: depth)
 
-        // The save device in the middle of the surface saves the run when the
+        // The save probe in the middle of the surface saves the run when the
         // pod pulls up beside it; it arms again once the pod leaves it.
         let deviceReach = abs(position.x - saveDevicePark.x)
-        if atSurface && deviceReach < tile * 1.8 {
+        let deviceLift = abs(position.y - saveDevicePark.y)
+        if atSurface, deviceReach < tile * 1.8, deviceLift < tile * 6.2 {
             if saveDeviceReady {
                 saveDeviceReady = false
                 model.storeWorld(seed: world.seed, mined: world.minedList)
