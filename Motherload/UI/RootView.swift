@@ -149,7 +149,8 @@ struct HUDView: View {
                     HStack(spacing: 8) {
                         TankMeter(label: "Hull", fraction: model.hullFraction,
                                   value: Int(model.hull),
-                                  tint: Color(red: 0.93, green: 0.22, blue: 0.26))
+                                  tint: Color(red: 0.93, green: 0.22, blue: 0.26),
+                                  blinking: model.hullFraction < 0.25 && !model.isAtSurface)
                         TankMeter(label: "Fuel", fraction: model.fuelFraction,
                                   value: Int(model.fuel),
                                   tint: Color(red: 0.86, green: 0.66, blue: 0.22),
