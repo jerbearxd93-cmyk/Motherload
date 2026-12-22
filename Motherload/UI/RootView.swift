@@ -64,6 +64,15 @@ struct RootView: View {
                     model.dismissTransmission()
                 }
             }
+            if let bonus = model.bonusPopup {
+                VStack {
+                    Spacer()
+                    BonusPopup(text: bonus)
+                    Spacer()
+                    Spacer()
+                }
+                .allowsHitTesting(false)
+            }
             if model.showingVictory {
                 VictoryView()
             }
@@ -134,6 +143,36 @@ struct RootView: View {
         // the mine, so their sounds read clearly over it.
         AudioEngine.shared.duckMusic(model.activeTransmission != nil
             || model.activeBuilding != nil)
+    }
+}
+
+// MARK: - Bonus popup
+
+/// Mr. Natas's bonus pops over the mine the way the original's popup does:
+/// the yellow text springs out and drifts up while the wired money lands in
+/// the account.
+struct BonusPopup: View {
+    let text: String
+    @State private var popped = false
+
+    var body: some View {
+        Text(text)
+            .multilineTextAlignment(.center)
+            .font(GameFont.font(.hud, size: 22, weight: .bold))
+            .foregroundColor(.yellow)
+            .shadow(color: .black.opacity(0.85), radius: 2, x: 0, y: 2)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
+            .background(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(Color.black.opacity(0.45))
+            )
+            .scaleEffect(popped ? 1 : 0.55)
+            .opacity(popped ? 1 : 0)
+            .offset(y: popped ? -18 : 22)
+            .onAppear {
+                withAnimation(.spring(response: 0.3, dampingFraction: 0.62)) { popped = true }
+            }
     }
 }
 

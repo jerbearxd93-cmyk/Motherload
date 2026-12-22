@@ -574,6 +574,9 @@ struct Transmission: Identifiable, Equatable {
     /// Bundled picture of the speaker: `dialog_natas`, `dialog_miner` or `dialog_static`.
     let picture: String
     let message: String
+    /// The money Mr. Natas wires over when this transmission closes, as the
+    /// original's intercom pays out the bonus at 500, 1000 and 3500 feet.
+    var bonus: Int = 0
 }
 
 enum Transmissions {
@@ -596,14 +599,14 @@ enum Transmissions {
         Good!  I see you're adapting well to the Martian soil!
 
         Here's a little something to help you on your way.
-        """),
+        """, bonus: 1_000),
         Transmission(id: 2, depth: 1_000, speaker: "Mr. Natas", picture: "dialog_natas", message: """
         Congratulations on reaching a depth of 1000 ft!  I've wired you a bonus for your excellent work.
 
         We're picking up some heavy vibrations from the planet core - They seem to be causing some earthquakes.  They also seem to be causing some garbled and misdirected transmissions - just ignore them.
 
         Keep up the good work!
-        """),
+        """, bonus: 3_000),
         Transmission(id: 3, depth: 1_750, speaker: "Unidentified Source", picture: "dialog_static", message: """
 
         The eyes... oh my god, THE EYES!!!
@@ -623,7 +626,7 @@ enum Transmissions {
         Once again, congratulations!  You've made it farther than even I anticipated...
 
         Anyways, I've sent you another bonus. One more thing - Your altimeter is only rated for a depth of around 6000 ft.  After that, you'll need to turn back. Really - it's just too dangerous.
-        """),
+        """, bonus: 25_000),
         Transmission(id: 8, depth: 4_100, speaker: "Martian Digging Pod #3422-2", picture: "dialog_miner", message: """
         Trapped... in a crevasse.
 

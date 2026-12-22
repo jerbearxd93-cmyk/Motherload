@@ -119,6 +119,15 @@ final class GameScene: SKScene {
     /// The mother ship and the spot it parks at above the mine.
     private var shipNode: SKSpriteNode?
     private var shipPark = CGPoint.zero
+    /// The floating save device in the middle of the surface, near the spot
+    /// the mother ship drops the pod: it saves the run when the pod pulls up
+    /// alongside it.
+    private var saveDeviceNode: SKNode?
+    private var saveDevicePark = CGPoint.zero
+    private var saveDeviceTime: Double = 0
+    /// True once the pod has been away from the device, so it saves on the
+    /// way back to it and not every moment it rests beside it.
+    private var saveDeviceReady = false
     /// The original's intro after New Game: the ship brings the pod in, drops
     /// it at the surface and leaves the screen. Its own clock runs until then.
     private var introRunning = false
@@ -203,6 +212,7 @@ final class GameScene: SKScene {
 
     private func buildSurface() {
         buildMothership()
+        buildSaveDevice()
         let ground = World.yTop(forRow: World.surfaceRow)
         for kind in BuildingKind.allCases {
             let footprint = PixelArtFactory.buildingTiles(kind)
@@ -277,6 +287,78 @@ final class GameScene: SKScene {
         ship.isHidden = true
         worldNode.addChild(ship)
         shipNode = ship
+    }
+
+    /// The save device floating in the middle of the surface, near the
+    /// drop-off where the mother ship lowers the pod: a hovering buoy with a
+    /// green lamp and a SAVE plate, which saves the run when the pod pulls up
+    /// beside it.
+    private func buildSaveDevice() {
+        let ground = World.yTop(forRow: World.surfaceRow)
+        saveDevicePark = CGPoint(x: World.widthPoints / 2, y: ground + tile * 2.4)
+        let device = SKNode()
+        device.position = saveDevicePark
+        device.zPosition = 6
+
+        let bodyWidth = tile * 1.6
+        let bodyHeight = tile * 0.9
+        let body = SKShapeNode(rectOf: CGSize(width: bodyWidth, height: bodyHeight),
+                               cornerRadius: bodyHeight / 2)
+        body.fillColor = UIColor(red: 0.24, green: 0.30, blue: 0.34, alpha: 1)
+        body.strokeColor = UIColor(red: 0.62, green: 0.72, blue: 0.76, alpha: 1)
+        body.lineWidth = 2
+        device.addChild(body)
+
+        // The green lamp that says the device is on and ready to save.
+        let lamp = SKShapeNode(circleOfRadius: tile * 0.26)
+        lamp.fillColor = UIColor(red: 0.36, green: 0.95, blue: 0.40, alpha: 1)
+        lamp.strokeColor = UIColor(red: 0.10, green: 0.35, blue: 0.14, alpha: 1)
+        lamp.lineWidth = 1.5
+        device.addChild(lamp)
+
+        // The antenna the lamp sits on.
+        let aerial = SKShapeNode(rectOf: CGSize(width: 2, height: tile * 0.5))
+        aerial.fillColor = UIColor(red: 0.62, green: 0.72, blue: 0.76, alpha: 1)
+        aerial.strokeColor = .clear
+        aerial.position = CGPoint(x: 0, y: bodyHeight / 2 + tile * 0.2)
+        device.addChild(aerial)
+
+        // The hover glow under the buoy pulses so it reads as floating.
+        let glow = SKShapeNode(ellipseOf: CGSize(width: bodyWidth * 0.95, height: 10))
+        glow.fillColor = UIColor(red: 0.36, green: 0.95, blue: 0.55, alpha: 0.3)
+        glow.strokeColor = .clear
+        glow.position = CGPoint(x: 0, y: -bodyHeight / 2 - 3)
+        glow.name = "saveGlow"
+        device.addChild(glow)
+
+        // The plate under it says what the device is for.
+        let plate = SKShapeNode(rectOf: CGSize(width: 42, height: 15), cornerRadius: 3)
+        plate.fillColor = UIColor(red: 0.05, green: 0.16, blue: 0.08, alpha: 0.92)
+        plate.strokeColor = UIColor(red: 0.36, green: 0.95, blue: 0.40, alpha: 0.8)
+        plate.lineWidth = 1
+        plate.position = CGPoint(x: 0, y: -bodyHeight / 2 - 14)
+        let word = SKLabelNode(fontNamed: "Menlo-Bold")
+        word.text = "SAVE"
+        word.fontSize = 9
+        word.fontColor = UIColor(red: 0.36, green: 0.95, blue: 0.40, alpha: 1)
+        word.verticalAlignmentMode = .center
+        word.horizontalAlignmentMode = .center
+        word.position = CGPoint(x: 0, y: -0.5)
+        plate.addChild(word)
+        device.addChild(plate)
+
+        worldNode.addChild(device)
+        saveDeviceNode = device
+    }
+
+    /// Bobs the save device over its spot and pulses its glow.
+    private func updateSaveDevice(_ dt: Double) {
+        guard let device = saveDeviceNode else { return }
+        saveDeviceTime += dt
+        device.position.y = saveDevicePark.y + CGFloat(sin(saveDeviceTime * 2.0)) * 3
+        if let glow = device.childNode(withName: "saveGlow") {
+            glow.alpha = CGFloat(0.55 + 0.35 * sin(saveDeviceTime * 4.0))
+        }
     }
 
     private func buildPod() {
@@ -441,6 +523,7 @@ final class GameScene: SKScene {
 
         processCommands()
         updateIntro(dt)
+        updateSaveDevice(dt)
 
         let running = model.hasStarted && !model.showingMenu && !model.isModalPresented
             && !introRunning
@@ -529,6 +612,9 @@ final class GameScene: SKScene {
         introRunning = true
         introTime = 0
         introPodX = podNode.position.x
+        // The pod lands beside the save device: it does not save until the
+        // pod has left it and come back.
+        saveDeviceReady = false
         podNode.isHidden = true
         velocity = .zero
         grounded = false
@@ -1572,6 +1658,22 @@ final class GameScene: SKScene {
         model.updateDepth(depth, atSurface: atSurface)
         model.setNearBuilding(nearBuilding(atSurface: atSurface, x: position.x))
         model.checkTransmission(depth: depth)
+
+        // The save device in the middle of the surface saves the run when the
+        // pod pulls up beside it; it arms again once the pod leaves it.
+        let deviceReach = abs(position.x - saveDevicePark.x)
+        if atSurface && deviceReach < tile * 1.8 {
+            if saveDeviceReady {
+                saveDeviceReady = false
+                model.storeWorld(seed: world.seed, mined: world.minedList)
+                model.saveAtDevice()
+                spawnBurst(at: podNode.position,
+                           color: UIColor(red: 0.36, green: 0.95, blue: 0.40, alpha: 1),
+                           count: 8, speed: 70)
+            }
+        } else if !atSurface || deviceReach > tile * 2.6 {
+            saveDeviceReady = true
+        }
 
         if atSurface && autosaveDirty {
             autosaveDirty = false

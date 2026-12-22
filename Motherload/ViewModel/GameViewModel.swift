@@ -71,9 +71,13 @@ final class GameViewModel: ObservableObject {
     /// original pauses a moment before Mr. Natas calls in.
     private var transmissionsAllowedAt: TimeInterval = 0
 
-    // Modal presentation
+    /// Modal presentation
     @Published var activeBuilding: BuildingKind? = nil
     @Published var activeTransmission: Transmission? = nil
+    /// Mr. Natas's bonus popup: the money he wires in when his transmission
+    /// closes, shown for a moment over the mine as the original pops it up.
+    @Published var bonusPopup: String? = nil
+    private var bonusToken = 0
     @Published var showingVictory: Bool = false
     @Published var showingGameOver: Bool = false
     @Published var showingMenu: Bool = true
@@ -205,6 +209,7 @@ final class GameViewModel: ObservableObject {
         bossActive = false
         activeBuilding = nil
         activeTransmission = nil
+        clearBonus()
         showingVictory = false
         showingGameOver = false
         showingMenu = false
@@ -250,6 +255,14 @@ final class GameViewModel: ObservableObject {
 
     func saveProgress() {
         SaveStore.save(save)
+    }
+
+    /// The floating save device at the surface saves the run when the pod
+    /// comes alongside it.
+    func saveAtDevice() {
+        SaveStore.save(save)
+        AudioEngine.shared.play(.purchase)
+        flash("Save device: progress saved")
     }
 
     // MARK: Telemetry from the scene
@@ -369,7 +382,35 @@ final class GameViewModel: ObservableObject {
     }
 
     func dismissTransmission() {
+        let bonus = activeTransmission?.bonus ?? 0
         activeTransmission = nil
+        guard bonus > 0 else { return }
+        // The original's intercom wires the bonus in as it closes: the money
+        // lands in the account and the top-left earnings rise with it.
+        save.money += bonus
+        save.totalEarned += bonus
+        objectWillChange.send()
+        SaveStore.save(save)
+        AudioEngine.shared.play(.purchase)
+        showBonus(bonus)
+    }
+
+    /// Pops Mr. Natas's bonus for a moment, as the original's popup does.
+    private func showBonus(_ amount: Int) {
+        bonusToken += 1
+        let token = bonusToken
+        bonusPopup = "Bonus\n+$\(amount.formatted())"
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { [weak self] in
+            guard let self, self.bonusToken == token else { return }
+            self.bonusPopup = nil
+        }
+    }
+
+    /// Takes the bonus popup down at once, when a new run or a respawn
+    /// starts before it has faded.
+    private func clearBonus() {
+        bonusToken += 1
+        bonusPopup = nil
     }
 
     // MARK: Consumables
@@ -607,6 +648,7 @@ final class GameViewModel: ObservableObject {
         podBreaking = false
         activeBuilding = nil
         activeTransmission = nil
+        clearBonus()
         input.reset()
         input.push(.respawn)
         SaveStore.save(save)
