@@ -1,0 +1,53 @@
+name: Frames from the newer video (HLS)
+
+# Grabs frames from the newer Motherload gameplay video straight from its
+# TwelveLabs HLS stream, so the newer shop look, the save device and the
+# radio intercom can be compared with the port when YouTube blocks yt-dlp.
+# Run by pushing the stream's address to scripts/hls-url.txt.
+on:
+  push:
+    paths:
+      - "scripts/hls-url.txt"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: frames-newer
+  cancel-in-progress: false
+
+jobs:
+  newer:
+    name: Frames from the newer gameplay video (HLS)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Grab the frames
+        run: |
+          set -euo pipefail
+          mkdir -p video-review/newer
+          URL="$(tr -d '\r\n' < scripts/hls-url.txt)"
+          ffmpeg -hide_banner -loglevel warning -y -i "$URL" -c copy video-review/newer/source.ts
+          for t in 5 15 25 30 40 50 58 60 62 64 68 72 196 200 204 210 240 310 318 322 560 575 580 640 650 651 652 653 655 700 1040 1100 1125; do
+            stamp=$(printf '%d-%02d' $((t / 60)) $((t % 60)))
+            ffmpeg -hide_banner -loglevel warning -y -ss "$t" -i video-review/newer/source.ts -frames:v 1 -q:v 3 "video-review/newer/frame_${stamp}.jpg"
+          done
+          rm -f video-review/newer/source.ts
+          ls video-review/newer
+
+      - name: Commit the frames
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add video-review/newer
+          if git diff --cached --quiet; then
+            echo "Nothing new"
+          else
+            git commit -m "Grab frames from the newer Motherload gameplay video"
+            git push
+          fi
