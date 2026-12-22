@@ -898,16 +898,15 @@ final class GameScene: SKScene {
             let rock = CGFloat(sin(digTime * 2 * .pi * 7.5)) * 1.4
             let axis = drillDir
             let centre = tileCenter(col: target.col, row: target.row)
-            let half = axis.dx != 0 ? Tuning.podHalfWidth : Tuning.podHalfHeight
             let progress = CGFloat(min(1, drillProgress))
             var position = podNode.position
+            // The pod comes to rest in the centre of the hole it makes, never
+            // past it into the block beyond, so it can always fly away after.
             if axis.dx != 0 {
-                let end = centre.x + axis.dx * (tile / 2 - half)
-                let reach = min(tile * 1.2, max(0, (end - drillStart.x) * axis.dx))
+                let reach = min(tile * 1.2, max(0, (centre.x - drillStart.x) * axis.dx))
                 position.x = drillStart.x + axis.dx * (reach * progress + rock)
             } else {
-                let end = centre.y + axis.dy * (tile / 2 - half)
-                let reach = min(tile * 1.2, max(0, (end - drillStart.y) * axis.dy))
+                let reach = min(tile * 1.2, max(0, (centre.y - drillStart.y) * axis.dy))
                 position.y = drillStart.y + axis.dy * (reach * progress + rock)
             }
             podNode.position = position
@@ -1073,7 +1072,7 @@ final class GameScene: SKScene {
         // Sideways: only while travelling level, and only against rock the pod can cut.
         if abs(input.dx) > 0.35 && abs(input.dy) < 0.45 {
             let side: CGFloat = input.dx > 0 ? 1 : -1
-            let col = World.col(forX: position.x + side * (hw + 2))
+            let col = World.col(forX: position.x + side * tile)
             for y in [position.y, position.y + hh - 3, position.y - hh + 3] {
                 candidates.append((col: col, row: World.row(forY: y),
                                    dir: CGVector(dx: side, dy: 0)))
@@ -1081,7 +1080,7 @@ final class GameScene: SKScene {
         }
         // Downward works from any height, including the surface layer.
         if input.dy < -0.35 {
-            let row = World.row(forY: position.y - hh - 2)
+            let row = World.row(forY: position.y - tile)
             for x in [position.x, position.x - hw + 3, position.x + hw - 3] {
                 candidates.append((col: World.col(forX: x), row: row,
                                    dir: CGVector(dx: 0, dy: -1)))
@@ -1108,7 +1107,7 @@ final class GameScene: SKScene {
 
         // Straight down: centre the pod on the column beneath it.
         if input.dy < -0.35 {
-            let row = World.row(forY: position.y - hh - 2)
+            let row = World.row(forY: position.y - tile)
             let col = World.col(forX: position.x)
             if world.isDrillable(col: col, row: row) {
                 return alignAxis(to: tileCenter(col: col, row: row),
@@ -1119,7 +1118,7 @@ final class GameScene: SKScene {
         // Sideways: line up with the centre of the row being cut.
         if abs(input.dx) > 0.35 && abs(input.dy) < 0.45 {
             let side: CGFloat = input.dx > 0 ? 1 : -1
-            let col = World.col(forX: position.x + side * (hw + 2))
+            let col = World.col(forX: position.x + side * tile)
             let row = World.row(forY: position.y)
             if world.isDrillable(col: col, row: row) {
                 return alignAxis(to: tileCenter(col: col, row: row),

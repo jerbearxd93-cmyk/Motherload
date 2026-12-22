@@ -42,7 +42,7 @@ key = no
 trim = no
 
 [upgrades_shop]
-frame = video-review/newer/shot_0-08.png
+frame = video-review/newer/shot_1-22.png
 left = 815
 top = 326
 right = 1112

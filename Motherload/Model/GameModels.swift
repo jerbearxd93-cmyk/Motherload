@@ -704,8 +704,9 @@ enum Tuning {
     static let idleFuelPerSecond: Double = 0.08
     static let maxRise: CGFloat = 252
     static let maxFall: CGFloat = 600
-    /// Half of the pod sprite's collision box: the two-tile pod sprite has a
-    /// body a shade over a tile across, so its box and drill reach match.
-    static let podHalfWidth: CGFloat = 17
-    static let podHalfHeight: CGFloat = 17
+    /// Half of the pod sprite's collision box: it matches the body of the
+    /// two-tile pod sprite but stays inside one tile, so the pod still fits
+    /// the single-tile tunnels it digs and never jams on their walls.
+    static let podHalfWidth: CGFloat = 13
+    static let podHalfHeight: CGFloat = 13
 }
