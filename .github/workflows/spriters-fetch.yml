@@ -1,0 +1,58 @@
+name: Fetch the Goldium sprites
+
+# Downloads the Motherload: Goldium Edition sheets from The Spriters
+# Resource, so the newer surface buildings and ground tiles can be cut from
+# the game's own art. Run by pushing a change to scripts/spriters-fetch.txt.
+on:
+  push:
+    paths:
+      - "scripts/spriters-fetch.txt"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: spriters-fetch
+  cancel-in-progress: false
+
+jobs:
+  sheets:
+    name: Fetch the Goldium sheets
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Download the sheets
+        run: |
+          set -euo pipefail
+          mkdir -p video-review/spriters
+          for entry in $(grep -v '^#' scripts/spriters-fetch.txt | tr '\n' ' '); do
+            name="${entry%%=*}"
+            url="${entry#*=}"
+            curl -sS -L --fail -A "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126 Safari/537.36" \
+              -e "https://www.spriters-resource.com/pc_computer/motherloadgoldiumedition/" \
+              -o "video-review/spriters/${name}.png" "$url"
+            file "video-review/spriters/${name}.png"
+          done
+          ls -l video-review/spriters
+
+      - name: Commit the sheets
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add video-review/spriters
+          if git diff --cached --quiet; then
+            echo "Nothing new"
+          else
+            git commit -m "Fetch the Goldium Edition sheets from The Spriters Resource"
+            for try in 1 2 3 4 5; do
+              if git pull --rebase && git push; then
+                break
+              fi
+              sleep 5
+            done
+          fi

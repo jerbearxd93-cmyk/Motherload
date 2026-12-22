@@ -1,0 +1,9 @@
+# The Goldium Edition sheets on The Spriters Resource, name = download
+# address: the overground tiles, the underground tiles, the fullscreen
+# backgrounds, the items, the upgrades and the rubble.
+overground=https://www.spriters-resource.com/media/assets/118/121626.png?updated=1755479279
+underground=https://www.spriters-resource.com/media/assets/118/121618.png?updated=1755479279
+fullscreen=https://www.spriters-resource.com/media/assets/118/121603.png?updated=1755479277
+items=https://www.spriters-resource.com/media/assets/118/121615.png
+upgrades=https://www.spriters-resource.com/media/assets/118/121616.png
+rubble=https://www.spriters-resource.com/media/assets/118/121613.png
