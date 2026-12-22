@@ -1,0 +1,57 @@
+name: Surface frames from the newer video
+
+# Grabs extra frames from the newer Motherload gameplay video at the times
+# listed in scripts/surface-frames.txt, straight from its TwelveLabs HLS
+# stream, so the newer surface buildings and ground tiles can be cut out.
+on:
+  push:
+    paths:
+      - "scripts/surface-frames.txt"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: frames-newer
+  cancel-in-progress: false
+
+jobs:
+  surface:
+    name: Surface frames from the newer gameplay video
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Install ffmpeg
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg
+
+      - name: Grab the frames
+        run: |
+          set -euo pipefail
+          mkdir -p video-review/newer
+          URL="$(head -n 1 scripts/hls-url.txt | tr -d '\r\n')"
+          ffmpeg -hide_banner -loglevel warning -y -i "$URL" -c copy video-review/newer/source.ts
+          for t in $(grep -v '^#' scripts/surface-frames.txt | tr '\n' ' '); do
+            stamp=$(printf '%d-%02d' $((t / 60)) $((t % 60)))
+            ffmpeg -hide_banner -loglevel warning -y -ss "$t" -i video-review/newer/source.ts -frames:v 1 -q:v 3 "video-review/newer/frame_${stamp}.jpg"
+          done
+          rm -f video-review/newer/source.ts
+          ls video-review/newer | tail -n 40
+
+      - name: Commit the frames
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add video-review/newer
+          if git diff --cached --quiet; then
+            echo "Nothing new"
+          else
+            git commit -m "Grab surface frames from the newer Motherload gameplay video"
+            git push
+          fi
