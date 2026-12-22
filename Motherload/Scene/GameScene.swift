@@ -219,10 +219,15 @@ final class GameScene: SKScene {
             let size = CGSize(width: footprint.width * tile, height: footprint.height * tile)
             let building = SKSpriteNode(texture: PixelArtFactory.building(kind), size: size)
             building.anchorPoint = CGPoint(x: 0.5, y: 0)
-            building.position = CGPoint(x: (kind.column + 0.5) * tile, y: ground)
+            // The newer cut pictures carry their own pads over the soil under
+            // the grass edge, so their bottoms sit a touch below the tile top.
+            building.position = CGPoint(x: (kind.column + 0.5) * tile,
+                                        y: ground - tile * PixelArtFactory.pictureSink(kind))
             building.zPosition = 5
 
-            if kind != .fuelStation {
+            // The drawn label stays only over buildings the newer art has not
+            // replaced: the cut pictures carry their signs themselves.
+            if !PixelArtFactory.hasSurfacePicture(kind) {
                 let label = SKLabelNode(fontNamed: "Menlo-Bold")
                 label.text = kind.displayName.uppercased()
                 label.fontSize = 9

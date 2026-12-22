@@ -557,8 +557,8 @@ enum BuildingKind: String, Codable, CaseIterable, Identifiable {
     /// once.
     var column: CGFloat {
         switch self {
-        case .fuelStation: return 5
-        case .mineralProcessor: return 10.5
+        case .fuelStation: return 4.5
+        case .mineralProcessor: return 11.0
         case .junkShop: return 24.5
         case .upgradeShop: return 30
         }

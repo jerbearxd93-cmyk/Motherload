@@ -657,16 +657,36 @@ enum PixelArtFactory {
     ]
 
     /// The surface pictures cut from the newer gameplay video, when they are
-    /// bundled: the fuel station is a whole sculpted building on its pad with
-    /// its FUEL plate on its posts, rather than the classic tile grid.
+    /// bundled: the fuel station, the mineral processor and the junk shop are
+    /// whole sculpted buildings on their pads with their own sign plates,
+    /// rather than the classic tile grids.
     private static let surfacePictures: [BuildingKind: String] = [
         .fuelStation: "fuel_station",
+        .mineralProcessor: "processor",
+        .junkShop: "junk_shop",
     ]
 
     /// Pixels of one tile in the newer video's frames: the pictures cut from
     /// them are drawn at the size the classic tiles are, so the buildings
     /// stand in the world beside the pod as the video's do.
     private static let pictureTilePixels: CGFloat = 52
+
+    /// How far below the ground line the cut pictures reach, in tiles: their
+    /// pads stand on the soil under the grass edge, so the picture's bottom
+    /// sits this much lower than the tile top the early buildings stand on.
+    private static let pictureSinkTiles: CGFloat = 0.2
+
+    /// True when a building is drawn from one of the newer pictures, which
+    /// already carry their own signs.
+    static func hasSurfacePicture(_ kind: BuildingKind) -> Bool {
+        guard let name = surfacePictures[kind] else { return false }
+        return bundledImage(name) != nil
+    }
+
+    /// How far below the ground line a building's art reaches, in tiles.
+    static func pictureSink(_ kind: BuildingKind) -> CGFloat {
+        hasSurfacePicture(kind) ? pictureSinkTiles : 0
+    }
 
     /// Footprint of a building in tiles, matching the original tile grid, or
     /// the newer picture's own size where one is bundled.
@@ -853,8 +873,17 @@ enum PixelArtFactory {
     }
 
     /// The top row of the mine: grass on open ground and the paved apron that
-    /// the original lays under its surface buildings.
+    /// the original lays under its surface buildings, or the newer video's
+    /// brown soil with its grass edge and concrete pads when they are bundled.
     static func surfaceGround(_ variant: Int, underBuilding: Bool) -> SKTexture {
+        let picture = underBuilding ? "ground_pavement" : "ground_grass"
+        if let cached = cache[picture] { return cached }
+        if let image = bundledImage(picture) {
+            let texture = SKTexture(image: image)
+            texture.filteringMode = .linear
+            cache[picture] = texture
+            return texture
+        }
         if underBuilding {
             return texture("pavement_\(variant % 3)", pixels: 16) { ctx, n in
                 fill(ctx, 0, 0, n, n, rgb(118, 112, 104))

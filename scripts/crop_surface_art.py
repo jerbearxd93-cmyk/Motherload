@@ -98,7 +98,8 @@ def main():
                       (left + bbox[0], top + bbox[1], left + bbox[2], top + bbox[3]))
                 rgba = rgba.crop(bbox)
         print(name, "art size", rgba.size)
-        rgba.save(ART_DIR / f"{name}.png")
+        if not name.startswith("probe"):
+            rgba.save(ART_DIR / f"{name}.png")
 
         # A zoomed look at the cut on a blue checker, to check the keying.
         checker = Image.new("RGBA", rgba.size, (70, 100, 150, 255))
