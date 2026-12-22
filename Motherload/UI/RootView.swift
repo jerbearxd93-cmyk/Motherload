@@ -865,39 +865,136 @@ struct HelpView: View {
     }
 }
 
+/// The options card: the original's Quantum Particle State Analyzer 6000, a
+/// dark green screen in a grey frame that asks about saving, with the mute
+/// toggle, New Game and Back kept beneath the save section.
 struct OptionsView: View {
     @EnvironmentObject var model: GameViewModel
+    /// True once YES has written the save: the screen then shows the
+    /// original's confirmation until OK closes the card.
+    @State private var saved = false
+    @State private var shown = false
+
+    private let screenGreen = Color(red: 0.09, green: 0.24, blue: 0.13)
+    private let textGreen = Color(red: 0.36, green: 0.95, blue: 0.40)
 
     var body: some View {
-        OverlayCard(springsIn: true) {
-            Text("OPTIONS")
-                .font(.system(size: 18, weight: .black, design: .rounded))
-                .foregroundColor(.yellow)
-            if let art = PixelArtFactory.bundledImage("hud_options") {
-                Image(uiImage: art)
-                    .resizable()
-                    .scaledToFit()
-                    .frame(maxHeight: 54)
-            }
-            Toggle(isOn: $model.isMuted) {
-                Text("Mute sound and music")
-                    .font(.system(size: 13, weight: .bold, design: .rounded))
-                    .foregroundColor(.white)
-            }
-            Button("New Game") {
-                withAnimation(.easeOut(duration: 0.18)) {
-                    model.showingOptions = false
+        ZStack {
+            Color.black.opacity(0.72)
+                .ignoresSafeArea()
+            VStack(spacing: 0) {
+                Text("QUANTUM PARTICLE STATE ANALYZER 6000")
+                    .font(GameFont.font(.terminal, size: 12, weight: .semibold))
+                    .foregroundColor(textGreen)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 10)
+                    .background(Color(white: 0.42))
+
+                VStack(spacing: 14) {
+                    saveSection
+                    Toggle(isOn: $model.isMuted) {
+                        Text("Mute sound and music")
+                            .font(GameFont.font(.hud, size: 13))
+                            .foregroundColor(.white)
+                    }
+                    Button("New Game") {
+                        withAnimation(.easeOut(duration: 0.18)) {
+                            model.showingOptions = false
+                        }
+                        model.startNewGame()
+                    }
+                    .buttonStyle(.bordered)
+                    Button("Back") {
+                        withAnimation(.easeOut(duration: 0.18)) {
+                            model.showingOptions = false
+                        }
+                    }
+                    .buttonStyle(.borderedProminent)
                 }
-                model.startNewGame()
+                .padding(20)
+                .frame(maxWidth: .infinity)
+                .background(screenGreen)
             }
-            .buttonStyle(.bordered)
-            Button("Back") {
-                withAnimation(.easeOut(duration: 0.18)) {
-                    model.showingOptions = false
-                }
-            }
-            .buttonStyle(.borderedProminent)
+            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .stroke(Color(white: 0.42), lineWidth: 3)
+            )
+            .frame(maxWidth: 340)
+            .padding(28)
+            .scaleEffect(shown ? 1 : 0.9)
+            .opacity(shown ? 1 : 0)
         }
+        .onAppear {
+            withAnimation(.spring(response: 0.32, dampingFraction: 0.8)) {
+                shown = true
+            }
+        }
+    }
+
+    /// The save section in the middle of the screen: the original asks
+    /// whether to save, then confirms once YES has written the file.
+    @ViewBuilder
+    private var saveSection: some View {
+        if saved {
+            VStack(spacing: 12) {
+                Text("Game Saved Successfully!")
+                    .font(GameFont.font(.terminal, size: 17))
+                    .foregroundColor(textGreen)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                greenButton("OK") {
+                    withAnimation(.easeOut(duration: 0.18)) {
+                        model.showingOptions = false
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity)
+        } else {
+            VStack(spacing: 8) {
+                Text("Would you like to Save your game?")
+                    .font(GameFont.font(.terminal, size: 14))
+                    .foregroundColor(textGreen)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text("(Saving will reset your current score)")
+                    .font(GameFont.font(.terminal, size: 12, weight: .regular))
+                    .foregroundColor(textGreen)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: 16) {
+                    greenButton("YES") {
+                        model.saveProgress()
+                        saved = true
+                    }
+                    greenButton("NO") {
+                        withAnimation(.easeOut(duration: 0.18)) {
+                            model.showingOptions = false
+                        }
+                    }
+                }
+                .padding(.top, 4)
+            }
+            .frame(maxWidth: .infinity)
+        }
+    }
+
+    /// One of the save screen's green buttons, in flat colour.
+    private func greenButton(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(GameFont.font(.terminal, size: 15))
+                .foregroundColor(textGreen)
+                .frame(width: 72, height: 34)
+                .background(RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .fill(Color(white: 0.06).opacity(0.55)))
+                .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .stroke(textGreen.opacity(0.85), lineWidth: 1.5))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 }
 
