@@ -60,6 +60,15 @@ final class GameScene: SKScene {
     private var shakeLength: Double = 0
     private var shakeStrength: CGFloat = 0
 
+    /// A charge set off and burning its fuse: how long the fuse still burns,
+    /// the blast it will set off, and the fuse spitting sparks at the pod.
+    private var fuseTime: Double = 0
+    private var fuseRadius: CGFloat = 0
+    private var fuseSelfDamage: Double = 0
+    private var fuseBossDamage: Double = 0
+    private var fuseSparkTimer: Double = 0
+    private var fuseSpark: SKNode? = nil
+
     private var bossHP: Double = Boss.health
     private var bossTime: Double = 0
     private var bossStrikeCooldown: Double = 0
@@ -540,6 +549,7 @@ final class GameScene: SKScene {
     private var chamberBottom: CGFloat { -CGFloat(Boss.chamberRow + Boss.chamberHeightRows) * tile }
 
     private func placePodAtSurface() {
+        cancelFuse()
         clearDrillTarget()
         podNode.position = surfaceSpawn
         velocity = .zero
@@ -576,6 +586,7 @@ final class GameScene: SKScene {
             && !introRunning
         if running {
             stepPhysics(dt)
+            updateFuse(dt)
             updateBoss(dt)
             updateTelemetry(dt)
         } else {
@@ -761,12 +772,12 @@ final class GameScene: SKScene {
         for action in model.input.drain() {
             switch action {
             case .dynamite:
-                if model.useConsumable(.dynamite) {
-                    detonate(radius: 1.6, selfDamage: 6, bossDamage: 40)
+                if fuseTime <= 0, model.useConsumable(.dynamite) {
+                    lightFuse(radius: 1.6, selfDamage: 6, bossDamage: 40)
                 }
             case .plasticExplosive:
-                if model.useConsumable(.plasticExplosive) {
-                    detonate(radius: 2.6, selfDamage: 12, bossDamage: 80)
+                if fuseTime <= 0, model.useConsumable(.plasticExplosive) {
+                    lightFuse(radius: 2.6, selfDamage: 12, bossDamage: 80)
                 }
             case .reserveFuel:
                 if model.useConsumable(.reserveFuel) {
@@ -1228,6 +1239,91 @@ final class GameScene: SKScene {
         default:
             break
         }
+    }
+
+    /// Sets off a charge: its fuse spits sparks at the pod for the moment
+    /// before the blast goes off, so the charge reads as live before it
+    /// detonates. The bigger plastic explosive burns a touch longer.
+    private func lightFuse(radius: CGFloat, selfDamage: Double, bossDamage: Double) {
+        fuseTime = radius > 2.2 ? 0.65 : 0.5
+        fuseRadius = radius
+        fuseSelfDamage = selfDamage
+        fuseBossDamage = bossDamage
+        fuseSparkTimer = 0
+
+        // The fuse's cord and burning tip ride on the pod while it burns.
+        let fuse = SKNode()
+        fuse.position = CGPoint(x: 0, y: 30)
+        fuse.zPosition = 30
+        let cord = SKSpriteNode(texture: PixelArtFactory.particle(),
+                                 size: CGSize(width: 2, height: 7))
+        cord.color = UIColor(red: 0.42, green: 0.32, blue: 0.2, alpha: 1)
+        cord.colorBlendFactor = 1
+        cord.position = CGPoint(x: 0, y: -2)
+        fuse.addChild(cord)
+        let tip = SKSpriteNode(texture: PixelArtFactory.glow(),
+                                size: CGSize(width: 14, height: 14))
+        tip.name = "fuseTip"
+        tip.color = UIColor(red: 1, green: 0.78, blue: 0.3, alpha: 1)
+        tip.colorBlendFactor = 1
+        tip.position = CGPoint(x: 0, y: 2)
+        fuse.addChild(tip)
+        podNode.addChild(fuse)
+        fuseSpark = fuse
+    }
+
+    /// Burns the lit fuse: its tip flickers and spits small sparks at the
+    /// pod until the moment passes and the blast goes off.
+    private func updateFuse(_ dt: Double) {
+        guard fuseTime > 0 else { return }
+        if model.podBreaking || model.showingGameOver || model.showingVictory
+            || !model.hasStarted {
+            cancelFuse()
+            return
+        }
+        fuseTime -= dt
+        guard fuseTime > 0 else {
+            let radius = fuseRadius
+            let selfDamage = fuseSelfDamage
+            let bossDamage = fuseBossDamage
+            cancelFuse()
+            detonate(radius: radius, selfDamage: selfDamage, bossDamage: bossDamage)
+            return
+        }
+
+        if let tip = fuseSpark?.childNode(withName: "fuseTip") {
+            tip.alpha = CGFloat.random(in: 0.5...1.0)
+        }
+        fuseSparkTimer -= dt
+        guard fuseSparkTimer <= 0 else { return }
+        fuseSparkTimer = 0.05
+        let origin = podNode.convert(CGPoint(x: 0, y: 32), to: worldNode)
+        for _ in 0..<2 {
+            let spark = SKSpriteNode(texture: PixelArtFactory.particle(),
+                                      size: CGSize(width: 3, height: 3))
+            spark.color = Bool.random()
+                ? UIColor(red: 1, green: 0.88, blue: 0.4, alpha: 1)
+                : UIColor(red: 1, green: 0.64, blue: 0.2, alpha: 1)
+            spark.colorBlendFactor = 1
+            spark.position = origin
+            spark.zPosition = 30
+            worldNode.addChild(spark)
+
+            let angle = CGFloat.random(in: 0..<(2 * CGFloat.pi))
+            let reach = CGFloat.random(in: 8...28)
+            let fly = SKAction.moveBy(x: cos(angle) * reach,
+                                       y: sin(angle) * reach + 8, duration: 0.24)
+            let fade = SKAction.fadeOut(withDuration: 0.24)
+            spark.run(SKAction.sequence([SKAction.group([fly, fade]),
+                                          SKAction.removeFromParent()]))
+        }
+    }
+
+    /// Puts out the lit fuse: the charge is gone with no blast.
+    private func cancelFuse() {
+        fuseTime = 0
+        fuseSpark?.removeFromParent()
+        fuseSpark = nil
     }
 
     private func detonate(radius: CGFloat, selfDamage: Double, bossDamage: Double) {
