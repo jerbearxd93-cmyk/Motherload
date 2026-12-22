@@ -563,10 +563,13 @@ struct MenuView: View {
                     .padding(.horizontal, width * 0.06)
 
                     if model.hasSavedGame {
-                        Text("BEST: \(Int(model.save.maxDepth).formatted()) FT · $\(model.save.totalEarned.formatted())")
-                            .font(GameFont.font(.terminal, size: 11))
-                            .foregroundColor(green.opacity(0.9))
-                            .padding(.top, 5)
+                        VStack(spacing: 2) {
+                            Text("BEST: \(Int(model.save.maxDepth).formatted()) FT · $\(model.save.totalEarned.formatted())")
+                                .font(GameFont.font(.terminal, size: 11))
+                                .foregroundColor(green.opacity(0.9))
+                            RunLogRows(runs: model.save.recentRuns, green: green)
+                        }
+                        .padding(.top, 5)
                     }
 
                     Spacer(minLength: height * 0.015)
@@ -702,11 +705,15 @@ private struct HomeArt: View {
                 }
 
                 if model.hasSavedGame {
-                    Text("BEST: \(Int(model.save.maxDepth).formatted()) FT · $\(model.save.totalEarned.formatted())")
-                        .font(GameFont.font(.terminal, size: 11))
-                        .foregroundColor(Color(red: 0.42, green: 1.0, blue: 0.55))
-                        .padding(.top, 12)
-                        .padding(.leading, 12)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("BEST: \(Int(model.save.maxDepth).formatted()) FT · $\(model.save.totalEarned.formatted())")
+                            .font(GameFont.font(.terminal, size: 11))
+                            .foregroundColor(Color(red: 0.42, green: 1.0, blue: 0.55))
+                        RunLogRows(runs: model.save.recentRuns,
+                                    green: Color(red: 0.42, green: 1.0, blue: 0.55))
+                    }
+                    .padding(.top, 12)
+                    .padding(.leading, 12)
                 }
             }
         }
@@ -720,6 +727,26 @@ private struct HomeArt: View {
             .contentShape(Rectangle())
             .onTapGesture(perform: action)
             .position(x: origin.x + rect.midX * scale, y: origin.y + rect.midY * scale)
+    }
+}
+
+/// The last runs under the title's BEST line: small green rows, newest first,
+/// each the deepest depth the run reached and what it earned. Hidden while the
+/// log is empty.
+private struct RunLogRows: View {
+    let runs: [RunRecord]
+    let green: Color
+
+    var body: some View {
+        if !runs.isEmpty {
+            VStack(spacing: 2) {
+                ForEach(Array(runs.enumerated()), id: \.offset) { _, run in
+                    Text("\(Int(run.depth).formatted()) FT · $\(run.earned.formatted())")
+                        .font(GameFont.font(.terminal, size: 9))
+                        .foregroundColor(green.opacity(0.72))
+                }
+            }
+        }
     }
 }
 

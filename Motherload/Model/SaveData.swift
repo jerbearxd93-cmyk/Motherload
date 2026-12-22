@@ -7,6 +7,13 @@
 
 import Foundation
 
+/// One run in the title screen's log of the last runs: the deepest depth it
+/// reached and what it earned.
+struct RunRecord: Codable, Equatable {
+    var depth: Double
+    var earned: Int
+}
+
 struct SaveData: Codable {
     /// Version 2 is the original 36 x 600 mine; older saves start a fresh mine.
     var version: Int = 2
@@ -15,6 +22,8 @@ struct SaveData: Codable {
     var consumables: [String: Int] = [:]
     var cargo: [String: Int] = [:]
     var maxDepth: Double = 0
+    /// The last three runs, newest first, shown on the title screen.
+    var recentRuns: [RunRecord] = []
     var seenTransmissions: [Int] = []
     var defeatedBoss: Bool = false
     var totalEarned: Int = 0
@@ -42,6 +51,7 @@ struct SaveData: Codable {
         consumables = try c.decodeIfPresent([String: Int].self, forKey: .consumables) ?? [:]
         cargo = try c.decodeIfPresent([String: Int].self, forKey: .cargo) ?? [:]
         maxDepth = try c.decodeIfPresent(Double.self, forKey: .maxDepth) ?? 0
+        recentRuns = try c.decodeIfPresent([RunRecord].self, forKey: .recentRuns) ?? []
         seenTransmissions = try c.decodeIfPresent([Int].self, forKey: .seenTransmissions) ?? []
         defeatedBoss = try c.decodeIfPresent(Bool.self, forKey: .defeatedBoss) ?? false
         totalEarned = try c.decodeIfPresent(Int.self, forKey: .totalEarned) ?? 0
@@ -62,6 +72,7 @@ struct SaveData: Codable {
             minedTiles = []
             seenTransmissions = []
             maxDepth = 0
+            recentRuns = []
             defeatedBoss = false
         }
     }

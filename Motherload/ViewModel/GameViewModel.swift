@@ -72,6 +72,10 @@ final class GameViewModel: ObservableObject {
     /// The first transmission waits until this time after the intro, as the
     /// original pauses a moment before Mr. Natas calls in.
     private var transmissionsAllowedAt: TimeInterval = 0
+    /// The deepest depth this run has reached and the earnings it began
+    /// with, so the title's log of the last runs can tally it when it ends.
+    private var runDepth: Double = 0
+    private var runStartEarned: Int = 0
 
     /// Modal presentation
     @Published var activeBuilding: BuildingKind? = nil
@@ -186,6 +190,8 @@ final class GameViewModel: ObservableObject {
         if fuel <= 0 { fuel = maxFuel }
         if hull <= 0 { hull = maxHull }
         save.runs = max(1, save.runs)
+        runDepth = 0
+        runStartEarned = save.totalEarned
         SaveStore.save(save)
     }
 
@@ -203,6 +209,10 @@ final class GameViewModel: ObservableObject {
         fuel = maxFuel
         hull = maxHull
         depth = 0
+        // A New Game starts a fresh log of the last runs.
+        save.recentRuns = []
+        runDepth = 0
+        runStartEarned = 0
         bossHealth = Boss.health
         bossActive = false
         activeBuilding = nil
@@ -602,6 +612,7 @@ final class GameViewModel: ObservableObject {
         if abs(self.depth - depth) > 0.5 { self.depth = depth }
         if isAtSurface != atSurface { isAtSurface = atSurface }
         if depth > save.maxDepth { save.maxDepth = depth }
+        if depth > runDepth { runDepth = depth }
     }
 
     func storeWorld(seed: UInt64, mined: [Int]) {
@@ -620,7 +631,14 @@ final class GameViewModel: ObservableObject {
 
     /// Back to the surface after a breach (cargo lost) or a victory (cargo kept).
     func respawn(loseCargo: Bool) {
-        if loseCargo { save.cargo.removeAll() }
+        if loseCargo {
+            // A hull breach ends the run; the log keeps its deepest depth
+            // and what it earned.
+            recordRun()
+            save.cargo.removeAll()
+        }
+        runDepth = 0
+        runStartEarned = save.totalEarned
         fuel = maxFuel
         hull = maxHull
         showingGameOver = false
@@ -640,9 +658,26 @@ final class GameViewModel: ObservableObject {
         save.money += bounty
         save.totalEarned += bounty
         save.defeatedBoss = true
+        // The victory card ends the run; the log keeps its deepest depth
+        // and what it earned.
+        recordRun()
+        runDepth = 0
+        runStartEarned = save.totalEarned
         input.reset()
         SaveStore.save(save)
         AudioEngine.shared.play(.victory)
         showingVictory = true
+    }
+
+    /// Writes the run just ended into the title screen's log of the last
+    /// runs, newest first, keeping only the last three.
+    private func recordRun() {
+        let earned = max(0, save.totalEarned - runStartEarned)
+        save.recentRuns.insert(RunRecord(depth: runDepth, earned: earned), at: 0)
+        if save.recentRuns.count > 3 {
+            save.recentRuns.removeLast(save.recentRuns.count - 3)
+        }
+        SaveStore.save(save)
+        objectWillChange.send()
     }
 }
