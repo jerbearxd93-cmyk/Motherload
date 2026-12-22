@@ -1,8 +1,8 @@
 # The frame and the box the newer fuel station is cut from, in the frame's
 # own 1280x720 pixels. The sky above pad_top is keyed out to transparency.
 frame = video-review/newer/frame_0-40.jpg
-left = 340
-top = 260
-right = 660
-bottom = 455
-pad_top = 442
+left = 362
+top = 278
+right = 636
+bottom = 444
+pad_top = 420
