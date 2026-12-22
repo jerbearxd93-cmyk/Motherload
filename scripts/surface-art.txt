@@ -4,20 +4,20 @@
 [processor]
 frame = video-review/newer/frame_3-16.jpg
 left = 143
-top = 280
-right = 525
-bottom = 492
-key_top = 490
+top = 262
+right = 528
+bottom = 515
+key_top = 494
 key = yes
 trim = yes
 
 [junk_shop]
 frame = video-review/newer/frame_10-55.jpg
-left = 675
-top = 410
-right = 1055
-bottom = 600
-key_top = 600
+left = 676
+top = 415
+right = 1056
+bottom = 590
+key_top = 583
 key = yes
 trim = yes
 
