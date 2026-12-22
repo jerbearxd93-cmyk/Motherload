@@ -865,6 +865,33 @@ struct InventoryView: View {
 struct HelpView: View {
     @EnvironmentObject var model: GameViewModel
 
+    private struct Section: Identifiable {
+        let title: String
+        let text: String
+        var id: String { title }
+    }
+
+    /// The original's instructions list, worded for the touch stick and the
+    /// HUD buttons this game uses instead of the original's keys.
+    private static let sections: [Section] = [
+        Section(title: "Control your pod",
+                text: "Hold up on the stick to fly, and let go and the pod falls. Hold down to drill the ground beneath you, or hold left or right to cut sideways."),
+        Section(title: "Trade minerals",
+                text: "Fly over the Mineral Processor to sell your cargo, the Fuel Station to refuel, the Junk Shop to repair or buy items, and the Upgrade Shop to fit better parts."),
+        Section(title: "Open Inventory",
+                text: "Tap INV in the top right corner to see your cargo, your parts and the items you carry. HELP opens this screen; OPTIONS opens the analyzer to save the game and set the music and the sound."),
+        Section(title: "Use Nanobots",
+                text: "Tap REP and the hull repair nanobots patch up to 30 points of hull, anywhere you are."),
+        Section(title: "Use Dynamite",
+                text: "Tap DYN to set off a stick of dynamite: it clears a small pocket of rock, and the pod takes a knock if it is close."),
+        Section(title: "Use Plastic Explosives",
+                text: "Tap C4 to set off the plastic explosives: a much bigger blast that clears a wide area around the pod."),
+        Section(title: "Use Quantum Teleporter",
+                text: "Tap QTM and the teleporter sends the pod up somewhere above the surface. Where it lands is anyone's guess."),
+        Section(title: "Use Matter Transmitter",
+                text: "Tap MAT and the transmitter beams the pod straight back to the surface."),
+    ]
+
     var body: some View {
         OverlayCard(springsIn: true) {
             Text("HOW TO MINE")
@@ -876,16 +903,24 @@ struct HelpView: View {
                     .scaledToFit()
                     .frame(maxHeight: 54)
             }
-            VStack(alignment: .leading, spacing: 8) {
-                Text("Hold up on the stick to fly; let go and the pod falls.")
-                Text("Hold down to drill through the ground, left or right to drill sideways.")
-                Text("Fly over the Mineral Processor to sell your cargo, the Fuel Station to refuel, the Junk Shop to repair or buy items, and the Upgrade Shop to fit better parts.")
-                Text("Gas pockets burst, lava burns, hard landings and an empty tank all hurt the hull. Watch the hull and fuel tanks in the corner.")
-                Text("Some blocks hold rare finds: dinosaur bones, treasure, Martian skeletons and religious artifacts pay out on the spot.")
+            ScrollView(.vertical, showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 10) {
+                    ForEach(Self.sections) { section in
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(section.title.uppercased())
+                                .font(GameFont.font(.terminal, size: 12))
+                                .foregroundColor(Color(red: 0.36, green: 0.95, blue: 0.40))
+                            Text(section.text)
+                                .font(.system(size: 13, design: .rounded))
+                                .foregroundColor(.white)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .font(.system(size: 13, design: .rounded))
-            .foregroundColor(.white)
-            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxHeight: 380)
             Button("Back") {
                 withAnimation(.easeOut(duration: 0.18)) {
                     model.showingHelp = false
