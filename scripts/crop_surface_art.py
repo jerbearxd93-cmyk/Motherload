@@ -101,6 +101,7 @@ def main():
                 if grey:
                     print("grey", fy, min(grey), max(grey))
 
+
         # A zoomed look with a grid every 20 frame pixels, to check the box
         # sits around the picture and nothing else.
         zoom = 3
