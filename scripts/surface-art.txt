@@ -40,3 +40,14 @@ bottom = 553
 key_top = 0
 key = no
 trim = no
+
+[upgrades_shop]
+frame = video-review/newer/frame_1-23.jpg
+left = 825
+top = 470
+right = 1138
+bottom = 607
+key_top = 603
+key = yes
+trim = yes
+mirror = 985,860,955,542,607

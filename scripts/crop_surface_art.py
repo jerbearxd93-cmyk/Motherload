@@ -61,6 +61,19 @@ def main():
             box = box_of(part, None)
             if box:
                 protects.append(box)
+        # A mirrored copy of one side of a building fills pixels the pod or
+        # another prop covers: axis,x0,x1,y0,y1 in the frame's own pixels.
+        mirror_text = s.get("mirror", "")
+        if mirror_text:
+            axis, x0, x1, y0, y1 = (int(v) for v in mirror_text.split(","))
+            source = frame.copy()
+            pixels = frame.load()
+            source_pixels = source.load()
+            for y in range(y0, y1 + 1):
+                for x in range(x0, x1 + 1):
+                    dst_x = 2 * axis - x
+                    if 0 <= dst_x < frame.width:
+                        pixels[dst_x, y] = source_pixels[x, y]
         crop = frame.crop((left, top, right, bottom))
         width, height = crop.size
         print(name, s["frame"], "crop", (left, top, right, bottom), "size", crop.size)
