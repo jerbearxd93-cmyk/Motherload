@@ -1369,7 +1369,7 @@ final class GameScene: SKScene {
             let footprint = PixelArtFactory.buildingTiles(kind)
             let centre = kind.column + 0.5
             let minCol = Int(floor(centre - footprint.width / 2))
-            let maxCol = minCol + Int(footprint.width) - 1
+            let maxCol = Int(ceil(centre + footprint.width / 2)) - 1
             if col >= minCol, col <= maxCol { return true }
         }
         return false
