@@ -1701,6 +1701,7 @@ final class GameScene: SKScene {
             let away: CGFloat = podPosition.x < current.position.x ? -1 : 1
             velocity = CGVector(dx: away * 320, dy: 160)
             AudioEngine.shared.play(.bossHit, volume: 0.6)
+            model.runTap(.blast)
         }
 
         // Drilling into the guardian cuts it down, as before.
@@ -1710,6 +1711,7 @@ final class GameScene: SKScene {
             spawnBurst(at: podPosition, color: UIColor(red: 0.8, green: 0.5, blue: 1, alpha: 1),
                        count: 10, speed: 140)
             AudioEngine.shared.play(.drillHit)
+            model.runTap(.breach)
             damageBoss(22 * model.drillPower)
         }
     }
@@ -1863,6 +1865,7 @@ final class GameScene: SKScene {
         spawnBurst(at: pod, color: UIColor(red: 0.8, green: 0.5, blue: 1, alpha: 1),
                    count: 10, speed: 140)
         AudioEngine.shared.play(.bossHit, volume: 0.6)
+        model.runTap(.blast)
     }
 
     /// Aims the eye-laser toward the pod (up to a quarter turn off) and
@@ -1977,6 +1980,7 @@ final class GameScene: SKScene {
                            color: UIColor(red: 1, green: 0.6, blue: 0.2, alpha: 1),
                            count: 10, speed: 160)
                 AudioEngine.shared.play(.bossHit, volume: 0.6)
+                model.runTap(.blast)
                 fireball.node.removeFromParent()
             } else if hitRock || fireball.life <= 0 {
                 spawnBurst(at: fireball.node.position,
@@ -2023,6 +2027,7 @@ final class GameScene: SKScene {
             node.position = CGPoint(x: position.x, y: (chamberTop + chamberBottom) / 2)
             setBossAction(.appearing)
             AudioEngine.shared.play(.bossHit, volume: 0.8)
+            model.runTap(.breach)
         } else {
             node.removeFromParent()
             boss = nil
