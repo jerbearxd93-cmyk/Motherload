@@ -606,66 +606,59 @@ struct JunkShopPanel: View {
     private static let art = "shop_items"
     /// The plate's own size, in its pixels.
     private static let artSize = CGSize(width: 550, height: 400)
-    /// The items screen's dark window, in the plate's pixels.
-    private static let itemsScreen = CGRect(x: 52, y: 95, width: 211, height: 240)
-    /// The plate's hull gauge bar: its dark stretches between the metal
-    /// straps, and the bar's ends for the hull level.
-    private static let gaugeSegments: [CGRect] = [
-        CGRect(x: 299, y: 96, width: 40, height: 26),
-        CGRect(x: 353, y: 96, width: 71, height: 26),
-        CGRect(x: 438, y: 96, width: 41, height: 26),
-    ]
-    private static let gaugeLeft: CGFloat = 299
-    private static let gaugeRight: CGFloat = 479
-    /// The black box under the gauge where the hull reading goes.
-    private static let readout = CGRect(x: 346, y: 145, width: 86, height: 22)
-    /// The plate's buttons, at the places they are painted: BUY under the
-    /// items screen, the four repair amounts and the total repair. Each tap
-    /// reaches a few pixels past the painted edge so a thumb can hit it.
-    private static let buyButton = CGRect(x: 97, y: 348, width: 110, height: 46)
-    private static let repairButtons: [(rect: CGRect, dollars: Int)] = [
-        (CGRect(x: 286, y: 179, width: 91, height: 55), 50),
-        (CGRect(x: 399, y: 179, width: 91, height: 55), 100),
-        (CGRect(x: 286, y: 247, width: 91, height: 55), 200),
-        (CGRect(x: 399, y: 247, width: 91, height: 55), 500),
-    ]
-    private static let totalRepairButton = CGRect(x: 287, y: 316, width: 202, height: 55)
-    /// The red close box painted on the plate's top corner.
+    /// The plate's title band, cut from the top of the plate.
+    private static let band = CGRect(x: 0, y: 0, width: 550, height: 46)
+    /// The red close box painted on the band's corner, in the plate's pixels.
     private static let closeCentre = CGPoint(x: 498.5, y: 26)
+    /// The plate's buttons, at their own pixels: BUY under the items screen,
+    /// the four repair amounts and the total repair.
+    private static let buyButton = CGRect(x: 101, y: 352, width: 102, height: 38)
+    private static let repairButtons: [(rect: CGRect, dollars: Int)] = [
+        (CGRect(x: 290, y: 183, width: 83, height: 47), 50),
+        (CGRect(x: 403, y: 183, width: 83, height: 47), 100),
+        (CGRect(x: 290, y: 251, width: 83, height: 47), 200),
+        (CGRect(x: 403, y: 251, width: 83, height: 47), 500),
+    ]
+    private static let totalRepairButton = CGRect(x: 291, y: 320, width: 194, height: 47)
 
     var body: some View {
         ZStack {
             ShopMetalBackground()
             GeometryReader { geo in
                 let s = geo.size.width / 390
-                let plateWidth = geo.size.width
-                let plateHeight = plateWidth * Self.artSize.height / Self.artSize.width
-                let px = plateWidth / Self.artSize.width
+                let width = geo.size.width
+                let px = width / Self.artSize.width
+                let bandHeight = width * Self.band.height / Self.band.width
 
-                VStack(spacing: 12 * s) {
+                VStack(spacing: 0) {
+                    // The Emendation Station 3500 band across the top.
                     ZStack(alignment: .topLeading) {
-                        if let plate = PixelArtFactory.bundledImage(Self.art) {
-                            Image(uiImage: plate)
+                        if let image = PixelArtFactory.croppedImage(Self.art, Self.band) {
+                            Image(uiImage: image)
                                 .resizable()
-                                .frame(width: plateWidth, height: plateHeight)
+                                .frame(width: width, height: bandHeight)
                         }
-                        itemsList(s: s)
-                            .frame(width: (Self.itemsScreen.width - 10) * px,
-                                   height: (Self.itemsScreen.height - 12) * px)
-                            .position(x: Self.itemsScreen.midX * px, y: Self.itemsScreen.midY * px)
-                        gaugeFill(px: px)
-                        readoutView(px: px, s: s)
-                        buttonTaps(px: px)
                         CloseBox(size: 34 * s, action: onClose)
                             .position(x: Self.closeCentre.x * px, y: Self.closeCentre.y * px)
                     }
-                    .frame(width: plateWidth, height: plateHeight)
+                    .frame(width: width, height: bandHeight)
+
+                    // The panel's controls on the plate's metal, down to the
+                    // bottom edge: the items on the left, the hull on the right.
+                    HStack(alignment: .top, spacing: 12 * s) {
+                        itemsColumn(px: px, s: s)
+                        hullColumn(px: px, s: s)
+                    }
+                    .padding(.horizontal, 14 * s)
+                    .padding(.top, 12 * s)
+                    .padding(.bottom, 8 * s)
+                    .frame(maxHeight: .infinity, alignment: .top)
 
                     if let message = model.statusMessage {
-                        terminal(message, size: 18 * s, weight: .regular)
-                            .padding(.horizontal, 16 * s)
+                        terminal(message, size: 17 * s, weight: .regular)
+                            .padding(.horizontal, 14 * s)
+                            .padding(.bottom, 10 * s)
                     }
-                    Spacer(minLength: 0)
                 }
             }
         }
@@ -678,97 +671,152 @@ struct JunkShopPanel: View {
         }
     }
 
-    /// The consumables listed in the plate's items screen: each name with
-    /// its price in green, the picked one lit.
-    private func itemsList(s: CGFloat) -> some View {
-        ScrollView(.vertical, showsIndicators: false) {
-            VStack(spacing: 4 * s) {
-                ForEach(ConsumableKind.allCases) { item in
-                    Button {
-                        selected = item
-                    } label: {
-                        HStack(spacing: 3 * s) {
-                            terminal(item.displayName, size: 11 * s)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                            terminal("$\(item.price.formatted())", size: 11 * s)
+    /// The Items label, the tall items screen listing every consumable with
+    /// its price and the BUY button under it, down the left of the panel.
+    private func itemsColumn(px: CGFloat, s: CGFloat) -> some View {
+        VStack(spacing: 8 * s) {
+            Text("Items")
+                .font(GameFont.font(.hud, size: 12 * s))
+                .foregroundColor(.white)
+                .shadow(color: .black.opacity(0.6), radius: 1, x: 0, y: 1)
+                .frame(maxWidth: .infinity, alignment: .center)
+            ScrollView(.vertical, showsIndicators: false) {
+                VStack(spacing: 4 * s) {
+                    ForEach(ConsumableKind.allCases) { item in
+                        Button {
+                            selected = item
+                        } label: {
+                            HStack(spacing: 3 * s) {
+                                terminal(item.displayName, size: 14 * s)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                terminal("$\(item.price.formatted())", size: 14 * s)
+                            }
+                            .padding(.vertical, 4 * s)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(RoundedRectangle(cornerRadius: 4, style: .continuous)
+                                .fill(selected == item ? terminalGreen.opacity(0.26) : Color.clear))
+                            .contentShape(Rectangle())
                         }
-                        .padding(.vertical, 3 * s)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(RoundedRectangle(cornerRadius: 4, style: .continuous)
-                            .fill(selected == item ? terminalGreen.opacity(0.26) : Color.clear))
-                        .contentShape(Rectangle())
+                        .buttonStyle(.plain)
                     }
-                    .buttonStyle(.plain)
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-    }
+            .padding(8 * s)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .background(RoundedRectangle(cornerRadius: 10 * s, style: .continuous)
+                .fill(Color.black.opacity(0.92)))
+            .overlay(RoundedRectangle(cornerRadius: 10 * s, style: .continuous)
+                .stroke(Color(white: 0.45), lineWidth: 2))
 
-    /// The green hull level in the plate's own gauge bar, filled from the
-    /// left up to the hull's level.
-    @ViewBuilder
-    private func gaugeFill(px: CGFloat) -> some View {
-        let level = CGFloat(min(1, max(0, model.hullFraction)))
-        let liquidRight = Self.gaugeLeft + (Self.gaugeRight - Self.gaugeLeft) * level
-        ForEach(0..<Self.gaugeSegments.count, id: \.self) { index in
-            let segment = Self.gaugeSegments[index]
-            let width = max(0, min(segment.maxX, liquidRight) - segment.minX)
-            if width > 0 {
-                Rectangle()
-                    .fill(terminalGreen)
-                    .frame(width: width * px, height: (segment.height - 8) * px)
-                    .position(x: (segment.minX + width / 2) * px, y: segment.midY * px)
-            }
-        }
-    }
-
-    /// The hull in its points written in the plate's own black box.
-    private func readoutView(px: CGFloat, s: CGFloat) -> some View {
-        Text("\(Int(model.hull))/\(Int(model.maxHull)) hp")
-            .font(GameFont.font(.terminal, size: 10 * s))
-            .foregroundColor(terminalGreen)
-            .minimumScaleFactor(0.5)
-            .lineLimit(1)
-            .frame(width: (Self.readout.width - 8) * px, height: Self.readout.height * px)
-            .position(x: Self.readout.midX * px, y: Self.readout.midY * px)
-    }
-
-    /// The plate's own buttons as the taps: BUY under the items screen, the
-    /// four repair amounts and the total repair.
-    private func buttonTaps(px: CGFloat) -> some View {
-        Group {
-            Button {
+            artButton(Self.buyButton, px: px) {
                 model.buy(selected)
-            } label: {
-                Color.clear.contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
-            .frame(width: Self.buyButton.width * px, height: Self.buyButton.height * px)
-            .position(x: Self.buyButton.midX * px, y: Self.buyButton.midY * px)
+            .frame(maxWidth: .infinity, alignment: .center)
+        }
+        .frame(maxHeight: .infinity, alignment: .top)
+    }
 
-            ForEach(0..<Self.repairButtons.count, id: \.self) { index in
-                let button = Self.repairButtons[index]
-                Button {
-                    model.repairHull(dollars: button.dollars)
-                } label: {
-                    Color.clear.contentShape(Rectangle())
+    /// The Current Hull label, the hull gauge filled to the hull's level, the
+    /// black hull box and the repair buttons at their own size, down the
+    /// right of the panel.
+    private func hullColumn(px: CGFloat, s: CGFloat) -> some View {
+        VStack(spacing: 10 * s) {
+            Text("Current Hull")
+                .font(GameFont.font(.hud, size: 12 * s))
+                .foregroundColor(.white)
+                .shadow(color: .black.opacity(0.6), radius: 1, x: 0, y: 1)
+                .frame(maxWidth: .infinity, alignment: .center)
+            HullGaugeView(fraction: model.hullFraction)
+                .frame(height: 26 * s)
+            Text("\(Int(model.hull))/\(Int(model.maxHull)) hp")
+                .font(GameFont.font(.terminal, size: 12 * s))
+                .foregroundColor(terminalGreen)
+                .minimumScaleFactor(0.5)
+                .lineLimit(1)
+                .frame(maxWidth: .infinity)
+                .frame(height: 28 * s)
+                .background(RoundedRectangle(cornerRadius: 5, style: .continuous)
+                    .fill(Color.black.opacity(0.92)))
+                .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous)
+                    .stroke(Color(white: 0.45), lineWidth: 2))
+
+            HStack(spacing: 0) {
+                artButton(Self.repairButtons[0].rect, px: px) {
+                    model.repairHull(dollars: Self.repairButtons[0].dollars)
                 }
-                .buttonStyle(.plain)
-                .frame(width: button.rect.width * px, height: button.rect.height * px)
-                .position(x: button.rect.midX * px, y: button.rect.midY * px)
+                Spacer(minLength: 0)
+                artButton(Self.repairButtons[1].rect, px: px) {
+                    model.repairHull(dollars: Self.repairButtons[1].dollars)
+                }
             }
-
-            Button {
+            HStack(spacing: 0) {
+                artButton(Self.repairButtons[2].rect, px: px) {
+                    model.repairHull(dollars: Self.repairButtons[2].dollars)
+                }
+                Spacer(minLength: 0)
+                artButton(Self.repairButtons[3].rect, px: px) {
+                    model.repairHull(dollars: Self.repairButtons[3].dollars)
+                }
+            }
+            artButton(Self.totalRepairButton, px: px) {
                 model.totalRepair()
-            } label: {
-                Color.clear.contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
-            .frame(width: Self.totalRepairButton.width * px,
-                   height: Self.totalRepairButton.height * px)
-            .position(x: Self.totalRepairButton.midX * px,
-                      y: Self.totalRepairButton.midY * px)
+        }
+        .frame(width: Self.totalRepairButton.width * px)
+    }
+
+    /// One of the plate's own buttons, at its own pixels, tappable.
+    private func artButton(_ rect: CGRect, px: CGFloat,
+                           action: @escaping () -> Void) -> some View {
+        let width = rect.width * px
+        let height = rect.height * px
+        return Button(action: action) {
+            Group {
+                if let image = PixelArtFactory.croppedImage(Self.art, rect) {
+                    Image(uiImage: image)
+                        .resizable()
+                        .interpolation(.none)
+                        .frame(width: width, height: height)
+                } else {
+                    Color.clear.frame(width: width, height: height)
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// The original's hull gauge: a dark bar with metal caps and the green fill.
+private struct HullGaugeView: View {
+    let fraction: Double
+
+    var body: some View {
+        GeometryReader { geo in
+            let w = geo.size.width
+            let h = geo.size.height
+            let cap = h * 0.5
+            let tube = max(6, w - cap * 2)
+            let fill = CGFloat(min(1, max(0, fraction)))
+
+            ZStack {
+                Capsule()
+                    .fill(Color(red: 0.03, green: 0.03, blue: 0.03))
+                    .frame(width: tube, height: h * 0.7)
+                    .overlay(Capsule()
+                        .stroke(Color(white: 0.45), lineWidth: 2)
+                        .frame(width: tube, height: h * 0.7))
+                Capsule()
+                    .fill(terminalGreen)
+                    .frame(width: max(h * 0.4, (tube - h * 0.4) * fill), height: h * 0.44)
+                HStack(spacing: 0) {
+                    Capsule().fill(Color(white: 0.52)).frame(width: cap, height: h)
+                    Spacer(minLength: 0)
+                    Capsule().fill(Color(white: 0.52)).frame(width: cap, height: h)
+                }
+            }
+            .frame(width: w, height: h)
         }
     }
 }
