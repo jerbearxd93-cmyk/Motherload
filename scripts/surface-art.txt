@@ -3,7 +3,7 @@
 
 [processor]
 frame = video-review/newer/frame_3-15.jpg
-left = 143
+left = 146
 top = 268
 right = 515
 bottom = 508
