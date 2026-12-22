@@ -644,6 +644,7 @@ final class GameScene: SKScene {
             model.input.direction = .zero
             stopLoops()
         }
+        updateBossWake()
 
         refreshTiles()
         updateCamera(dt)
@@ -2032,6 +2033,20 @@ final class GameScene: SKScene {
     }
 
     // MARK: - Boss
+
+    /// The guardian's wake rumble rolls through its intro and dies away as
+    /// the fight begins; it falls silent when an overlay covers the hall.
+    private func updateBossWake() {
+        let covered = model.showingMenu || model.showingIntro || model.isModalPresented
+        guard !covered, boss != nil, bossAction == .intro else {
+            AudioEngine.shared.setBossWake(0)
+            return
+        }
+        let progress = min(1, max(0, bossActionTime / BossClip.intro))
+        let rise = min(1, progress / 0.2)
+        let fall = max(0, 1 - progress)
+        AudioEngine.shared.setBossWake(Float(rise * fall * fall))
+    }
 
     private func updateBoss(_ dt: Double) {
         let podRow = World.row(forY: podNode.position.y)

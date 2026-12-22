@@ -75,6 +75,11 @@ final class AudioEngine: ObservableObject {
     private var loopPlayers: [LoopSound: AVAudioPlayerNode] = [:]
     private var loopBuffers: [LoopSound: AVAudioPCMBuffer] = [:]
     private var activeLoops: Set<LoopSound> = []
+    /// The low rumble that rolls under the boss music as the guardian wakes:
+    /// its own looping player, rendered buffer and how loudly it plays.
+    private let wakePlayer = AVAudioPlayerNode()
+    private var wakeBuffer: AVAudioPCMBuffer?
+    private var wakeLevel: Float = 0
     private var fxPlayers: [AVAudioPlayerNode] = []
     private var fxBuffers: [Sound: AVAudioPCMBuffer] = [:]
     private var fxCursor = 0
@@ -125,6 +130,9 @@ final class AudioEngine: ObservableObject {
             player.volume = 0.85
             fxPlayers.append(player)
         }
+        engine.attach(wakePlayer)
+        engine.connect(wakePlayer, to: engine.mainMixerNode, format: format)
+        wakePlayer.volume = 0
         engine.prepare()
         startEngine()
     }
@@ -137,6 +145,11 @@ final class AudioEngine: ObservableObject {
             for player in loopPlayers.values {
                 scheduleLoop(on: player)
                 player.play()
+            }
+            if let buffer = wakeBuffer {
+                wakePlayer.scheduleBuffer(buffer, at: nil, options: .loops,
+                                           completionHandler: nil)
+                wakePlayer.play()
             }
             for player in fxPlayers { player.play() }
         } catch {
@@ -168,6 +181,7 @@ final class AudioEngine: ObservableObject {
     }
 
     private func applySoundMute() {
+        wakePlayer.volume = isSoundMuted ? 0 : wakeLevel * soundGain
         if isSoundMuted {
             for player in loopPlayers.values { player.volume = 0 }
             for player in loopFilePlayers.values { player.volume = 0 }
@@ -261,6 +275,17 @@ final class AudioEngine: ObservableObject {
 
     func stopAllLoops() {
         for loop in LoopSound.allCases { stopLoop(loop) }
+    }
+
+    /// Sets how loudly the guardian's wake rumble rolls: 0 silences it and 1
+    /// is full, scaled by the sounds' mute switch and their slider. The
+    /// scene drives it through the intro and back to 0 when the fight begins
+    /// or an overlay covers the hall.
+    func setBossWake(_ level: Float) {
+        let wanted = max(0, min(1, level))
+        if wanted > 0.001 { startEngine() }
+        wakeLevel = wanted
+        wakePlayer.volume = isSoundMuted ? 0 : wakeLevel * soundGain * 0.6
     }
 
     func handleBackgrounding() {
@@ -534,6 +559,18 @@ final class AudioEngine: ObservableObject {
             let tone: Double = sin(2.0 * Double.pi * 1_900.0 * t) * 0.35
             let envelope: Double = pow(1.0 - progress, 2.0)
             return Float((click + tone) * envelope * 0.6)
+        }
+
+        // The guardian's wake: a low, slow rumble of two deep tones beating
+        // under a rough growl, rolling without a seam as it loops.
+        let wakeDuration: Double = 1.2
+        wakeBuffer = makeBuffer(duration: wakeDuration) { t in
+            let roll: Double = 0.62 + 0.38 * sin(2.0 * Double.pi * 2.0 * t / wakeDuration + 0.7)
+            let deep: Double = sin(2.0 * Double.pi * 40.0 * t) * 0.55
+                + sin(2.0 * Double.pi * 55.0 * t) * 0.3
+            let rough: Double = sin(2.0 * Double.pi * 120.0 * t)
+                * sin(2.0 * Double.pi * 80.0 * t) * 0.22
+            return Float((deep + rough) * roll * 0.85)
         }
     }
 
