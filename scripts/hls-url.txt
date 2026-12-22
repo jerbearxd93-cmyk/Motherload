@@ -1,3 +1,3 @@
-https://deuqpmn4rs7j5.cloudfront.net/6b293fb2d97da8f17300c05c/assets/6b2a10cbd94cb58631df0216/hlses/playlist.m3u8?grant=1797923084.6dd2cdf257c087a1a5816c25bc98dd4b8e51e02faa96da1209157ee9f1e2a409
-# First line is the signed stream read by the frames workflows: the 8 s
-# ScreenRecording_12-22-2026 00-53-43_1.mov on the Motherload index.
+https://deuqpmn4rs7j5.cloudfront.net/6b293fb2d97da8f17300c05c/assets/6b29d12378d5485cdc3b1198/hlses/playlist.m3u8?grant=1797923084.fcaa107f245fd05c56e76fef83d8b6bd3f280571154d0713d8c41cc57f5dddd6
+# First line is the signed stream read by the frames workflows: the 1133 s
+# YTSave.to_YouTube_Media_MoscM3bZldo_Motherload-Gameplay_002_720p.mp4.
