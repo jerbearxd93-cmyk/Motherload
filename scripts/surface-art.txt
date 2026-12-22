@@ -58,11 +58,11 @@ scale = 1.24
 # either side of the antenna so the tall aerial stays whole.
 [save_probe]
 frame = video-review/newer/frame_1-21.jpg
-left = 378
+left = 360
 top = 0
 right = 530
 bottom = 256
 key_top = 256
 key = yes
 trim = yes
-erase = 280:0:460:117
+erase = 280:0:460:100; 466:0:490:97; 476:0:530:10
