@@ -111,6 +111,7 @@ struct RootView: View {
             updateMusic()
         }
         .onChange(of: model.activeBuilding?.rawValue) { _ in updateMusic() }
+        .onChange(of: model.activeTransmission?.id) { _ in updateMusic() }
         .onChange(of: model.showingMenu) { _ in updateMusic() }
         .onChange(of: model.bossActive) { _ in updateMusic() }
         .onChange(of: model.showingVictory) { _ in updateMusic() }
@@ -129,6 +130,10 @@ struct RootView: View {
         } else {
             AudioEngine.shared.setMusic(.level)
         }
+        // The intercom and the shop panels lower the music while they cover
+        // the mine, so their sounds read clearly over it.
+        AudioEngine.shared.duckMusic(model.activeTransmission != nil
+            || model.activeBuilding != nil)
     }
 }
 

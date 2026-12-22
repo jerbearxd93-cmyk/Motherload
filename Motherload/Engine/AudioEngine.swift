@@ -64,6 +64,7 @@ final class AudioEngine: ObservableObject {
     // The original game's sound files, played when they are bundled.
     private var musicPlayer: AVAudioPlayer?
     private var currentTrack: SoundTrack?
+    private var musicDucked = false
     private var loopFilePlayers: [LoopSound: AVAudioPlayer] = [:]
     private var fxFilePlayers: [String: [AVAudioPlayer]] = [:]
     private var fxFileCursor: [String: Int] = [:]
@@ -133,7 +134,7 @@ final class AudioEngine: ObservableObject {
     }
 
     private func applyMute() {
-        musicPlayer?.volume = isMuted ? 0 : AudioEngine.musicVolume
+        musicPlayer?.volume = isMuted ? 0 : musicLevel
         if isMuted {
             for player in loopPlayers.values { player.volume = 0 }
             for player in loopFilePlayers.values { player.volume = 0 }
@@ -180,10 +181,23 @@ final class AudioEngine: ObservableObject {
         guard let track, let url = AudioEngine.fileURL(track.rawValue),
               let player = try? AVAudioPlayer(contentsOf: url) else { return }
         player.numberOfLoops = -1
-        player.volume = isMuted ? 0 : AudioEngine.musicVolume
+        player.volume = isMuted ? 0 : musicLevel
         player.prepareToPlay()
         player.play()
         musicPlayer = player
+    }
+
+    /// Lowers the music to about a third of its volume while the radio
+    /// intercom or a shop panel covers the mine, and brings it back up after.
+    func duckMusic(_ ducked: Bool) {
+        guard ducked != musicDucked else { return }
+        musicDucked = ducked
+        musicPlayer?.setVolume(isMuted ? 0 : musicLevel, fadeDuration: 0.15)
+    }
+
+    /// How loud the music plays: a third of its usual level while ducked.
+    private var musicLevel: Float {
+        musicDucked ? AudioEngine.musicVolume / 3 : AudioEngine.musicVolume
     }
 
     func startLoop(_ loop: LoopSound, volume: Float? = nil) {
