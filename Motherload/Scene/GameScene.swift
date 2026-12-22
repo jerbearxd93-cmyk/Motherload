@@ -46,6 +46,10 @@ final class GameScene: SKScene {
     private var drillingLoop = false
     private var thrustingLoop = false
     private var lowFuelTimer: Double = 0
+    /// The pod's exhaust while it flies: how long until the next puff, and
+    /// which way it last faced so a turn back the other way puffs once.
+    private var exhaustTimer: Double = 0
+    private var exhaustSide: Int = 0
     private var telemetryTimer: Double = 0
     private var autosaveDirty = false
     private var lastTime: TimeInterval = 0
@@ -781,6 +785,8 @@ final class GameScene: SKScene {
 
         podFacing += (facing - podFacing) * min(1, step * 10)
         podNode.zRotation = podFacing
+        // Which way the pod's nose is turned, for the puff when it turns round.
+        let heading: CGFloat = drilling ? drillDir.dx : (abs(input.dx) > 0.2 ? input.dx : 0)
 
         // Movement against the grid.
         let (moved, landing) = sweep(podNode.position,
@@ -798,6 +804,7 @@ final class GameScene: SKScene {
         }
 
         flameNode.isHidden = !thrusting || podArtHasFlame
+        updateExhaust(dt: dt, thrusting: thrusting, drilling: drilling, heading: heading)
         setDrillLoop(drilling)
         setThrustLoop(thrusting)
         if drilling {
@@ -1427,6 +1434,72 @@ final class GameScene: SKScene {
                                         SKAction.group([fall, fade]),
                                         SKAction.removeFromParent()]))
         }
+    }
+
+    /// The original's exhaust: while the pod thrusts up, slips sideways or
+    /// hovers it blows a steady stream of small green puffs out of its rear,
+    /// each drifting a short way and fading; a single puff marks a turn to
+    /// face the other way, and nothing comes out while it falls or cuts rock.
+    private func updateExhaust(dt: Double, thrusting: Bool, drilling: Bool, heading: CGFloat) {
+        // Turning round to face the other way puffs once.
+        let side = heading > 0.2 ? 1 : (heading < -0.2 ? -1 : 0)
+        if side != 0 {
+            if exhaustSide != 0, side != exhaustSide {
+                spawnExhaustPuff(intensity: 0.8)
+            }
+            exhaustSide = side
+        }
+
+        guard !drilling else {
+            exhaustTimer = 0
+            return
+        }
+        let flyingSideways = !grounded && abs(velocity.dx) > 40
+        let falling = !thrusting && velocity.dy < -20
+        let hovering = !grounded && !thrusting && !falling && !flyingSideways
+            && abs(velocity.dy) < 30
+        guard thrusting || flyingSideways || hovering else {
+            exhaustTimer = 0
+            return
+        }
+        exhaustTimer -= dt
+        guard exhaustTimer <= 0 else { return }
+        exhaustTimer = 0.04
+        // The puffs are smaller and fainter when the pod only slips sideways
+        // or hangs in the air.
+        spawnExhaustPuff(intensity: thrusting ? 1 : 0.5, sideways: flyingSideways)
+    }
+
+    /// One green exhaust puff from the pod's rear: behind it when it slips
+    /// sideways, under its thruster when it climbs or hangs.
+    private func spawnExhaustPuff(intensity: CGFloat, sideways: Bool = false) {
+        let size = 7 + 4 * intensity
+        let puff = SKSpriteNode(texture: PixelArtFactory.smoke(),
+                                size: CGSize(width: size, height: size))
+        puff.color = UIColor(red: 0.52, green: 0.95, blue: 0.55, alpha: 1)
+        puff.colorBlendFactor = 0.7
+        puff.alpha = 0.35 + 0.45 * intensity
+        puff.zPosition = 29
+
+        var origin = CGPoint(x: podNode.position.x + CGFloat.random(in: -3...3),
+                             y: podNode.position.y - 14)
+        var drift = CGVector(dx: CGFloat.random(in: -5...5),
+                             dy: -CGFloat.random(in: 12...20))
+        if sideways, abs(velocity.dx) > 30 {
+            let back: CGFloat = velocity.dx > 0 ? -1 : 1
+            origin = CGPoint(x: podNode.position.x + back * 15,
+                             y: podNode.position.y + CGFloat.random(in: -4...4))
+            drift = CGVector(dx: back * CGFloat.random(in: 12...20),
+                             dy: CGFloat.random(in: -6...2))
+        }
+        puff.position = origin
+        worldNode.addChild(puff)
+
+        let travel = SKAction.moveBy(x: drift.dx, y: drift.dy, duration: 0.32)
+        let fade = SKAction.fadeOut(withDuration: 0.32)
+        let grow = SKAction.scale(to: 1.35, duration: 0.32)
+        puff.run(SKAction.sequence([SKAction.group([travel, fade, grow]),
+                                    SKAction.removeFromParent()]))
     }
 
     private func floatingText(_ text: String, at point: CGPoint, color: UIColor) {
