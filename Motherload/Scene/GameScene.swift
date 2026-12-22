@@ -130,12 +130,20 @@ final class GameScene: SKScene {
     /// The mother ship and the spot it parks at above the mine.
     private var shipNode: SKSpriteNode?
     private var shipPark = CGPoint.zero
-    /// The floating save device in the middle of the surface, near the spot
-    /// the mother ship drops the pod: it saves the run when the pod pulls up
-    /// alongside it.
+    /// The floating save device high over the middle of the surface, near the
+    /// spot the mother ship drops the pod: it saves the run when the pod pulls
+    /// up beside it at the probe's own height.
     private var saveDeviceNode: SKNode?
     private var saveDevicePark = CGPoint.zero
     private var saveDeviceTime: Double = 0
+    /// How tall the save probe stands over its spot, so the pod has to pull
+    /// up to the probe's own height to save and not pass under it.
+    private var saveDeviceSpan: CGFloat = 0
+    /// The flash of the probe's blue lens as it writes the save: how long it
+    /// still shines, how long it started at, and the lens's own glow.
+    private var saveFlashTime: Double = 0
+    private let saveFlashLength: Double = 0.5
+    private var saveLensNode: SKSpriteNode?
     /// True once the pod has been away from the device, so it saves on the
     /// way back to it and not every moment it rests beside it.
     private var saveDeviceReady = false
@@ -269,13 +277,13 @@ final class GameScene: SKScene {
         shipNode = ship
     }
 
-    /// The newer video's save probe hovering in the middle of the surface
-    /// beside the drop-off: a round metal buoy with a blue lens, a small
+    /// The newer video's save probe hovering high over the middle of the
+    /// surface beside the drop-off: a round metal buoy with a blue lens, a small
     /// pedestal, a dish arm and a tall antenna reaching up toward the top of
     /// the screen. It saves the run when the pod pulls up beside it.
     private func buildSaveDevice() {
         let ground = World.yTop(forRow: World.surfaceRow)
-        saveDevicePark = CGPoint(x: World.widthPoints / 2, y: ground + tile * 6.0)
+        saveDevicePark = CGPoint(x: World.widthPoints / 2, y: ground + tile * 10.0)
         let device = SKNode()
         device.position = saveDevicePark
         device.zPosition = 6
@@ -290,6 +298,12 @@ final class GameScene: SKScene {
             let picture = SKSpriteNode(texture: texture, size: size)
             picture.anchorPoint = CGPoint(x: 0.5, y: 0)
             device.addChild(picture)
+            saveDeviceSpan = size.height
+            // The blue lens sits at (54, 155) in the probe's 132x241 pixels.
+            addSaveLens(to: device,
+                        at: CGPoint(x: (54.0 / 132.0 - 0.5) * size.width,
+                                     y: (1.0 - 155.0 / 241.0) * size.height),
+                        side: 34 * tile / 52)
             worldNode.addChild(device)
             saveDeviceNode = device
             return
@@ -403,17 +417,46 @@ final class GameScene: SKScene {
         glow.name = "saveGlow"
         device.addChild(glow)
 
+        saveDeviceSpan = radius + tile * 2.0 + 4
+        addSaveLens(to: device, at: .zero, side: radius * 0.95)
         worldNode.addChild(device)
         saveDeviceNode = device
     }
 
-    /// Bobs the save device over its spot and pulses its glow.
+    /// Adds the soft blue glow over the probe's lens: it shines quietly as
+    /// the lens's usual light and flashes bright as the save is written.
+    private func addSaveLens(to device: SKNode, at point: CGPoint, side: CGFloat) {
+        let lens = SKSpriteNode(texture: PixelArtFactory.glow(),
+                                 size: CGSize(width: side, height: side))
+        lens.name = "saveLens"
+        lens.color = UIColor(red: 0.62, green: 0.84, blue: 1.0, alpha: 1)
+        lens.colorBlendFactor = 1
+        lens.alpha = 0.25
+        lens.position = point
+        lens.zPosition = 1
+        device.addChild(lens)
+        saveLensNode = lens
+    }
+
+    /// Bobs the save device over its spot, pulses its glow and flashes the
+    /// lens bright for a moment when it writes the save.
     private func updateSaveDevice(_ dt: Double) {
         guard let device = saveDeviceNode else { return }
         saveDeviceTime += dt
         device.position.y = saveDevicePark.y + CGFloat(sin(saveDeviceTime * 2.0)) * 3
         if let glow = device.childNode(withName: "saveGlow") {
             glow.alpha = CGFloat(0.55 + 0.35 * sin(saveDeviceTime * 4.0))
+        }
+        if let lens = saveLensNode {
+            if saveFlashTime > 0 {
+                saveFlashTime = max(0, saveFlashTime - dt)
+                let t = CGFloat(saveFlashTime / saveFlashLength)
+                lens.alpha = 0.25 + 0.65 * t * t
+                lens.setScale(1 + 0.35 * t)
+            } else {
+                lens.alpha = 0.22 + 0.08 * CGFloat(0.5 + 0.5 * sin(saveDeviceTime * 3.0))
+                lens.setScale(1)
+            }
         }
     }
 
@@ -1862,20 +1905,27 @@ final class GameScene: SKScene {
         model.setNearBuilding(nearBuilding(atSurface: atSurface, x: position.x))
         model.checkTransmission(depth: depth)
 
-        // The save probe in the middle of the surface saves the run when the
-        // pod pulls up beside it; it arms again once the pod leaves it.
+        // The save probe high over the surface saves the run when the pod
+        // pulls up beside it at the probe's own height, and not as it passes
+        // below it; it arms again once the pod leaves it.
         let deviceReach = abs(position.x - saveDevicePark.x)
-        let deviceLift = abs(position.y - saveDevicePark.y)
-        if atSurface, deviceReach < tile * 1.8, deviceLift < tile * 6.2 {
+        let deviceLift = position.y - saveDevicePark.y
+        if atSurface, deviceReach < tile * 1.8,
+           deviceLift > -tile * 1.0, deviceLift < saveDeviceSpan + tile * 1.0 {
             if saveDeviceReady {
                 saveDeviceReady = false
                 model.storeWorld(seed: world.seed, mined: world.minedList)
                 model.saveAtDevice()
+                // The probe's lens flashes bright as it records the run.
+                if !model.isModalPresented {
+                    saveFlashTime = saveFlashLength
+                }
                 spawnBurst(at: podNode.position,
                            color: UIColor(red: 0.36, green: 0.95, blue: 0.40, alpha: 1),
                            count: 8, speed: 70)
             }
-        } else if !atSurface || deviceReach > tile * 2.6 {
+        } else if !atSurface || deviceReach > tile * 2.6
+                    || deviceLift < -tile * 2 || deviceLift > saveDeviceSpan + tile * 2 {
             saveDeviceReady = true
         }
 
