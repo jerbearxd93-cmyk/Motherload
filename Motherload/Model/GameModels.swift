@@ -552,13 +552,15 @@ enum BuildingKind: String, Codable, CaseIterable, Identifiable {
     }
 
     /// Column of the building on the surface, at the original game's shops:
-    /// the fuel station on the left, then the processor, junk shop and upgrader.
+    /// the fuel station and the processor pair on the left, the junk shop and
+    /// the upgrader pair on the right, each pair close enough to see both at
+    /// once.
     var column: CGFloat {
         switch self {
-        case .fuelStation: return 4
-        case .mineralProcessor: return 11.5
-        case .junkShop: return 23.5
-        case .upgradeShop: return 31
+        case .fuelStation: return 5
+        case .mineralProcessor: return 10.5
+        case .junkShop: return 24.5
+        case .upgradeShop: return 30
         }
     }
 }

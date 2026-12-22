@@ -28,6 +28,10 @@ final class GameScene: SKScene {
     private var dayTime: Double = 0
 
     private let tile = World.tile
+    /// How far the camera zooms into the mine: the pod, the tiles and the
+    /// surface buildings are drawn a third larger than their own points, so
+    /// everything is easier to see in detail.
+    private let cameraZoom: CGFloat = 1.3
     private var velocity = CGVector.zero
     private var grounded = false
     private var drillTarget: Int?
@@ -137,6 +141,7 @@ final class GameScene: SKScene {
         addChild(worldNode)
         addChild(cameraNode)
         camera = cameraNode
+        cameraNode.setScale(cameraZoom)
         buildBackdrop()
         buildSurface()
         buildSky()
@@ -1448,8 +1453,8 @@ final class GameScene: SKScene {
         position.x += (target.x - position.x) * blend
         position.y += (target.y - position.y) * blend
 
-        let halfW = size.width / 2
-        let halfH = size.height / 2
+        let halfW = size.width / 2 / cameraZoom
+        let halfH = size.height / 2 / cameraZoom
         let minX = halfW
         let maxX = World.widthPoints - halfW
         if maxX >= minX {

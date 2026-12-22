@@ -226,6 +226,10 @@ private struct ShopFrame<Header: View, Content: View>: View {
     private let onClose: () -> Void
     private let header: (CGSize, CGFloat) -> Header
     private let content: (CGSize, CGFloat) -> Content
+    /// A header the panel draws itself, in place of the art's title band:
+    /// given the screen scale it answers the height it needs. Nil keeps the
+    /// band cropped from the art.
+    private let drawnHeader: ((CGFloat) -> CGFloat)?
     @State private var shown = false
 
     init(art: String, titleBand: CGRect, closeAt: CGPoint, onClose: @escaping () -> Void,
@@ -234,6 +238,7 @@ private struct ShopFrame<Header: View, Content: View>: View {
         self.titleBand = titleBand
         self.closeAt = closeAt
         self.onClose = onClose
+        self.drawnHeader = nil
         self.header = { _, _ in EmptyView() }
         self.content = content
     }
@@ -245,6 +250,20 @@ private struct ShopFrame<Header: View, Content: View>: View {
         self.titleBand = titleBand
         self.closeAt = closeAt
         self.onClose = onClose
+        self.drawnHeader = nil
+        self.header = header
+        self.content = content
+    }
+
+    init(art: String, closeAt: CGPoint, onClose: @escaping () -> Void,
+         headerHeight: @escaping (CGFloat) -> CGFloat,
+         @ViewBuilder header: @escaping (CGSize, CGFloat) -> Header,
+         @ViewBuilder content: @escaping (CGSize, CGFloat) -> Content) {
+        self.art = art
+        self.titleBand = .zero
+        self.closeAt = closeAt
+        self.onClose = onClose
+        self.drawnHeader = headerHeight
         self.header = header
         self.content = content
     }
@@ -254,20 +273,21 @@ private struct ShopFrame<Header: View, Content: View>: View {
             ShopMetalBackground()
             GeometryReader { geo in
                 let s = geo.size.width / 390
-                let band = PixelArtFactory.croppedImage(art, titleBand)
-                let headerHeight = band.map { geo.size.width * $0.size.height / $0.size.width } ?? 36 * s
+                let band = drawnHeader == nil
+                    ? PixelArtFactory.croppedImage(art, titleBand) : nil
+                let headerHeight = drawnHeader?(s)
+                    ?? band.map { geo.size.width * $0.size.height / $0.size.width }
+                    ?? 36 * s
                 VStack(spacing: 0) {
-                    if let band {
-                        ZStack {
+                    ZStack {
+                        if let band {
                             Image(uiImage: band)
                                 .resizable()
                                 .frame(width: geo.size.width, height: headerHeight)
-                            header(CGSize(width: geo.size.width, height: headerHeight), s)
                         }
-                        .frame(width: geo.size.width, height: headerHeight)
-                    } else {
-                        Color.clear.frame(height: headerHeight)
+                        header(CGSize(width: geo.size.width, height: headerHeight), s)
                     }
+                    .frame(width: geo.size.width, height: headerHeight)
                     content(CGSize(width: geo.size.width, height: geo.size.height - headerHeight), s)
                         .frame(width: geo.size.width, height: geo.size.height - headerHeight)
                 }
@@ -326,10 +346,10 @@ struct FuelShopPanel: View {
 
             VStack(spacing: 8 * s) {
                 HStack(spacing: 8 * s) {
-                    terminal("Current Fuel", size: 18 * s)
+                    terminal("Current Fuel", size: 24 * s)
                     Spacer()
                     if let message = model.statusMessage {
-                        terminal(message, size: 13 * s, weight: .regular)
+                        terminal(message, size: 17 * s, weight: .regular)
                     }
                 }
                 .padding(.horizontal, 18 * s)
@@ -344,16 +364,16 @@ struct FuelShopPanel: View {
                         .frame(height: rowHeight)
                     VStack(alignment: .leading, spacing: 10 * s) {
                         Text("\(Int(model.fuel)) L")
-                            .font(GameFont.font(.terminal, size: 22 * s))
+                            .font(GameFont.font(.terminal, size: 28 * s))
                             .foregroundColor(terminalGreen)
                             .minimumScaleFactor(0.5)
                             .lineLimit(1)
-                            .frame(width: 124 * s, height: 46 * s)
+                            .frame(width: 142 * s, height: 54 * s)
                             .background(RoundedRectangle(cornerRadius: 6, style: .continuous)
                                 .fill(Color.black.opacity(0.9)))
                             .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous)
                                 .stroke(Color(white: 0.48), lineWidth: 2))
-                        terminal("of \(Int(model.maxFuel)) L", size: 14 * s, weight: .regular)
+                        terminal("of \(Int(model.maxFuel)) L", size: 18 * s, weight: .regular)
                     }
                     Spacer(minLength: 0)
                 }
@@ -479,20 +499,20 @@ struct SellShopPanel: View {
                         VStack(alignment: .leading, spacing: 10 * s) {
                             if lines.isEmpty {
                                 Spacer()
-                                terminal("The cargo bay is empty.", size: 18 * s)
+                                terminal("The cargo bay is empty.", size: 24 * s)
                                     .frame(maxWidth: .infinity, alignment: .center)
                                 Spacer()
                             } else {
                                 ScrollView(.vertical, showsIndicators: false) {
-                                    VStack(alignment: .leading, spacing: 10 * s) {
+                                    VStack(alignment: .leading, spacing: 12 * s) {
                                         ForEach(lines) { line in
                                             HStack(spacing: 8 * s) {
                                                 BundledPicture(name: "cargo_\(line.ore.rawValue)")
-                                                    .frame(width: 30 * s, height: 30 * s)
-                                                terminal(line.ore.displayName, size: 15 * s)
+                                                    .frame(width: 32 * s, height: 32 * s)
+                                                terminal(line.ore.displayName, size: 17 * s)
                                                 Spacer(minLength: 0)
                                                 terminal("\(line.count) × $\(line.ore.value) = $\((line.ore.value * line.count).formatted())",
-                                                         size: 15 * s)
+                                                         size: 17 * s)
                                             }
                                         }
                                     }
@@ -505,31 +525,31 @@ struct SellShopPanel: View {
                                     let total = model.sellCargo()
                                     if total > 0 { sold = total }
                                 } label: {
-                                    terminal("[SELL ALL]", size: 18 * s)
+                                    terminal("[SELL ALL]", size: 23 * s)
                                         .opacity(model.cargoValue() > 0 ? 1 : 0.4)
                                         .contentShape(Rectangle())
                                 }
                                 .buttonStyle(.plain)
                                 .disabled(model.cargoValue() == 0)
                                 Spacer(minLength: 0)
-                                terminal("$\(model.cargoValue().formatted())", size: 22 * s)
+                                terminal("$\(model.cargoValue().formatted())", size: 28 * s)
                             }
                         }
-                        .padding(26 * s)
+                        .padding(22 * s)
 
                         // "Sold all minerals for $480" with the original's OK.
                         if let total = sold {
                             VStack(spacing: 10 * s) {
-                                terminal("Sold all\nminerals for\n$\(total)", size: 18 * s)
+                                terminal("Sold all\nminerals for\n$\(total)", size: 23 * s)
                                     .multilineTextAlignment(.center)
                                     .lineLimit(4)
                                 Button {
                                     sold = nil
                                 } label: {
                                     Text("OK")
-                                        .font(GameFont.font(.terminal, size: 17 * s))
+                                        .font(GameFont.font(.terminal, size: 21 * s))
                                         .foregroundColor(terminalAmber)
-                                        .frame(width: 96 * s, height: 40 * s)
+                                        .frame(width: 110 * s, height: 46 * s)
                                         .background(RoundedRectangle(cornerRadius: 5, style: .continuous)
                                             .fill(Color(red: 0.16, green: 0.42, blue: 0.20)))
                                         .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous)
@@ -573,9 +593,9 @@ struct JunkShopPanel: View {
                                     selected = item
                                 } label: {
                                     HStack(spacing: 8 * s) {
-                                        terminal(item.displayName, size: 16 * s)
+                                        terminal(item.displayName, size: 20 * s)
                                         Spacer(minLength: 0)
-                                        terminal("×\(model.count(item))", size: 16 * s)
+                                        terminal("×\(model.count(item))", size: 20 * s)
                                     }
                                     .padding(.horizontal, 10 * s)
                                     .padding(.vertical, 6 * s)
@@ -590,7 +610,7 @@ struct JunkShopPanel: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     Spacer(minLength: 0)
-                    terminal("\(selected.displayName) · $\(selected.price.formatted())", size: 15 * s)
+                    terminal("\(selected.displayName) · $\(selected.price.formatted())", size: 19 * s)
                         .padding(.vertical, 8 * s)
                 }
                 .padding(20 * s)
@@ -607,10 +627,10 @@ struct JunkShopPanel: View {
                 .frame(width: 150 * s, height: 54 * s)
 
                 HStack(spacing: 8 * s) {
-                    terminal("Current Hull", size: 15 * s)
+                    terminal("Current Hull", size: 19 * s)
                     Spacer(minLength: 0)
                     if let message = model.statusMessage {
-                        terminal(message, size: 12 * s, weight: .regular)
+                        terminal(message, size: 16 * s, weight: .regular)
                     }
                 }
                 .padding(.horizontal, 8 * s)
@@ -619,11 +639,11 @@ struct JunkShopPanel: View {
                     HullGaugeView(fraction: model.hullFraction)
                         .frame(height: 40 * s)
                     Text("\(Int(model.hull)) / \(Int(model.maxHull)) hp")
-                        .font(GameFont.font(.terminal, size: 14 * s))
+                        .font(GameFont.font(.terminal, size: 18 * s))
                         .foregroundColor(terminalGreen)
                         .minimumScaleFactor(0.6)
                         .lineLimit(1)
-                        .frame(width: 106 * s, height: 32 * s)
+                        .frame(width: 124 * s, height: 38 * s)
                         .background(RoundedRectangle(cornerRadius: 5, style: .continuous)
                             .fill(Color.black.opacity(0.9)))
                         .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous)
@@ -713,34 +733,36 @@ struct UpgradeShopPanel: View {
 
     private static let art = "shop_upgrades"
 
+    /// The header's pieces in the art's own pixels: the LCD between its gears,
+    /// the AutoBuy logo, the LCD's dark window, and the seven category buttons.
+    private static let lcdCrop = CGRect(x: 34, y: 12, width: 180, height: 38)
+    private static let lcdWindow = CGRect(x: 65, y: 22, width: 121, height: 22)
+    private static let logoCrop = CGRect(x: 212, y: 6, width: 268, height: 90)
+    private static let buttonCrops: [CGRect] = [
+        CGRect(x: 34, y: 58, width: 25, height: 24),
+        CGRect(x: 60, y: 58, width: 25, height: 24),
+        CGRect(x: 86, y: 58, width: 25, height: 24),
+        CGRect(x: 113, y: 58, width: 25, height: 24),
+        CGRect(x: 139, y: 58, width: 25, height: 24),
+        CGRect(x: 165, y: 58, width: 25, height: 24),
+        CGRect(x: 192, y: 58, width: 33, height: 24),
+    ]
+    /// Heights of the header's two rows, in points at the base screen width.
+    private static let lcdHeight: CGFloat = 38
+    private static let buttonHeight: CGFloat = 40
+
+    /// The header holds the LCD row, the row of category buttons and their
+    /// padding.
+    private static func headerHeight(_ s: CGFloat) -> CGFloat {
+        (8 + lcdHeight + 8 + buttonHeight + 6) * s
+    }
+
     var body: some View {
         ShopFrame(art: Self.art,
-                  titleBand: CGRect(x: 0, y: 0, width: 492, height: 100),
-                  closeAt: CGPoint(x: 0.956, y: 0.215),
-                  onClose: onClose) { headerSize, s in
-            let w = headerSize.width
-            let band = headerSize.height
-            // The LCD shows the category being browsed.
-            terminal(category?.displayName.uppercased() ?? " ", size: 12 * s)
-                .frame(width: w * (121.0 / 492.0), height: band * (23.0 / 100.0))
-                .position(x: w * (125.5 / 492.0), y: band * (32.5 / 100.0))
-            // The row of category buttons under it.
-            ForEach(UpgradeCategory.allCases, id: \.self) { item in
-                let index = UpgradeCategory.allCases.firstIndex(of: item) ?? 0
-                Button {
-                    category = item
-                    selected = nil
-                } label: {
-                    RoundedRectangle(cornerRadius: 4, style: .continuous)
-                        .stroke(terminalGreen.opacity(category == item ? 0.95 : 0.001), lineWidth: 2)
-                        .frame(width: w * (181.0 / 492.0) / 6 - 2,
-                               height: band * (44.0 / 100.0))
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .position(x: w * (24.0 + (CGFloat(index) + 0.5) * 181.0 / 6.0) / 492.0,
-                          y: band * 0.735)
-            }
+                  closeAt: CGPoint(x: 0.955, y: 0.27),
+                  onClose: onClose,
+                  headerHeight: Self.headerHeight) { headerSize, s in
+            upgradesHeader(headerSize.width, s)
         } content: { size, s in
             let w = size.width
             let h = size.height
@@ -758,20 +780,81 @@ struct UpgradeShopPanel: View {
         }
     }
 
+    /// The AutoBuy 2000's own header laid out for the phone: the LCD with
+    /// its display and the logo on top, then the seven category buttons at a
+    /// size a thumb can hit.
+    private func upgradesHeader(_ width: CGFloat, _ s: CGFloat) -> some View {
+        VStack(spacing: 8 * s) {
+            HStack(alignment: .center, spacing: 8 * s) {
+                lcdView(s)
+                Spacer(minLength: 0)
+                let logoHeight = 34 * s
+                ArtPicture(name: Self.art, rect: Self.logoCrop)
+                    .frame(width: Self.logoCrop.width / Self.logoCrop.height * logoHeight,
+                           height: logoHeight)
+            }
+            .padding(.trailing, 34 * s)
+
+            HStack(spacing: 3 * s) {
+                ForEach(UpgradeCategory.allCases, id: \.self) { item in
+                    let index = UpgradeCategory.allCases.firstIndex(of: item) ?? 0
+                    let crop = Self.buttonCrops[min(index, Self.buttonCrops.count - 1)]
+                    let height = Self.buttonHeight * s
+                    Button {
+                        category = item
+                        selected = nil
+                    } label: {
+                        ArtPicture(name: Self.art, rect: crop)
+                            .frame(width: crop.width / crop.height * height, height: height)
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 4 * s, style: .continuous)
+                                    .stroke(terminalGreen.opacity(category == item ? 0.95 : 0.001),
+                                            lineWidth: 2.5 * s)
+                            )
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+        .padding(.horizontal, 12 * s)
+        .padding(.top, 8 * s)
+        .frame(width: width, height: Self.headerHeight(s), alignment: .top)
+    }
+
+    /// The LCD between its gears, with the category being browsed written in
+    /// its window.
+    private func lcdView(_ s: CGFloat) -> some View {
+        let crop = Self.lcdCrop
+        let height = Self.lcdHeight * s
+        let scale = height / crop.height
+        let width = crop.width * scale
+        let window = Self.lcdWindow
+        return ZStack {
+            ArtPicture(name: Self.art, rect: crop)
+                .frame(width: width, height: height)
+            terminal(category?.displayName.uppercased() ?? " ", size: 15 * s)
+                .frame(width: window.width * scale * 0.96, height: window.height * scale)
+                .position(x: (window.midX - crop.minX) * scale,
+                          y: (window.midY - crop.minY) * scale)
+        }
+        .frame(width: width, height: height)
+    }
+
     private func welcomeScreen(_ s: CGFloat) -> some View {
-        VStack(alignment: .leading, spacing: 14 * s) {
+        VStack(alignment: .leading, spacing: 16 * s) {
             Text("Welcome to the upgrades shop!")
-                .font(GameFont.font(.terminal, size: 20 * s))
+                .font(GameFont.font(.terminal, size: 26 * s))
                 .foregroundColor(terminalGreen)
                 .minimumScaleFactor(0.6)
                 .lineLimit(2)
             Text("If you're looking to enhance your digging machine, you've come to the right place! Use the buttons above to browse the different upgrade categories.")
-                .font(GameFont.font(.terminal, size: 15 * s))
+                .font(GameFont.font(.terminal, size: 19 * s))
                 .foregroundColor(terminalGreen)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .padding(26 * s)
+        .padding(22 * s)
     }
 
     private func categoryScreen(_ category: UpgradeCategory, width: CGFloat, height: CGFloat,
@@ -786,17 +869,17 @@ struct UpgradeShopPanel: View {
                 BundledPicture(name: "upgrade_\(category.rawValue)_\(fitted)")
                     .frame(width: 68 * s, height: 68 * s)
                 VStack(alignment: .leading, spacing: 4 * s) {
-                    terminal("CURRENT", size: 13 * s)
-                    terminal(category.name(forTier: fitted), size: 16 * s)
-                    terminal(category.formattedValue(tier: fitted), size: 14 * s, weight: .regular)
+                    terminal("CURRENT", size: 16 * s)
+                    terminal(category.name(forTier: fitted), size: 20 * s)
+                    terminal(category.formattedValue(tier: fitted), size: 18 * s, weight: .regular)
                 }
                 Spacer(minLength: 0)
             }
 
             // The parts this category can still fit.
-            terminal("AVAILABLE UPGRADES:", size: 13 * s)
+            terminal("AVAILABLE UPGRADES:", size: 16 * s)
             if options.isEmpty {
-                terminal("Nothing left to buy here.", size: 15 * s, weight: .regular)
+                terminal("Nothing left to buy here.", size: 19 * s, weight: .regular)
             } else {
                 LazyVGrid(columns: columns, spacing: 10 * s) {
                     ForEach(options, id: \.self) { option in
@@ -827,9 +910,9 @@ struct UpgradeShopPanel: View {
             if let option = selected, options.contains(option) {
                 HStack(alignment: .center, spacing: 10 * s) {
                     VStack(alignment: .leading, spacing: 3 * s) {
-                        terminal(category.name(forTier: option), size: 16 * s)
+                        terminal(category.name(forTier: option), size: 20 * s)
                         terminal("\(category.formattedValue(tier: option)) · $\(category.price(forTier: option).formatted())",
-                                 size: 14 * s, weight: .regular)
+                                 size: 18 * s, weight: .regular)
                     }
                     Spacer(minLength: 0)
                     Button {
@@ -837,9 +920,9 @@ struct UpgradeShopPanel: View {
                         selected = nil
                     } label: {
                         Text("PURCHASE")
-                            .font(GameFont.font(.terminal, size: 15 * s))
+                            .font(GameFont.font(.terminal, size: 19 * s))
                             .foregroundColor(terminalAmber)
-                            .frame(width: 122 * s, height: 44 * s)
+                            .frame(width: 140 * s, height: 50 * s)
                             .background(RoundedRectangle(cornerRadius: 6, style: .continuous)
                                 .fill(Color(red: 0.34, green: 0.12, blue: 0.10)))
                             .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous)
@@ -848,14 +931,14 @@ struct UpgradeShopPanel: View {
                     .buttonStyle(.plain)
                 }
             } else if !options.isEmpty {
-                terminal("Pick an upgrade above.", size: 14 * s, weight: .regular)
+                terminal("Pick an upgrade above.", size: 18 * s, weight: .regular)
             }
 
             if let message = model.statusMessage {
-                terminal(message, size: 13 * s, weight: .regular)
+                terminal(message, size: 16 * s, weight: .regular)
             }
         }
-        .padding(24 * s)
+        .padding(22 * s)
         .frame(width: width, height: height, alignment: .topLeading)
     }
 }
