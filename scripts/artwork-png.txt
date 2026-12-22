@@ -1,0 +1,4 @@
+# Push a change here to convert the two uploaded photos again:
+# artwork/source/icon_source.png (2048 square) into .freemilk/icon.png at
+# 1024 square, and artwork/source/home_screen_source.png (1344x2918) into
+# Motherload/Art/home_art.png at 760x1650 for the home screen.

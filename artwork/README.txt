@@ -17,3 +17,15 @@ To draw more (or redraw these), run the workflow by hand from the Actions tab
 and give it a prompt and a name, or push a change to
 scripts/nano-banana-tries.txt. It needs a CLOUDFLARE_API_TOKEN repository
 secret with Workers AI access; the account ID is set in the workflow.
+
+## Uploaded photos
+
+artwork/source/icon_source.png (2048x2048) and
+artwork/source/home_screen_source.png (1344x2918) are the two photos from the
+user's imgur album (https://imgur.com/a/khDmkQ8). The "Convert the artwork
+photos" workflow turns them into the pictures the app uses:
+
+- .freemilk/icon.png — the icon at 1024x1024 PNG (the app icon and feed icon)
+- Motherload/Art/home_art.png — the home screen at 760x1650 PNG
+
+Push a change to scripts/artwork-png.txt to convert them again.

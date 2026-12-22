@@ -530,6 +530,16 @@ struct MenuView: View {
     private let gold = Color(red: 0.98, green: 0.82, blue: 0.38)
 
     var body: some View {
+        if let art = PixelArtFactory.bundledImage("home_art") {
+            HomeArt(art: art)
+        } else {
+            drawn
+        }
+    }
+
+    /// The home screen drawn in code, used when the home art is not in the
+    /// bundle.
+    private var drawn: some View {
         GeometryReader { geo in
             let width = geo.size.width
             let height = geo.size.height
@@ -634,6 +644,82 @@ struct MenuView: View {
     private var version: String {
         let short = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.1"
         return "v\(short)"
+    }
+}
+
+/// The home screen photo: the gold MOTHERLOAD logo, the drill pod in its cave
+/// and the metal menu panel, with tap areas over the buttons the picture
+/// carries.
+private struct HomeArt: View {
+    let art: UIImage
+    @EnvironmentObject var model: GameViewModel
+
+    var body: some View {
+        GeometryReader { geo in
+            let size = geo.size
+            let artSize = art.size
+            let scale = max(size.width / artSize.width, size.height / artSize.height)
+            let drawnWidth = artSize.width * scale
+            let drawnHeight = artSize.height * scale
+            let originX = (size.width - drawnWidth) / 2
+            let originY = (size.height - drawnHeight) / 2
+
+            ZStack(alignment: .topLeading) {
+                Image(uiImage: art)
+                    .resizable()
+                    .interpolation(.high)
+                    .scaledToFill()
+                    .frame(width: size.width, height: size.height)
+                    .clipped()
+
+                // Tap areas over the buttons the picture carries, given in the
+                // picture's own 760x1650 pixels.
+                zone(CGRect(x: 155, y: 893, width: 476, height: 82),
+                     scale: scale, origin: CGPoint(x: originX, y: originY)) {
+                    model.startNewGame()
+                }
+                if model.hasSavedGame {
+                    zone(CGRect(x: 155, y: 1003, width: 476, height: 78),
+                         scale: scale, origin: CGPoint(x: originX, y: originY)) {
+                        model.beginGame()
+                    }
+                }
+                zone(CGRect(x: 155, y: 1107, width: 476, height: 76),
+                     scale: scale, origin: CGPoint(x: originX, y: originY)) {
+                    model.showingHelp = true
+                }
+                zone(CGRect(x: 155, y: 1204, width: 476, height: 76),
+                     scale: scale, origin: CGPoint(x: originX, y: originY)) {
+                    model.showingOptions = true
+                }
+                zone(CGRect(x: 38, y: 1438, width: 172, height: 52),
+                     scale: scale, origin: CGPoint(x: originX, y: originY)) {
+                    model.flash("Motherload — a recreation of XGen Studios' mining game")
+                }
+                zone(CGRect(x: 502, y: 1438, width: 146, height: 52),
+                     scale: scale, origin: CGPoint(x: originX, y: originY)) {
+                    model.flash("No runs recorded yet — dig deep and set a record")
+                }
+
+                if model.hasSavedGame {
+                    Text("BEST: \(Int(model.save.maxDepth).formatted()) FT · $\(model.save.totalEarned.formatted())")
+                        .font(GameFont.font(.terminal, size: 11))
+                        .foregroundColor(Color(red: 0.42, green: 1.0, blue: 0.55))
+                        .padding(.top, 12)
+                        .padding(.leading, 12)
+                }
+            }
+        }
+        .ignoresSafeArea()
+    }
+
+    private func zone(_ rect: CGRect, scale: CGFloat, origin: CGPoint,
+                      action: @escaping () -> Void) -> some View {
+        Color.clear
+            .frame(width: rect.width * scale, height: rect.height * scale)
+            .contentShape(Rectangle())
+            .onTapGesture(perform: action)
+            .position(x: origin.x + rect.midX * scale, y: origin.y + rect.midY * scale)
     }
 }
 
