@@ -656,8 +656,27 @@ enum PixelArtFactory {
         ],
     ]
 
-    /// Footprint of a building in tiles, matching the original tile grid.
+    /// The surface pictures cut from the newer gameplay video, when they are
+    /// bundled: the fuel station is a whole sculpted building on its pad with
+    /// its FUEL plate on its posts, rather than the classic tile grid.
+    private static let surfacePictures: [BuildingKind: String] = [
+        .fuelStation: "fuel_station",
+    ]
+
+    /// Pixels of one tile in the newer video's frames: the pictures cut from
+    /// them are drawn at the size the classic tiles are, so the buildings
+    /// stand in the world beside the pod as the video's do.
+    private static let pictureTilePixels: CGFloat = 52
+
+    /// Footprint of a building in tiles, matching the original tile grid, or
+    /// the newer picture's own size where one is bundled.
     static func buildingTiles(_ kind: BuildingKind) -> CGSize {
+        if let name = surfacePictures[kind], let image = bundledImage(name) {
+            let width = image.size.width * image.scale
+            let height = image.size.height * image.scale
+            return CGSize(width: width / pictureTilePixels,
+                          height: height / pictureTilePixels)
+        }
         guard let rows = shopLayouts[kind], let first = rows.first else {
             return CGSize(width: 2, height: 2)
         }
@@ -669,12 +688,18 @@ enum PixelArtFactory {
         if let cached = cache[name] { return cached }
 
         let texture: SKTexture
-        if let composed = composedBuilding(kind) {
+        var filtering: SKTextureFilteringMode = .nearest
+        if let picture = surfacePictures[kind], let image = bundledImage(picture) {
+            texture = SKTexture(image: image)
+            // The cut pictures are smooth renders, so they read best with
+            // linear filtering rather than nearest-neighbour steps.
+            filtering = .linear
+        } else if let composed = composedBuilding(kind) {
             texture = composed
         } else {
             texture = render(pixels: 32) { ctx, n in drawBuilding(ctx, n, kind) }
         }
-        texture.filteringMode = .nearest
+        texture.filteringMode = filtering
         cache[name] = texture
         return texture
     }
