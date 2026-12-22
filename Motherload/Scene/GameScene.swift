@@ -269,6 +269,21 @@ final class GameScene: SKScene {
         device.position = saveDevicePark
         device.zPosition = 6
 
+        // The probe cut from the newer video's frames stands in for the drawn
+        // shape, at the same tile scale as the surface buildings.
+        if let image = PixelArtFactory.bundledImage("save_probe") {
+            let texture = SKTexture(image: image)
+            texture.filteringMode = .linear
+            let size = CGSize(width: image.size.width * tile / 52,
+                              height: image.size.height * tile / 52)
+            let picture = SKSpriteNode(texture: texture, size: size)
+            picture.anchorPoint = CGPoint(x: 0.5, y: 0)
+            device.addChild(picture)
+            worldNode.addChild(device)
+            saveDeviceNode = device
+            return
+        }
+
         let metal = UIColor(red: 0.55, green: 0.58, blue: 0.60, alpha: 1)
         let metalDark = UIColor(red: 0.31, green: 0.33, blue: 0.35, alpha: 1)
         let metalLight = UIColor(red: 0.76, green: 0.78, blue: 0.80, alpha: 1)
