@@ -1,0 +1,47 @@
+name: Fuel station art from the newer video
+
+# Crops the newer fuel station (the building on its concrete pad with the FUEL
+# plate on its posts and the pump) out of a frame of the newer gameplay video
+# with the dark green sky keyed out, and installs it as bundled art. Run by
+# pushing a change to scripts/fuel-art.txt, which holds the frame and the box.
+on:
+  push:
+    paths:
+      - "scripts/fuel-art.txt"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: fuel-art
+  cancel-in-progress: false
+
+jobs:
+  fuel:
+    name: Crop the newer fuel station art
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Install Pillow
+        run: |
+          python3 -m pip install --quiet --break-system-packages pillow
+
+      - name: Crop the station
+        run: python3 scripts/crop_fuel_station.py
+
+      - name: Commit the art
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add video-review/newer Motherload/Art
+          if git diff --cached --quiet; then
+            echo "Nothing new"
+          else
+            git commit -m "Crop the newer fuel station from the gameplay video"
+            git push
+          fi
