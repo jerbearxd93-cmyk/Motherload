@@ -53,5 +53,10 @@ jobs:
             echo "Nothing new"
           else
             git commit -m "Grab surface frames from the newer Motherload gameplay video"
-            git push
+            for try in 1 2 3 4 5; do
+              if git pull --rebase && git push; then
+                break
+              fi
+              sleep 5
+            done
           fi

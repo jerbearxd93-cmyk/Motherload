@@ -1,4 +1,4 @@
 # Seconds of the newer gameplay video to grab for the surface buildings
 # and ground tiles: the surface visits around 3:15-3:32 where the other
-# shops may show, and a few other surface moments.
+# shops may show, and a few other surface moments. Grab again on any push.
 42 59 61 195 196 197 198 199 200 201 202 203 204 205 206 207 208 209 210 211 212 314 315 319 320 654 656 657
