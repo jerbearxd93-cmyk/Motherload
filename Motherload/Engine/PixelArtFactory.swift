@@ -897,6 +897,38 @@ enum PixelArtFactory {
         return texture
     }
 
+    /// The warm band along the horizon at dawn and dusk: orange at its foot
+    /// rising into pink and fading out into the sky above, drawn as a column
+    /// of bands and stretched over the horizon.
+    static func horizonWarmth() -> SKTexture {
+        if let cached = cache["horizonWarmth"] { return cached }
+        let rows = 48
+        let format = UIGraphicsImageRendererFormat.default()
+        format.scale = 1
+        format.opaque = false
+        let renderer = UIGraphicsImageRenderer(size: CGSize(width: 1, height: CGFloat(rows)),
+                                              format: format)
+        let image = renderer.image { context in
+            let cg = context.cgContext
+            cg.clear(CGRect(x: 0, y: 0, width: 1, height: CGFloat(rows)))
+            for row in 0..<rows {
+                // Row 0 is the top of the band and the last row sits on the
+                // horizon, where the orange is strongest.
+                let t = CGFloat(row) / CGFloat(rows - 1)
+                let alpha = pow(t, 1.8) * 0.62
+                let green = (112 + (152 - 112) * Double(t)) / 255
+                let blue = (158 + (70 - 158) * Double(t)) / 255
+                cg.setFillColor(UIColor(red: 1, green: CGFloat(green), blue: CGFloat(blue),
+                                        alpha: alpha).cgColor)
+                cg.fill(CGRect(x: 0, y: CGFloat(row), width: 1, height: 1))
+            }
+        }
+        let texture = SKTexture(image: image)
+        texture.filteringMode = .linear
+        cache["horizonWarmth"] = texture
+        return texture
+    }
+
     /// The sun that arcs over the mine by day, disc and rays as in the original.
     static func sun() -> SKTexture {
         texture("sun", pixels: 64) { ctx, n in

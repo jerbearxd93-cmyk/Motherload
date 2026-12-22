@@ -26,6 +26,8 @@ final class GameScene: SKScene {
     private let moonNode = SKSpriteNode()
     /// The scatter of small stars above the surface, faded in at night.
     private let starsNode = SKNode()
+    /// The warm band along the horizon as the sun rises and sets.
+    private let horizonGlowNode = SKSpriteNode()
     private let nightShade = SKSpriteNode()
     private var dayTime: Double = 0
 
@@ -692,6 +694,17 @@ final class GameScene: SKScene {
         starsNode.isHidden = true
         worldNode.addChild(starsNode)
 
+        // The warm band along the horizon behind the buildings: lit through
+        // the dawn and dusk turns and hidden through the day and the night.
+        horizonGlowNode.texture = PixelArtFactory.horizonWarmth()
+        horizonGlowNode.size = CGSize(width: World.widthPoints + 800, height: 260)
+        horizonGlowNode.anchorPoint = CGPoint(x: 0.5, y: 0)
+        horizonGlowNode.position = CGPoint(x: World.widthPoints / 2, y: horizon)
+        horizonGlowNode.zPosition = -18.7
+        horizonGlowNode.alpha = 0
+        horizonGlowNode.isHidden = true
+        worldNode.addChild(horizonGlowNode)
+
         sunNode.texture = PixelArtFactory.sun()
         sunNode.size = CGSize(width: 150, height: 150)
         sunNode.zPosition = -18
@@ -727,6 +740,11 @@ final class GameScene: SKScene {
         // The stars fade in as the sun sets and out as it rises again.
         starsNode.alpha = night
         starsNode.isHidden = night <= 0
+        // The warm horizon glows as the sun crosses the horizon at its rise
+        // and its set, fading out into the day and the night.
+        let warmth = dawnDuskAmount(cycle)
+        horizonGlowNode.alpha = warmth
+        horizonGlowNode.isHidden = warmth <= 0.001
 
         if cycle < Sky.daylight {
             let t = CGFloat(cycle / Sky.daylight)
@@ -848,6 +866,19 @@ final class GameScene: SKScene {
         if cycle < dusk + edge { return CGFloat((cycle - dusk) / edge) }
         if cycle < 1 - edge { return 1 }
         return CGFloat((1 - cycle) / edge)
+    }
+
+    /// How warm the horizon glows as the sun rises and sets: 0 through the
+    /// day and the night, rising to 1 as the sun crosses the horizon.
+    private func dawnDuskAmount(_ cycle: Double) -> CGFloat {
+        let edge: Double = 0.06
+        // The sun comes up at the start of the day and goes down at its end.
+        let rise = min(cycle, 1 - cycle)
+        let set = abs(cycle - Sky.daylight)
+        let near = min(rise, set)
+        guard near < edge else { return 0 }
+        let t = CGFloat(1 - near / edge)
+        return t * t * (3 - 2 * t)
     }
 
     private func processCommands() {
