@@ -7,7 +7,7 @@ name: Frames from the newer video (HLS)
 on:
   push:
     paths:
-      - "scripts/hls-url.txt"
+      - "scripts/frames-newer.txt"
   workflow_dispatch:
 
 permissions:
