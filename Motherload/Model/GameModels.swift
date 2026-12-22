@@ -228,6 +228,12 @@ enum OreKind: String, Codable, CaseIterable, Identifiable {
         }
     }
 
+    /// Only the rarer ores found well below the surface catch the light in
+    /// the rock: the pale glints in the walls run on these finds alone.
+    var glintsInRock: Bool {
+        depthBand.lowerBound >= 1_400 && spawnWeight <= 20
+    }
+
     var color: UIColor {
         switch self {
         case .ironium: return UIColor(red: 0.62, green: 0.55, blue: 0.48, alpha: 1)

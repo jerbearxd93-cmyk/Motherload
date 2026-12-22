@@ -73,6 +73,9 @@ final class GameScene: SKScene {
     private var fuseSparkTimer: Double = 0
     private var fuseSpark: SKNode? = nil
 
+    /// How long until the next rare ore near the pod catches the light.
+    private var oreGlintTimer: Double = 0
+
     private var bossHP: Double = Boss.health
     private var bossTime: Double = 0
     private var bossStrikeCooldown: Double = 0
@@ -634,6 +637,7 @@ final class GameScene: SKScene {
         if running {
             stepPhysics(dt)
             updateFuse(dt)
+            updateOreGlints(dt)
             updateBoss(dt)
             updateTelemetry(dt)
         } else {
@@ -1437,6 +1441,58 @@ final class GameScene: SKScene {
         fuseTime = 0
         fuseSpark?.removeFromParent()
         fuseSpark = nil
+    }
+
+    /// Now and then a rare ore near the pod catches the light: a small pale
+    /// glint on the gem that fades out, so the rarer finds read as valuable
+    /// in the rock. Nothing glints while the pod is above ground.
+    private func updateOreGlints(_ dt: Double) {
+        oreGlintTimer -= dt
+        guard oreGlintTimer <= 0 else { return }
+        oreGlintTimer = Double.random(in: 0.55...1.1)
+        guard !isAtSurface, let spot = glintSpot() else { return }
+        spawnGlint(at: spot)
+    }
+
+    /// A tile of rare ore close to the pod that can catch the light, or nil
+    /// when there is none in the rock around it.
+    private func glintSpot() -> CGPoint? {
+        let position = podNode.position
+        let podCol = World.col(forX: position.x)
+        let podRow = World.row(forY: position.y)
+        var spots: [CGPoint] = []
+        for row in (podRow - 3)...(podRow + 3) {
+            for col in (podCol - 3)...(podCol + 3) {
+                guard col >= 0, col < World.cols,
+                      row > World.surfaceRow, row < World.rows else { continue }
+                guard let ore = world.tile(col: col, row: row).ore,
+                      ore.glintsInRock else { continue }
+                let centre = tileCenter(col: col, row: row)
+                let distance = hypot(centre.x - position.x, centre.y - position.y)
+                guard distance > tile * 0.6, distance < tile * 3.4 else { continue }
+                spots.append(centre)
+            }
+        }
+        return spots.randomElement()
+    }
+
+    /// A small pale glint on a gem that fades out in a moment.
+    private func spawnGlint(at point: CGPoint) {
+        let glint = SKSpriteNode(texture: PixelArtFactory.star(),
+                                  size: CGSize(width: 12, height: 12))
+        glint.color = UIColor(red: 1, green: 0.96, blue: 0.82, alpha: 1)
+        glint.colorBlendFactor = 1
+        glint.alpha = 0
+        glint.position = CGPoint(x: point.x + CGFloat.random(in: -6...6),
+                                  y: point.y + CGFloat.random(in: -6...6))
+        glint.zPosition = 2
+        worldNode.addChild(glint)
+        let fadeIn = SKAction.fadeAlpha(to: 0.9, duration: 0.05)
+        let fadeOut = SKAction.fadeOut(withDuration: 0.3)
+        let grow = SKAction.scale(to: 1.35, duration: 0.3)
+        glint.run(SKAction.sequence([fadeIn,
+                                      SKAction.group([fadeOut, grow]),
+                                      SKAction.removeFromParent()]))
     }
 
     private func detonate(radius: CGFloat, selfDamage: Double, bossDamage: Double) {
