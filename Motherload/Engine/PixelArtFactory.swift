@@ -932,6 +932,17 @@ enum PixelArtFactory {
         }
     }
 
+    /// A small star for the night sky: a pixelled four-point sparkle that
+    /// reads as a bright point when it is drawn small.
+    static func star() -> SKTexture {
+        texture("star", pixels: 5) { ctx, n in
+            fill(ctx, 0, 0, n, n, .clear)
+            fill(ctx, 2, 0, 1, 5, .white)
+            fill(ctx, 0, 2, 5, 1, .white)
+            fill(ctx, 1, 1, 3, 3, .white)
+        }
+    }
+
     /// The top row of the mine: grass on open ground and the paved apron that
     /// the original lays under its surface buildings, or the newer video's
     /// brown soil with its grass edge and concrete pads when they are bundled.

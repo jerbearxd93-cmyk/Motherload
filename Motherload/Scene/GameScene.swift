@@ -24,6 +24,8 @@ final class GameScene: SKScene {
     private let backdropNode = SKSpriteNode()
     private let sunNode = SKSpriteNode()
     private let moonNode = SKSpriteNode()
+    /// The scatter of small stars above the surface, faded in at night.
+    private let starsNode = SKNode()
     private let nightShade = SKSpriteNode()
     private var dayTime: Double = 0
 
@@ -613,6 +615,40 @@ final class GameScene: SKScene {
         skyNode.zPosition = -19
         worldNode.addChild(skyNode)
 
+        // Small stars scattered over the sky above the horizon: hidden by
+        // day and faded in as the sun sets.
+        var seed: UInt64 = 0x5EED_57A2_5EED_57A2
+        let starWidth = World.widthPoints + 360
+        let starHeight: CGFloat = 1200
+        for _ in 0..<150 {
+            seed = seed &* 6364136223846793005 &+ 1442695040888963407
+            let fx = CGFloat((seed >> 33) & 0xFFFF) / CGFloat(0xFFFF)
+            seed = seed &* 6364136223846793005 &+ 1442695040888963407
+            let fy = CGFloat((seed >> 33) & 0xFFFF) / CGFloat(0xFFFF)
+            seed = seed &* 6364136223846793005 &+ 1442695040888963407
+            let pick = CGFloat((seed >> 33) & 0xFFFF) / CGFloat(0xFFFF)
+
+            let side: CGFloat = pick > 0.9 ? 3.2 : (pick > 0.55 ? 2.0 : 1.2)
+            let star = SKSpriteNode(texture: PixelArtFactory.star(),
+                                     size: CGSize(width: side, height: side))
+            star.alpha = 0.4 + 0.6 * pick
+            if pick > 0.85 {
+                star.color = UIColor(red: 1, green: 0.94, blue: 0.78, alpha: 1)
+            } else if pick > 0.45 {
+                star.color = UIColor(red: 0.88, green: 0.92, blue: 1, alpha: 1)
+            } else {
+                star.color = UIColor(red: 0.7, green: 0.78, blue: 0.98, alpha: 1)
+            }
+            star.colorBlendFactor = 1
+            star.position = CGPoint(x: -180 + fx * starWidth,
+                                     y: horizon + 24 + fy * (starHeight - 24))
+            starsNode.addChild(star)
+        }
+        starsNode.zPosition = -18.5
+        starsNode.alpha = 0
+        starsNode.isHidden = true
+        worldNode.addChild(starsNode)
+
         sunNode.texture = PixelArtFactory.sun()
         sunNode.size = CGSize(width: 150, height: 150)
         sunNode.zPosition = -18
@@ -645,6 +681,9 @@ final class GameScene: SKScene {
         nightShade.alpha = night * 0.38
         skyNode.color = UIColor(red: 0.30, green: 0.34, blue: 0.55, alpha: 1)
         skyNode.colorBlendFactor = night * 0.85
+        // The stars fade in as the sun sets and out as it rises again.
+        starsNode.alpha = night
+        starsNode.isHidden = night <= 0
 
         if cycle < Sky.daylight {
             let t = CGFloat(cycle / Sky.daylight)
