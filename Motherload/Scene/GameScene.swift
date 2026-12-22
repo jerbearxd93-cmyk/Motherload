@@ -81,6 +81,10 @@ final class GameScene: SKScene {
     /// has popped its CARGO FULL line, cleared once the bay has room again.
     private var cargoFullTold = false
 
+    /// True once the low hull warning has popped for the hull falling under
+    /// its warning level, cleared again once the hull is back above it.
+    private var hullLowTold = false
+
     /// How long until the next rare ore near the pod catches the light.
     private var oreGlintTimer: Double = 0
 
@@ -1991,6 +1995,23 @@ final class GameScene: SKScene {
         label.run(SKAction.sequence([SKAction.group([rise, fade]), SKAction.removeFromParent()]))
     }
 
+    /// Pops a small red HULL LOW line over the pod as the hull falls under
+    /// its warning level, lifting off and fading out.
+    private func hullLowToast() {
+        let label = SKLabelNode(fontNamed: "Menlo-Bold")
+        label.text = "HULL LOW"
+        label.fontSize = 10
+        label.fontColor = .red
+        label.horizontalAlignmentMode = .center
+        label.verticalAlignmentMode = .bottom
+        label.position = CGPoint(x: podNode.position.x, y: podNode.position.y + 28)
+        label.zPosition = 40
+        worldNode.addChild(label)
+        let rise = SKAction.moveBy(x: 0, y: 34, duration: 0.9)
+        let fade = SKAction.fadeOut(withDuration: 0.9)
+        label.run(SKAction.sequence([SKAction.group([rise, fade]), SKAction.removeFromParent()]))
+    }
+
     // MARK: - Camera
 
     private func updateCamera(_ dt: Double) {
@@ -2054,6 +2075,16 @@ final class GameScene: SKScene {
         // The cargo bay has room again: the next fill pops its line once more.
         if model.cargoWeight < model.cargoCapacity {
             cargoFullTold = false
+        }
+        // The hull falls under its warning level: the red HULL LOW line pops
+        // over the pod once each time, and not while at the surface.
+        if model.hullFraction < 0.25 {
+            if !hullLowTold, !atSurface {
+                hullLowTold = true
+                hullLowToast()
+            }
+        } else {
+            hullLowTold = false
         }
 
         // The save probe high over the surface saves the run when the pod
