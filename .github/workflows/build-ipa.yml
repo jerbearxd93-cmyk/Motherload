@@ -179,6 +179,9 @@ jobs:
       - name: Generate Feather repository feed
         run: |
           set -euo pipefail
+          # The feed's 120 px icon is the app icon, so Feather and AltStore
+          # show the same picture as the home screen.
+          sips -s format png -z 120 120 .freemilk/icon.png --out icon.png
           python3 scripts/generate_feed.py \
             --ipa "${IPA_NAME}" \
             --output "${FEED_FILE}" \
@@ -188,7 +191,6 @@ jobs:
             --release-repo "${FEED_REPO}" \
             --tag "${{ steps.meta.outputs.tag }}" \
             --feed-branch main \
-            --icon-output icon.png \
             --previous previous-feed.json
           python3 -m json.tool "${FEED_FILE}" > /dev/null
 

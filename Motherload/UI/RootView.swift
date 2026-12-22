@@ -525,145 +525,347 @@ struct OverlayCard<Content: View>: View {
 
 struct MenuView: View {
     @EnvironmentObject var model: GameViewModel
-    @State private var selection = 0
+
+    private let green = Color(red: 0.42, green: 1.0, blue: 0.55)
+    private let gold = Color(red: 0.98, green: 0.82, blue: 0.38)
 
     var body: some View {
         GeometryReader { geo in
-            let monitorWidth = min(geo.size.width * 0.66, 280)
-            let monitorHeight = monitorWidth * 142 / 215
+            let width = geo.size.width
+            let height = geo.size.height
             ZStack {
-                Color.black
-                StarField()
+                CaveBackdrop()
 
-                if let art = PixelArtFactory.bundledImage("menu_bg") {
-                    // The original's title art: the Motherload logo over the pod.
-                    Image(uiImage: art)
-                        .resizable()
-                        .scaledToFit()
-                        .frame(width: geo.size.width)
-                        .frame(width: geo.size.width, height: geo.size.height,
-                               alignment: .top)
-                        .padding(.top, geo.size.height * 0.02)
-                } else {
-                    Text("MOTHERLOAD")
-                        .font(GameFont.font(.heading, size: 40))
-                        .foregroundColor(.orange)
-                        .padding(.top, 70)
-                        .frame(width: geo.size.width, height: geo.size.height, alignment: .top)
-                }
+                VStack(spacing: 0) {
+                    Spacer(minLength: height * 0.03)
 
-                // The original's CRT monitor sits over the pod on the left, with
-                // the picked line lit by a green bar.
-                ZStack(alignment: .leading) {
-                    if let monitor = PixelArtFactory.bundledImage("menu_title") {
-                        Image(uiImage: monitor)
-                            .resizable()
-                            .scaledToFit()
-                            .frame(width: monitorWidth, height: monitorHeight)
-                    }
-                    VStack(alignment: .leading, spacing: 8) {
-                        MenuChoice("NEW GAME", selected: selection == 0) {
-                            choose(0) { model.startNewGame() }
-                        }
-                        MenuChoice("LOAD GAME", selected: selection == 1,
-                                    dimmed: !model.hasSavedGame) {
-                            choose(1) { model.beginGame() }
-                        }
-                        MenuChoice("INSTRUCTIONS", selected: selection == 2) {
-                            choose(2) { model.showingHelp = true }
+                    // The MOTHERLOAD wordmark with the version badge and the
+                    // iOS edition tag beneath it, as the home art shows them.
+                    VStack(alignment: .trailing, spacing: 4) {
+                        TitleWordmark("MOTHERLOAD", size: min(width * 0.135, 58))
+                            .frame(maxWidth: .infinity)
+                        HStack(spacing: 6) {
+                            Spacer(minLength: 0)
+                            Tag(text: version, colour: gold)
+                            Tag(text: "iOS EDITION", colour: green)
                         }
                     }
-                    .padding(.leading, monitorWidth * 0.14)
-                }
-                .frame(width: monitorWidth, height: monitorHeight)
-                .position(x: geo.size.width * 0.425, y: geo.size.height * 0.40)
+                    .padding(.horizontal, width * 0.06)
 
-                VStack(alignment: .trailing, spacing: 3) {
-                    Text(version)
                     if model.hasSavedGame {
                         Text("BEST: \(Int(model.save.maxDepth).formatted()) FT · $\(model.save.totalEarned.formatted())")
-                            .font(GameFont.font(.terminal, size: 9))
+                            .font(GameFont.font(.terminal, size: 11))
+                            .foregroundColor(green.opacity(0.9))
+                            .padding(.top, 5)
                     }
+
+                    Spacer(minLength: height * 0.015)
+
+                    // The mining pod in the middle of the cave.
+                    PodPortrait()
+                        .frame(width: min(width * 0.60, 290),
+                               height: min(width * 0.60, 290) * 0.82)
+                        .frame(maxHeight: height * 0.30)
+
+                    Spacer(minLength: height * 0.015)
+
+                    // The metal menu panel with the four destinations.
+                    VStack(spacing: 9) {
+                        MenuButton("NEW GAME", lit: true,
+                                   leading: "chevron.left.2",
+                                   trailing: "chevron.right.2") {
+                            model.startNewGame()
+                        }
+                        MenuButton("LOAD GAME", lit: false,
+                                   dimmed: !model.hasSavedGame,
+                                   trailing: "square.and.arrow.down.fill") {
+                            model.beginGame()
+                        }
+                        MenuButton("INSTRUCTIONS", lit: true,
+                                   leading: "info.square.fill") {
+                            model.showingHelp = true
+                        }
+                        MenuButton("OPTIONS & AUDIO", lit: false,
+                                   leading: "gearshape.fill",
+                                   trailing: "speaker.wave.2.fill") {
+                            model.showingOptions = true
+                        }
+                    }
+                    .padding(12)
+                    .background(
+                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            .fill(Color(red: 0.15, green: 0.14, blue: 0.13))
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            .stroke(Color(red: 0.45, green: 0.38, blue: 0.27), lineWidth: 3)
+                    )
+                    .padding(.horizontal, width * 0.08)
+
+                    Spacer(minLength: height * 0.02)
+
+                    HStack(spacing: 10) {
+                        FooterButton("CREDITS") {
+                            model.flash("Motherload — a recreation of XGen Studios' mining game")
+                        }
+                        FooterButton("LEADERBOARDS") {
+                            model.flash("No runs recorded yet — dig deep and set a record")
+                        }
+                    }
+                    .padding(.horizontal, width * 0.06)
+
+                    VStack(spacing: 2) {
+                        Text("XGEN STUDIOS")
+                            .font(GameFont.font(.heading, size: 11))
+                            .foregroundColor(Color(white: 0.52))
+                        Text("© 2026 RECREATION")
+                            .font(GameFont.font(.terminal, size: 9))
+                            .foregroundColor(Color(white: 0.44))
+                    }
+                    .padding(.top, height * 0.018)
+                    .padding(.bottom, height * 0.02)
                 }
-                .font(GameFont.font(.terminal, size: 12))
-                .foregroundColor(Color(red: 0.35, green: 0.95, blue: 0.35))
-                .padding(.trailing, 12)
-                .padding(.top, geo.size.height * 0.032)
-                .frame(width: geo.size.width, height: geo.size.height, alignment: .topTrailing)
             }
-            .frame(width: geo.size.width, height: geo.size.height)
+            .frame(width: width, height: height)
         }
         .ignoresSafeArea()
-    }
-
-    /// A tap picks a menu line; a second tap on the lit line takes it, the way
-    /// the original's cursor and Enter do.
-    private func choose(_ index: Int, action: () -> Void) {
-        if selection == index {
-            action()
-        } else {
-            selection = index
-        }
     }
 
     private var version: String {
         let short = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.1"
-        return "V\(short)"
+        return "v\(short)"
     }
 }
 
-/// The dark sky behind the title screen, filled with the original's stars.
-struct StarField: View {
+/// The home art's gold lettering with its dark bronze drop shadow.
+private struct TitleWordmark: View {
+    let text: String
+    let size: CGFloat
+
+    init(_ text: String, size: CGFloat) {
+        self.text = text
+        self.size = size
+    }
+
     var body: some View {
-        Canvas { context, size in
-            context.fill(Path(CGRect(origin: .zero, size: size)),
-                         with: .color(Color(red: 0.02, green: 0.02, blue: 0.06)))
-            for index in 0..<170 {
-                let x = CGFloat((index * 7919) % 1000) / 1000 * size.width
-                let y = CGFloat((index * 104_729) % 1000) / 1000 * size.height
-                let radius: CGFloat = index % 9 == 0 ? 1.5 : 0.8
-                let alpha: Double = index % 3 == 0 ? 0.85 : 0.45
-                let rect = CGRect(x: x, y: y, width: radius * 2, height: radius * 2)
-                context.fill(Path(ellipseIn: rect), with: .color(.white.opacity(alpha)))
+        ZStack {
+            Text(text)
+                .font(GameFont.font(.heading, size: size))
+                .foregroundColor(Color(red: 0.20, green: 0.11, blue: 0.04))
+                .offset(y: size * 0.07)
+            Text(text)
+                .font(GameFont.font(.heading, size: size))
+                .foregroundStyle(
+                    LinearGradient(colors: [Color(red: 1.0, green: 0.95, blue: 0.62),
+                                            Color(red: 0.95, green: 0.76, blue: 0.26),
+                                            Color(red: 0.66, green: 0.45, blue: 0.13)],
+                                   startPoint: .top, endPoint: .bottom)
+                )
+        }
+        .lineLimit(1)
+        .minimumScaleFactor(0.35)
+    }
+}
+
+/// A small green-edged tag, as the version and edition plates on the home art.
+private struct Tag: View {
+    let text: String
+    let colour: Color
+
+    var body: some View {
+        Text(text)
+            .font(GameFont.font(.terminal, size: 11))
+            .foregroundColor(colour)
+            .padding(.horizontal, 7)
+            .padding(.vertical, 3)
+            .background(
+                RoundedRectangle(cornerRadius: 5, style: .continuous)
+                    .fill(Color(red: 0.06, green: 0.13, blue: 0.08))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 5, style: .continuous)
+                    .stroke(colour.opacity(0.65), lineWidth: 1)
+            )
+    }
+}
+
+/// The mining pod over a warm lamp glow, in the middle of the cave.
+private struct PodPortrait: View {
+    var body: some View {
+        ZStack {
+            Circle()
+                .fill(RadialGradient(colors: [Color(red: 1.0, green: 0.72, blue: 0.28, alpha: 0.32),
+                                              Color(red: 1.0, green: 0.62, blue: 0.2, alpha: 0)],
+                                     center: .center, startRadius: 6, endRadius: 150))
+            if let image = PixelArtFactory.bundledImage("pod_0") {
+                Image(uiImage: image)
+                    .resizable()
+                    .interpolation(.none)
+                    .scaledToFit()
+            } else {
+                Image(systemName: "airplane")
+                    .font(.system(size: 76, weight: .black))
+                    .foregroundColor(Color(red: 0.85, green: 0.65, blue: 0.25))
             }
         }
-        .ignoresSafeArea()
     }
 }
 
-/// A menu line inside the original's CRT monitor, lit by a green bar when picked.
-struct MenuChoice: View {
-    private let title: String
-    private let selected: Bool
-    private let dimmed: Bool
-    private let action: () -> Void
+/// A big metal-framed button on the home art's panel: green when lit and gold
+/// otherwise, carrying the small icons the art shows beside its words.
+private struct MenuButton: View {
+    let title: String
+    let lit: Bool
+    var dimmed: Bool = false
+    var leading: String? = nil
+    var trailing: String? = nil
+    let action: () -> Void
 
-    init(_ title: String, selected: Bool = false, dimmed: Bool = false,
+    init(_ title: String, lit: Bool, dimmed: Bool = false,
+         leading: String? = nil, trailing: String? = nil,
          action: @escaping () -> Void) {
         self.title = title
-        self.selected = selected
+        self.lit = lit
         self.dimmed = dimmed
+        self.leading = leading
+        self.trailing = trailing
+        self.action = action
+    }
+
+    private var tint: Color {
+        lit ? Color(red: 0.42, green: 1.0, blue: 0.55)
+            : Color(red: 0.98, green: 0.82, blue: 0.38)
+    }
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                if let leading {
+                    Image(systemName: leading)
+                        .font(.system(size: 17, weight: .bold))
+                }
+                Spacer(minLength: 0)
+                Text(title)
+                    .font(GameFont.font(.terminal, size: 21))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+                Spacer(minLength: 0)
+                if let trailing {
+                    Image(systemName: trailing)
+                        .font(.system(size: 17, weight: .bold))
+                }
+            }
+            .foregroundColor(tint.opacity(dimmed ? 0.4 : 1))
+            .padding(.horizontal, 12)
+            .frame(maxWidth: .infinity)
+            .frame(height: 46)
+            .background(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(lit
+                        ? Color(red: 0.07, green: 0.20, blue: 0.11)
+                        : Color(red: 0.16, green: 0.13, blue: 0.07))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .stroke(tint.opacity(dimmed ? 0.3 : 0.75), lineWidth: 2)
+            )
+        }
+        .buttonStyle(PressStyle())
+        .disabled(dimmed)
+    }
+}
+
+/// The two small buttons at the foot of the home art.
+private struct FooterButton: View {
+    let title: String
+    let action: () -> Void
+
+    init(_ title: String, action: @escaping () -> Void) {
+        self.title = title
         self.action = action
     }
 
     var body: some View {
         Button(action: action) {
             Text(title)
-                .font(GameFont.font(.terminal, size: 14))
-                .foregroundColor(selected
-                    ? Color(red: 0.04, green: 0.22, blue: 0.08)
-                    : Color(red: 0.35, green: 0.95, blue: 0.35).opacity(dimmed ? 0.35 : 1))
-                .padding(.horizontal, 5)
-                .padding(.vertical, 3)
+                .font(GameFont.font(.terminal, size: 13))
+                .foregroundColor(Color(white: 0.86))
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+                .padding(.horizontal, 10)
+                .frame(maxWidth: .infinity)
+                .frame(height: 36)
                 .background(
-                    RoundedRectangle(cornerRadius: 3, style: .continuous)
-                        .fill(selected
-                            ? Color(red: 0.35, green: 0.95, blue: 0.35)
-                            : Color.clear)
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(Color(red: 0.17, green: 0.17, blue: 0.17))
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .stroke(Color(white: 0.4), lineWidth: 1.5)
                 )
         }
-        .buttonStyle(.plain)
-        .disabled(dimmed)
+        .buttonStyle(PressStyle())
+    }
+}
+
+/// A button sinks and dims a touch while held, so picking a menu line reads.
+private struct PressStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.96 : 1)
+            .opacity(configuration.isPressed ? 0.82 : 1)
+            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
+    }
+}
+
+/// The rock cave behind the home art: brown stone, warm hanging lamps and a
+/// few gem crystals glinting in its walls.
+private struct CaveBackdrop: View {
+    var body: some View {
+        GeometryReader { geo in
+            ZStack {
+                LinearGradient(colors: [Color(red: 0.16, green: 0.10, blue: 0.06),
+                                        Color(red: 0.07, green: 0.05, blue: 0.03)],
+                               startPoint: .top, endPoint: .bottom)
+                ForEach(0..<7, id: \.self) { index in
+                    let x = CGFloat(index) / 6
+                    let y = CGFloat((index * 37) % 10) / 10
+                    let colours: [Color] = [
+                        Color(red: 0.2, green: 0.8, blue: 0.45),
+                        Color(red: 0.95, green: 0.78, blue: 0.25),
+                        Color(red: 0.35, green: 0.62, blue: 0.95),
+                        Color(red: 0.9, green: 0.3, blue: 0.3),
+                    ]
+                    Diamond()
+                        .fill(colours[index % colours.count].opacity(0.7))
+                        .frame(width: 20 + CGFloat(index % 3) * 8,
+                               height: 26 + CGFloat(index % 3) * 10)
+                        .position(x: geo.size.width * (index % 2 == 0 ? 0.08 : 0.92),
+                                  y: geo.size.height * (0.24 + y * 0.6))
+                }
+                ForEach([0.25, 0.75], id: \.self) { spot in
+                    Circle()
+                        .fill(RadialGradient(colors: [Color(red: 1.0, green: 0.85, blue: 0.55, alpha: 0.32),
+                                                      Color(red: 1.0, green: 0.7, blue: 0.3, alpha: 0)],
+                                             center: .center, startRadius: 2, endRadius: 110))
+                        .frame(width: 220, height: 220)
+                        .position(x: geo.size.width * spot, y: geo.size.height * 0.08)
+                }
+            }
+        }
+        .ignoresSafeArea()
+    }
+}
+
+private struct Diamond: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        path.move(to: CGPoint(x: rect.midX, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.midY))
+        path.addLine(to: CGPoint(x: rect.midX, y: rect.maxY))
+        path.addLine(to: CGPoint(x: rect.minX, y: rect.midY))
+        path.closeSubpath()
+        return path
     }
 }
 
