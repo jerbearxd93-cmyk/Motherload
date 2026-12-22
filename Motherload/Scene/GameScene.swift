@@ -126,7 +126,6 @@ final class GameScene: SKScene {
         let seed = model.save.worldSeed == 0 ? MineWorld.newSeed() : model.save.worldSeed
         self.world = MineWorld(seed: seed, mined: model.save.minedTiles)
         super.init(size: size)
-        model.attachWorld(world)
     }
 
     required init?(coder aDecoder: NSCoder) {
@@ -423,7 +422,6 @@ final class GameScene: SKScene {
         warpRunning = false
         world = MineWorld(seed: MineWorld.newSeed(), mined: [])
         model.storeWorld(seed: world.seed, mined: [])
-        model.attachWorld(world)
         placePodAtSurface()
         autosaveDirty = false
     }
@@ -1497,7 +1495,6 @@ final class GameScene: SKScene {
         let atSurface = isAtSurface
         let depth = World.feet(forY: position.y)
         model.updateDepth(depth, atSurface: atSurface)
-        model.updatePod(col: World.col(forX: position.x), row: World.row(forY: position.y))
         model.setNearBuilding(nearBuilding(atSurface: atSurface, x: position.x))
         model.checkTransmission(depth: depth)
 

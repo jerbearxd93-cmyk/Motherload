@@ -86,10 +86,6 @@ struct RootView: View {
                 PauseView()
                     .transition(.asymmetric(insertion: .identity, removal: .opacity))
             }
-            if model.showingMap {
-                MineMapView()
-                    .transition(.asymmetric(insertion: .identity, removal: .opacity))
-            }
         }
         .fullScreenCover(item: $model.activeBuilding) { kind in
             ShopOverlay(kind: kind) {
@@ -199,12 +195,6 @@ struct HUDView: View {
                         }
                         .buttonStyle(.plain)
                     }
-                    Button {
-                        model.showingMap = true
-                    } label: {
-                        HudIcon("MAP", systemImage: "map.fill")
-                    }
-                    .buttonStyle(.plain)
                     if model.isAtSurface {
                         Text("MORE SHOPS >>")
                             .font(GameFont.font(.hud, size: 9))
