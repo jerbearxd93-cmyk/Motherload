@@ -458,8 +458,15 @@ struct SellShopPanel: View {
     @EnvironmentObject var model: GameViewModel
     let onClose: () -> Void
     @State private var sold: Int? = nil
+    @State private var shown = false
 
     private static let art = "shop_sell"
+    /// The plate's own size, in its pixels.
+    private static let artSize = CGSize(width: 533, height: 398)
+    /// The plate's screen where the ore table is laid out, in its pixels.
+    private static let screen = CGRect(x: 61, y: 61, width: 409, height: 290)
+    /// The red close box painted on the plate's top corner.
+    private static let closeCentre = CGPoint(x: 488, y: 23)
 
     private struct Line: Identifiable {
         let ore: OreKind
@@ -476,88 +483,145 @@ struct SellShopPanel: View {
     }
 
     var body: some View {
-        ShopFrame(art: Self.art,
-                  titleBand: CGRect(x: 0, y: 0, width: 533, height: 52),
-                  closeAt: CGPoint(x: 0.917, y: 0.413),
-                  onClose: onClose) { size, s in
-            let w = size.width
-            let h = size.height
-            NineSlice(name: Self.art,
-                      rect: CGRect(x: 54, y: 54, width: 422, height: 301),
-                      cap: 22)
-                .frame(width: w - 16 * s, height: h - 10 * s)
-                .overlay {
-                    ZStack {
-                        VStack(alignment: .leading, spacing: 10 * s) {
-                            if lines.isEmpty {
-                                Spacer()
-                                terminal("The cargo bay is empty.", size: 24 * s)
-                                    .frame(maxWidth: .infinity, alignment: .center)
-                                Spacer()
-                            } else {
-                                ScrollView(.vertical, showsIndicators: false) {
-                                    VStack(alignment: .leading, spacing: 12 * s) {
-                                        ForEach(lines) { line in
-                                            HStack(spacing: 8 * s) {
-                                                BundledPicture(name: "cargo_\(line.ore.rawValue)")
-                                                    .frame(width: 32 * s, height: 32 * s)
-                                                terminal(line.ore.displayName, size: 17 * s)
-                                                Spacer(minLength: 0)
-                                                terminal("\(line.count) × $\(line.ore.value) = $\((line.ore.value * line.count).formatted())",
-                                                         size: 17 * s)
-                                            }
-                                        }
-                                    }
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                }
-                                Spacer(minLength: 0)
-                            }
-                            HStack(spacing: 10 * s) {
-                                Button {
-                                    let total = model.sellCargo()
-                                    if total > 0 { sold = total }
-                                } label: {
-                                    terminal("[SELL ALL]", size: 23 * s)
-                                        .opacity(model.cargoValue() > 0 ? 1 : 0.4)
-                                        .contentShape(Rectangle())
-                                }
-                                .buttonStyle(.plain)
-                                .disabled(model.cargoValue() == 0)
-                                Spacer(minLength: 0)
-                                terminal("$\(model.cargoValue().formatted())", size: 28 * s)
-                            }
-                        }
-                        .padding(22 * s)
+        ZStack {
+            ShopMetalBackground()
+            GeometryReader { geo in
+                let s = geo.size.width / 390
+                let plateWidth = geo.size.width
+                let plateHeight = plateWidth * Self.artSize.height / Self.artSize.width
+                let px = plateWidth / Self.artSize.width
+                let tableWidth = (Self.screen.width - 26) * px
+                let tableHeight = (Self.screen.height - 26) * px
 
-                        // "Sold all minerals for $480" with the original's OK.
+                VStack(spacing: 0) {
+                    ZStack(alignment: .topLeading) {
+                        if let plate = PixelArtFactory.bundledImage(Self.art) {
+                            Image(uiImage: plate)
+                                .resizable()
+                                .frame(width: plateWidth, height: plateHeight)
+                        }
+                        oreTable(s: s)
+                            .frame(width: tableWidth, height: tableHeight)
+                            .position(x: Self.screen.midX * px, y: Self.screen.midY * px)
                         if let total = sold {
-                            VStack(spacing: 10 * s) {
-                                terminal("Sold all\nminerals for\n$\(total)", size: 23 * s)
-                                    .multilineTextAlignment(.center)
-                                    .lineLimit(4)
-                                Button {
-                                    sold = nil
-                                } label: {
-                                    Text("OK")
-                                        .font(GameFont.font(.terminal, size: 21 * s))
-                                        .foregroundColor(terminalAmber)
-                                        .frame(width: 110 * s, height: 46 * s)
-                                        .background(RoundedRectangle(cornerRadius: 5, style: .continuous)
-                                            .fill(Color(red: 0.16, green: 0.42, blue: 0.20)))
-                                        .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous)
-                                            .stroke(Color.black.opacity(0.8), lineWidth: 1.5))
+                            soldDialog(total: total, s: s)
+                                .position(x: Self.screen.midX * px, y: Self.screen.midY * px)
+                        }
+                        CloseBox(size: 34 * s, action: onClose)
+                            .position(x: Self.closeCentre.x * px, y: Self.closeCentre.y * px)
+                    }
+                    .frame(width: plateWidth, height: plateHeight)
+                    Spacer(minLength: 0)
+                }
+            }
+        }
+        .scaleEffect(shown ? 1 : 0.92)
+        .opacity(shown ? 1 : 0)
+        .onAppear {
+            withAnimation(.spring(response: 0.32, dampingFraction: 0.8)) {
+                shown = true
+            }
+        }
+    }
+
+    /// The ore table the original lays out in the screen: a header row of
+    /// Cargo Bay, Qty., Value and Total Value, a row for each ore, and the
+    /// cargo total under Total Value beside the tappable [SELL ALL].
+    private func oreTable(s: CGFloat) -> some View {
+        let gap = 6 * s
+        let qtyWidth = 28 * s
+        let valueWidth = 46 * s
+        let totalWidth = 86 * s
+
+        return VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: gap) {
+                terminal("Cargo Bay", size: 12 * s)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                terminal("Qty.", size: 12 * s)
+                    .frame(width: qtyWidth, alignment: .trailing)
+                terminal("Value", size: 12 * s)
+                    .frame(width: valueWidth, alignment: .trailing)
+                terminal("Total Value", size: 12 * s)
+                    .frame(width: totalWidth, alignment: .trailing)
+            }
+            Rectangle()
+                .fill(terminalGreen.opacity(0.35))
+                .frame(height: 1)
+                .padding(.vertical, 5 * s)
+
+            if lines.isEmpty {
+                Spacer(minLength: 0)
+                terminal("The cargo bay is empty.", size: 17 * s)
+                    .frame(maxWidth: .infinity, alignment: .center)
+                Spacer(minLength: 0)
+            } else {
+                ScrollView(.vertical, showsIndicators: false) {
+                    VStack(alignment: .leading, spacing: 6 * s) {
+                        ForEach(lines) { line in
+                            HStack(spacing: gap) {
+                                HStack(spacing: 4 * s) {
+                                    BundledPicture(name: "cargo_\(line.ore.rawValue)")
+                                        .frame(width: 20 * s, height: 20 * s)
+                                    terminal(line.ore.displayName, size: 13 * s)
                                 }
-                                .buttonStyle(.plain)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                terminal("\(line.count)", size: 13 * s)
+                                    .frame(width: qtyWidth, alignment: .trailing)
+                                terminal("$\(line.ore.value)", size: 13 * s)
+                                    .frame(width: valueWidth, alignment: .trailing)
+                                terminal("$\((line.ore.value * line.count).formatted())", size: 13 * s)
+                                    .frame(width: totalWidth, alignment: .trailing)
                             }
-                            .padding(20 * s)
-                            .background(RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                .fill(Color(red: 0.10, green: 0.13, blue: 0.10)))
-                            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                .stroke(Color(white: 0.45), lineWidth: 2))
                         }
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
+                Spacer(minLength: 0)
+            }
+
+            HStack(spacing: gap) {
+                Button {
+                    let total = model.sellCargo()
+                    if total > 0 { sold = total }
+                } label: {
+                    terminal("[SELL ALL]", size: 17 * s)
+                        .opacity(model.cargoValue() > 0 ? 1 : 0.4)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(model.cargoValue() == 0)
+                Spacer(minLength: 0)
+                terminal("$\(model.cargoValue().formatted())", size: 17 * s)
+                    .frame(width: totalWidth, alignment: .trailing)
+            }
         }
+    }
+
+    /// "Sold all minerals for $480" with the original's OK.
+    private func soldDialog(total: Int, s: CGFloat) -> some View {
+        VStack(spacing: 10 * s) {
+            terminal("Sold all\nminerals for\n$\(total)", size: 21 * s)
+                .multilineTextAlignment(.center)
+                .lineLimit(4)
+            Button {
+                sold = nil
+            } label: {
+                Text("OK")
+                    .font(GameFont.font(.terminal, size: 19 * s))
+                    .foregroundColor(terminalAmber)
+                    .frame(width: 100 * s, height: 42 * s)
+                    .background(RoundedRectangle(cornerRadius: 5, style: .continuous)
+                        .fill(Color(red: 0.16, green: 0.42, blue: 0.20)))
+                    .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous)
+                        .stroke(Color.black.opacity(0.8), lineWidth: 1.5))
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(18 * s)
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous)
+            .fill(Color(red: 0.10, green: 0.13, blue: 0.10)))
+        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
+            .stroke(Color(white: 0.45), lineWidth: 2))
     }
 }
 
