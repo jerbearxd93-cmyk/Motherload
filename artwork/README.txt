@@ -29,3 +29,8 @@ photos" workflow turns them into the pictures the app uses:
 - Motherload/Art/home_art.png — the home screen at 760x1650 PNG
 
 Push a change to scripts/artwork-png.txt to convert them again.
+
+The converted pictures are committed as .freemilk/icon.png and
+Motherload/Art/home_art.png; the app icon shows in Files and on the Springboard
+after installing the IPA, and the home screen draws home_art.png when the game
+opens.
