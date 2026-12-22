@@ -144,7 +144,9 @@ final class GameScene: SKScene {
         addChild(worldNode)
         addChild(cameraNode)
         camera = cameraNode
-        cameraNode.setScale(cameraZoom)
+        // SpriteKit applies the camera's scale inverted, so the smaller scale
+        // is what draws the scene a third larger.
+        cameraNode.setScale(1 / cameraZoom)
         buildBackdrop()
         buildSurface()
         buildSky()
@@ -1215,8 +1217,8 @@ final class GameScene: SKScene {
     /// Creates and removes tile sprites so only the visible part of the mine is in the scene.
     private func refreshTiles() {
         let center = cameraNode.position
-        let halfW = size.width / 2 + tile * 2
-        let halfH = size.height / 2 + tile * 2
+        let halfW = size.width / 2 / cameraZoom + tile * 2
+        let halfH = size.height / 2 / cameraZoom + tile * 2
         let minCol = max(0, World.col(forX: center.x - halfW))
         let maxCol = min(World.cols - 1, World.col(forX: center.x + halfW))
         let minRow = max(0, World.row(forY: center.y + halfH))

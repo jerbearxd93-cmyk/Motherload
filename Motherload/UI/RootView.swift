@@ -968,14 +968,7 @@ struct OptionsView: View {
                     Slider(value: $model.musicVolume, in: 0...1)
                         .tint(textGreen)
                         .accessibilityLabel("Music volume")
-                    Toggle(isOn: $model.isSoundMuted) {
-                        Text("SOUND")
-                            .font(GameFont.font(.terminal, size: 13))
-                            .foregroundColor(.white)
-                    }
-                    Slider(value: $model.soundVolume, in: 0...1)
-                        .tint(textGreen)
-                        .accessibilityLabel("Sound volume")
+                        .padding(.horizontal, 4)
                     Button("New Game") {
                         withAnimation(.easeOut(duration: 0.18)) {
                             model.showingOptions = false

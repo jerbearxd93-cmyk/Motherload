@@ -667,21 +667,22 @@ struct UpgradeShopPanel: View {
     private static let art = "shop_upgrades"
     /// The plate's own size, in its pixels.
     private static let artSize = CGSize(width: 492, height: 390)
+    /// The plate filling the screen: the band, the logo, the frame and the
+    /// window's rounded corners keep their pixels while the dark window
+    /// between them gives way to fill the height.
+    private static let capInsets = EdgeInsets(top: 150, leading: 62, bottom: 58, trailing: 60)
     /// The plate's LCD window where the browsed category is written.
     private static let lcdWindow = CGRect(x: 65, y: 22, width: 121, height: 22)
-    /// The plate's seven category icons, left to right, as the taps and the
-    /// outline of the picked one.
-    private static let categoryButtons: [CGRect] = [
-        CGRect(x: 33, y: 55, width: 27, height: 30),
-        CGRect(x: 60, y: 55, width: 26, height: 30),
-        CGRect(x: 86, y: 55, width: 26, height: 30),
-        CGRect(x: 113, y: 55, width: 25, height: 30),
-        CGRect(x: 139, y: 55, width: 25, height: 30),
-        CGRect(x: 165, y: 55, width: 25, height: 30),
-        CGRect(x: 192, y: 55, width: 34, height: 30),
+    /// The plate's seven category icons, left to right.
+    private static let categoryCrops: [CGRect] = [
+        CGRect(x: 34, y: 58, width: 25, height: 24),
+        CGRect(x: 60, y: 58, width: 25, height: 24),
+        CGRect(x: 86, y: 58, width: 25, height: 24),
+        CGRect(x: 113, y: 58, width: 25, height: 24),
+        CGRect(x: 139, y: 58, width: 25, height: 24),
+        CGRect(x: 165, y: 58, width: 25, height: 24),
+        CGRect(x: 192, y: 58, width: 33, height: 24),
     ]
-    /// The plate's big screen where the welcome text and the categories go.
-    private static let screen = CGRect(x: 37, y: 126, width: 420, height: 232)
     /// The red close box painted on the plate's top corner.
     private static let closeCentre = CGPoint(x: 470, y: 22)
 
@@ -691,32 +692,42 @@ struct UpgradeShopPanel: View {
             GeometryReader { geo in
                 let s = geo.size.width / 390
                 let plateWidth = geo.size.width
-                let plateHeight = plateWidth * Self.artSize.height / Self.artSize.width
+                let plateHeight = geo.size.height
                 let px = plateWidth / Self.artSize.width
+                let insetTop = Self.capInsets.top * px
+                let insetBottom = Self.capInsets.bottom * px
+                let insetLeading = Self.capInsets.leading * px
+                let insetTrailing = Self.capInsets.trailing * px
+                let contentWidth = plateWidth - insetLeading - insetTrailing
+                let contentHeight = plateHeight - insetTop - insetBottom
 
-                VStack(spacing: 0) {
-                    ZStack(alignment: .topLeading) {
-                        if let plate = PixelArtFactory.bundledImage(Self.art) {
-                            Image(uiImage: plate)
-                                .resizable()
-                                .frame(width: plateWidth, height: plateHeight)
-                        }
-                        // The LCD shows the category being browsed.
-                        terminal(category?.displayName.uppercased() ?? " ", size: 13 * s)
-                            .frame(width: Self.lcdWindow.width * px * 0.96,
-                                   height: Self.lcdWindow.height * px)
-                            .position(x: Self.lcdWindow.midX * px, y: Self.lcdWindow.midY * px)
-                        categoryTaps(px: px, s: s)
-                        content(px: px, s: s)
-                            .frame(width: (Self.screen.width - 12) * px,
-                                   height: (Self.screen.height - 12) * px)
-                            .position(x: Self.screen.midX * px, y: Self.screen.midY * px)
-                        CloseBox(size: 34 * s, action: onClose)
-                            .position(x: Self.closeCentre.x * px, y: Self.closeCentre.y * px)
+                ZStack(alignment: .topLeading) {
+                    if let plate = PixelArtFactory.bundledImage(Self.art) {
+                        Image(uiImage: plate)
+                            .resizable(capInsets: Self.capInsets, resizingMode: .stretch)
+                            .frame(width: plateWidth, height: plateHeight)
                     }
-                    .frame(width: plateWidth, height: plateHeight)
-                    Spacer(minLength: 0)
+                    // The LCD shows the category being browsed.
+                    terminal(category?.displayName.uppercased() ?? " ", size: 13 * s)
+                        .frame(width: Self.lcdWindow.width * px * 0.96,
+                               height: Self.lcdWindow.height * px)
+                        .position(x: Self.lcdWindow.midX * px, y: Self.lcdWindow.midY * px)
+
+                    VStack(alignment: .leading, spacing: 10 * s) {
+                        categoryRow(px: px, s: s)
+                        if let category {
+                            categoryScreen(category, s)
+                        } else {
+                            welcomeScreen(s)
+                        }
+                    }
+                    .frame(width: contentWidth, height: contentHeight, alignment: .topLeading)
+                    .position(x: plateWidth / 2, y: insetTop + contentHeight / 2)
+
+                    CloseBox(size: 34 * s, action: onClose)
+                        .position(x: Self.closeCentre.x * px, y: Self.closeCentre.y * px)
                 }
+                .frame(width: plateWidth, height: plateHeight)
             }
         }
         .scaleEffect(shown ? 1 : 0.92)
@@ -728,54 +739,56 @@ struct UpgradeShopPanel: View {
         }
     }
 
-    /// The plate's own seven category icons as the taps, with the green
-    /// outline drawn round the picked one in place.
-    private func categoryTaps(px: CGFloat, s: CGFloat) -> some View {
-        ForEach(UpgradeCategory.allCases, id: \.self) { item in
-            let index = UpgradeCategory.allCases.firstIndex(of: item) ?? 0
-            let rect = Self.categoryButtons[min(index, Self.categoryButtons.count - 1)]
-            Button {
-                category = item
-                selected = nil
-            } label: {
-                RoundedRectangle(cornerRadius: 3 * s, style: .continuous)
-                    .stroke(terminalGreen.opacity(category == item ? 0.95 : 0.001),
-                            lineWidth: 2.5 * s)
-                    .frame(width: rect.width * px, height: rect.height * px)
-                    .contentShape(Rectangle())
+    /// The plate's own seven category icons at a size a thumb can hit, with
+    /// the green outline drawn round the picked one.
+    private func categoryRow(px: CGFloat, s: CGFloat) -> some View {
+        HStack(spacing: 4 * s) {
+            ForEach(UpgradeCategory.allCases, id: \.self) { item in
+                let index = UpgradeCategory.allCases.firstIndex(of: item) ?? 0
+                let crop = Self.categoryCrops[min(index, Self.categoryCrops.count - 1)]
+                let height = 34 * s
+                let width = crop.width / crop.height * height
+                Button {
+                    category = item
+                    selected = nil
+                } label: {
+                    if let image = PixelArtFactory.croppedImage(Self.art, crop) {
+                        Image(uiImage: image)
+                            .resizable()
+                            .interpolation(.none)
+                            .scaledToFit()
+                            .frame(width: width, height: height)
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 4 * s, style: .continuous)
+                                    .stroke(terminalGreen.opacity(category == item ? 0.95 : 0.001),
+                                            lineWidth: 2.5 * s)
+                            )
+                            .contentShape(Rectangle())
+                    } else {
+                        Color.clear
+                            .frame(width: width, height: height)
+                            .contentShape(Rectangle())
+                    }
+                }
+                .buttonStyle(.plain)
             }
-            .buttonStyle(.plain)
-            .position(x: rect.midX * px, y: rect.midY * px)
         }
-    }
-
-    /// The plate's screen: the welcome text, or the category being browsed at
-    /// the larger text size, scrolling when it runs past the glass.
-    @ViewBuilder
-    private func content(px: CGFloat, s: CGFloat) -> some View {
-        if let category {
-            categoryScreen(category, s)
-        } else {
-            welcomeScreen(s)
-        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func welcomeScreen(_ s: CGFloat) -> some View {
-        ScrollView(.vertical, showsIndicators: false) {
-            VStack(alignment: .leading, spacing: 16 * s) {
-                Text("Welcome to the upgrades shop!")
-                    .font(GameFont.font(.terminal, size: 26 * s))
-                    .foregroundColor(terminalGreen)
-                    .minimumScaleFactor(0.6)
-                    .lineLimit(2)
-                Text("If you're looking to enhance your digging machine, you've come to the right place! Use the buttons above to browse the different upgrade categories.")
-                    .font(GameFont.font(.terminal, size: 19 * s))
-                    .foregroundColor(terminalGreen)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(10 * s)
+        VStack(alignment: .leading, spacing: 16 * s) {
+            Text("Welcome to the upgrades shop!")
+                .font(GameFont.font(.terminal, size: 26 * s))
+                .foregroundColor(terminalGreen)
+                .minimumScaleFactor(0.6)
+                .lineLimit(2)
+            Text("If you're looking to enhance your digging machine, you've come to the right place! Use the buttons above to browse the different upgrade categories.")
+                .font(GameFont.font(.terminal, size: 19 * s))
+                .foregroundColor(terminalGreen)
+                .fixedSize(horizontal: false, vertical: true)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
     private func categoryScreen(_ category: UpgradeCategory, _ s: CGFloat) -> some View {
@@ -783,82 +796,81 @@ struct UpgradeShopPanel: View {
         let options: [Int] = fitted < category.maxTier ? Array((fitted + 1)...category.maxTier) : []
         let columns = Array(repeating: GridItem(.flexible(), spacing: 10 * s), count: 3)
 
-        return ScrollView(.vertical, showsIndicators: false) {
-            VStack(alignment: .leading, spacing: 12 * s) {
-                // The part in the machine now.
-                HStack(alignment: .center, spacing: 12 * s) {
-                    BundledPicture(name: "upgrade_\(category.rawValue)_\(fitted)")
-                        .frame(width: 68 * s, height: 68 * s)
-                    VStack(alignment: .leading, spacing: 4 * s) {
-                        terminal("CURRENT", size: 16 * s)
-                        terminal(category.name(forTier: fitted), size: 20 * s)
-                        terminal(category.formattedValue(tier: fitted), size: 18 * s, weight: .regular)
-                    }
-                    Spacer(minLength: 0)
+        return VStack(alignment: .leading, spacing: 12 * s) {
+            // The part in the machine now.
+            HStack(alignment: .center, spacing: 12 * s) {
+                BundledPicture(name: "upgrade_\(category.rawValue)_\(fitted)")
+                    .frame(width: 68 * s, height: 68 * s)
+                VStack(alignment: .leading, spacing: 4 * s) {
+                    terminal("CURRENT", size: 16 * s)
+                    terminal(category.name(forTier: fitted), size: 20 * s)
+                    terminal(category.formattedValue(tier: fitted), size: 18 * s, weight: .regular)
                 }
+                Spacer(minLength: 0)
+            }
 
-                // The parts this category can still fit.
-                terminal("AVAILABLE UPGRADES:", size: 16 * s)
-                if options.isEmpty {
-                    terminal("Nothing left to buy here.", size: 19 * s, weight: .regular)
-                } else {
-                    LazyVGrid(columns: columns, spacing: 10 * s) {
-                        ForEach(options, id: \.self) { option in
-                            Button {
-                                selected = option
-                            } label: {
-                                BundledPicture(name: "upgrade_\(category.rawValue)_\(option)")
-                                    .frame(maxWidth: .infinity)
-                                    .frame(height: 86 * s)
-                                    .background(RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                        .fill(selected == option
-                                            ? terminalGreen.opacity(0.18)
-                                            : Color.black.opacity(0.35)))
-                                    .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                        .stroke(terminalGreen.opacity(selected == option ? 1 : 0.45),
-                                                style: StrokeStyle(lineWidth: selected == option ? 2.5 : 1,
-                                                                    dash: selected == option ? [] : [4, 4])))
-                                    .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                }
-
-                // The chosen part and its purchase, or a hint to pick one.
-                if let option = selected, options.contains(option) {
-                    HStack(alignment: .center, spacing: 10 * s) {
-                        VStack(alignment: .leading, spacing: 3 * s) {
-                            terminal(category.name(forTier: option), size: 20 * s)
-                            terminal("\(category.formattedValue(tier: option)) · $\(category.price(forTier: option).formatted())",
-                                     size: 18 * s, weight: .regular)
-                        }
-                        Spacer(minLength: 0)
+            // The parts this category can still fit.
+            terminal("AVAILABLE UPGRADES:", size: 16 * s)
+            if options.isEmpty {
+                terminal("Nothing left to buy here.", size: 19 * s, weight: .regular)
+            } else {
+                LazyVGrid(columns: columns, spacing: 10 * s) {
+                    ForEach(options, id: \.self) { option in
                         Button {
-                            model.buyUpgrade(category, to: option)
-                            selected = nil
+                            selected = option
                         } label: {
-                            Text("PURCHASE")
-                                .font(GameFont.font(.terminal, size: 19 * s))
-                                .foregroundColor(terminalAmber)
-                                .frame(width: 140 * s, height: 50 * s)
+                            BundledPicture(name: "upgrade_\(category.rawValue)_\(option)")
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 86 * s)
                                 .background(RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                    .fill(Color(red: 0.34, green: 0.12, blue: 0.10)))
+                                    .fill(selected == option
+                                        ? terminalGreen.opacity(0.18)
+                                        : Color.black.opacity(0.35)))
                                 .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                    .stroke(Color.black.opacity(0.8), lineWidth: 1.5))
+                                    .stroke(terminalGreen.opacity(selected == option ? 1 : 0.45),
+                                            style: StrokeStyle(lineWidth: selected == option ? 2.5 : 1,
+                                                                dash: selected == option ? [] : [4, 4])))
+                                .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                     }
-                } else if !options.isEmpty {
-                    terminal("Pick an upgrade above.", size: 18 * s, weight: .regular)
-                }
-
-                if let message = model.statusMessage {
-                    terminal(message, size: 16 * s, weight: .regular)
                 }
             }
-            .padding(10 * s)
-            .frame(maxWidth: .infinity, alignment: .leading)
+
+            Spacer(minLength: 0)
+
+            // The chosen part and its purchase, or a hint to pick one.
+            if let option = selected, options.contains(option) {
+                HStack(alignment: .center, spacing: 10 * s) {
+                    VStack(alignment: .leading, spacing: 3 * s) {
+                        terminal(category.name(forTier: option), size: 20 * s)
+                        terminal("\(category.formattedValue(tier: option)) · $\(category.price(forTier: option).formatted())",
+                                 size: 18 * s, weight: .regular)
+                    }
+                    Spacer(minLength: 0)
+                    Button {
+                        model.buyUpgrade(category, to: option)
+                        selected = nil
+                    } label: {
+                        Text("PURCHASE")
+                            .font(GameFont.font(.terminal, size: 19 * s))
+                            .foregroundColor(terminalAmber)
+                            .frame(width: 140 * s, height: 50 * s)
+                            .background(RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                .fill(Color(red: 0.34, green: 0.12, blue: 0.10)))
+                            .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                .stroke(Color.black.opacity(0.8), lineWidth: 1.5))
+                    }
+                    .buttonStyle(.plain)
+                }
+            } else if !options.isEmpty {
+                terminal("Pick an upgrade above.", size: 18 * s, weight: .regular)
+            }
+
+            if let message = model.statusMessage {
+                terminal(message, size: 16 * s, weight: .regular)
+            }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 }
