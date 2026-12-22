@@ -189,19 +189,14 @@ struct FuelShopPanel: View {
     private static let art = "shop_fuel"
     /// The plate's own size, in its pixels.
     private static let artSize = CGSize(width: 492, height: 396)
-    /// The plate's gauge tube: the dark stretches of the tube between its
-    /// metal straps, and the tube's run from top to bottom for the level.
-    private static let tubeSegments: [CGRect] = [
-        CGRect(x: 78, y: 119, width: 28, height: 42),
-        CGRect(x: 78, y: 174, width: 28, height: 71),
-        CGRect(x: 78, y: 259, width: 28, height: 40),
-    ]
-    private static let tubeTop: CGFloat = 119
-    private static let tubeBottom: CGFloat = 299
-    /// The black box at the bottom left where the fuel reading goes.
-    private static let readout = CGRect(x: 49, y: 319, width: 86, height: 23)
-    /// The plate's five red buttons, at the places they are painted: the
-    /// dollar amounts and the fill-tank button.
+    /// The plate's title band, cut from the top of the plate.
+    private static let band = CGRect(x: 0, y: 0, width: 492, height: 50)
+    /// The red close box painted on the band's corner, in the plate's pixels.
+    private static let closeCentre = CGPoint(x: 469.5, y: 22)
+    /// The plate's pump, at its own pixels.
+    private static let pump = CGRect(x: 140, y: 88, width: 100, height: 308)
+    /// The plate's five red buttons, at their own pixels: the dollar amounts
+    /// and the fill-tank button.
     private static let buyButtons: [(rect: CGRect, dollars: Int)] = [
         (CGRect(x: 260, y: 98, width: 77, height: 51), 5),
         (CGRect(x: 375, y: 98, width: 76, height: 51), 10),
@@ -209,38 +204,48 @@ struct FuelShopPanel: View {
         (CGRect(x: 372, y: 186, width: 77, height: 51), 50),
         (CGRect(x: 264, y: 274, width: 184, height: 51), 0),
     ]
-    /// The red close box painted on the plate's top corner.
-    private static let closeCentre = CGPoint(x: 469.5, y: 22)
 
     var body: some View {
         ZStack {
             ShopMetalBackground()
             GeometryReader { geo in
                 let s = geo.size.width / 390
-                let plateWidth = geo.size.width
-                let plateHeight = plateWidth * Self.artSize.height / Self.artSize.width
-                let px = plateWidth / Self.artSize.width
+                let width = geo.size.width
+                let px = width / Self.artSize.width
+                let bandHeight = width * Self.band.height / Self.band.width
 
-                VStack(spacing: 12 * s) {
+                VStack(spacing: 0) {
+                    // The Propellant Vendor 12000 band across the top.
                     ZStack(alignment: .topLeading) {
-                        if let plate = PixelArtFactory.bundledImage(Self.art) {
-                            Image(uiImage: plate)
+                        if let image = PixelArtFactory.croppedImage(Self.art, Self.band) {
+                            Image(uiImage: image)
                                 .resizable()
-                                .frame(width: plateWidth, height: plateHeight)
+                                .frame(width: width, height: bandHeight)
                         }
-                        gaugeFill(px: px)
-                        readoutView(px: px, s: s)
-                        buyTaps(px: px)
                         CloseBox(size: 34 * s, action: onClose)
                             .position(x: Self.closeCentre.x * px, y: Self.closeCentre.y * px)
                     }
-                    .frame(width: plateWidth, height: plateHeight)
+                    .frame(width: width, height: bandHeight)
+
+                    // The panel's controls on the plate's metal, down to the
+                    // bottom edge: the gauge on the left, the pump in the
+                    // middle and the buttons down the right.
+                    HStack(alignment: .top, spacing: 12 * s) {
+                        gaugeColumn(s: s)
+                        pumpView(px: px)
+                        Spacer(minLength: 0)
+                        buttonColumn(px: px, s: s)
+                    }
+                    .padding(.horizontal, 12 * s)
+                    .padding(.top, 16 * s)
+                    .padding(.bottom, 8 * s)
+                    .frame(maxHeight: .infinity, alignment: .top)
 
                     if let message = model.statusMessage {
-                        terminal(message, size: 18 * s, weight: .regular)
-                            .padding(.horizontal, 16 * s)
+                        terminal(message, size: 17 * s, weight: .regular)
+                            .padding(.horizontal, 14 * s)
+                            .padding(.bottom, 10 * s)
                     }
-                    Spacer(minLength: 0)
                 }
             }
         }
@@ -253,54 +258,137 @@ struct FuelShopPanel: View {
         }
     }
 
-    /// The amber fuel level in the plate's own gauge tube, filled from the
-    /// bottom up to the tank's level.
-    @ViewBuilder
-    private func gaugeFill(px: CGFloat) -> some View {
-        let level = CGFloat(min(1, max(0, model.fuelFraction)))
-        let liquidTop = Self.tubeBottom - (Self.tubeBottom - Self.tubeTop) * level
-        ForEach(0..<Self.tubeSegments.count, id: \.self) { index in
-            let segment = Self.tubeSegments[index]
-            let top = max(segment.minY, liquidTop)
-            let height = max(0, segment.maxY - top)
-            if height > 0 {
-                Rectangle()
-                    .fill(Color(red: 0.86, green: 0.62, blue: 0.20))
-                    .frame(width: (segment.width - 4) * px, height: height * px)
-                    .position(x: segment.midX * px, y: (top + height / 2) * px)
+    /// The Current Fuel label, the tall gauge tube and the black fuel box
+    /// under it, running down the left of the panel.
+    private func gaugeColumn(s: CGFloat) -> some View {
+        VStack(spacing: 8 * s) {
+            Text("Current Fuel")
+                .font(GameFont.font(.hud, size: 12 * s))
+                .foregroundColor(.white)
+                .shadow(color: .black.opacity(0.6), radius: 1, x: 0, y: 1)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+            FuelGaugeView(fraction: model.fuelFraction)
+                .frame(width: 34 * s)
+                .frame(maxHeight: .infinity)
+            Text("\(Int(model.fuel)) L")
+                .font(GameFont.font(.terminal, size: 15 * s))
+                .foregroundColor(terminalGreen)
+                .minimumScaleFactor(0.5)
+                .lineLimit(1)
+                .frame(maxWidth: .infinity)
+                .frame(height: 28 * s)
+                .background(RoundedRectangle(cornerRadius: 5, style: .continuous)
+                    .fill(Color.black.opacity(0.92)))
+                .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous)
+                    .stroke(Color(white: 0.45), lineWidth: 2))
+        }
+        .frame(width: 92 * s, alignment: .top)
+        .frame(maxHeight: .infinity, alignment: .top)
+    }
+
+    /// The plate's own pump, at its own pixels, in the middle of the panel.
+    private func pumpView(px: CGFloat) -> some View {
+        Group {
+            if let image = PixelArtFactory.croppedImage(Self.art, Self.pump) {
+                Image(uiImage: image)
+                    .resizable()
+                    .interpolation(.none)
+                    .frame(width: Self.pump.width * px, height: Self.pump.height * px)
+            } else {
+                Color.clear.frame(width: Self.pump.width * px, height: Self.pump.height * px)
             }
         }
     }
 
-    /// The fuel in the tank written in the plate's own black box.
-    private func readoutView(px: CGFloat, s: CGFloat) -> some View {
-        Text("\(Int(model.fuel)) L")
-            .font(GameFont.font(.terminal, size: 16 * s))
-            .foregroundColor(terminalGreen)
-            .minimumScaleFactor(0.5)
-            .lineLimit(1)
-            .frame(width: (Self.readout.width - 8) * px, height: Self.readout.height * px)
-            .position(x: Self.readout.midX * px, y: Self.readout.midY * px)
+    /// The plate's five red buttons at their own pixels, down the right of
+    /// the panel: the dollar amounts and the fill-tank button.
+    private func buttonColumn(px: CGFloat, s: CGFloat) -> some View {
+        let fillWidth = Self.buyButtons[4].rect.width * px
+        return VStack(spacing: 10 * s) {
+            HStack(spacing: 0) {
+                buyButton(0, px: px)
+                Spacer(minLength: 0)
+                buyButton(1, px: px)
+            }
+            HStack(spacing: 0) {
+                buyButton(2, px: px)
+                Spacer(minLength: 0)
+                buyButton(3, px: px)
+            }
+            buyButton(4, px: px)
+        }
+        .frame(width: fillWidth)
+        .frame(maxHeight: .infinity, alignment: .center)
     }
 
-    /// The plate's own buttons as the taps: the dollar amounts buy that much
-    /// fuel and Fill Tank fills the tank.
-    private func buyTaps(px: CGFloat) -> some View {
-        ForEach(0..<Self.buyButtons.count, id: \.self) { index in
-            let button = Self.buyButtons[index]
-            Button {
-                if button.dollars > 0 {
-                    model.buyFuel(dollars: button.dollars)
+    private func buyButton(_ index: Int, px: CGFloat) -> some View {
+        let button = Self.buyButtons[index]
+        let width = button.rect.width * px
+        let height = button.rect.height * px
+        return Button {
+            if button.dollars > 0 {
+                model.buyFuel(dollars: button.dollars)
+            } else {
+                model.fillFuelTank()
+            }
+        } label: {
+            Group {
+                if let image = PixelArtFactory.croppedImage(Self.art, button.rect) {
+                    Image(uiImage: image)
+                        .resizable()
+                        .interpolation(.none)
+                        .frame(width: width, height: height)
                 } else {
-                    model.fillFuelTank()
+                    Color.clear.frame(width: width, height: height)
                 }
-            } label: {
-                Color.clear.contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
-            .frame(width: button.rect.width * px, height: button.rect.height * px)
-            .position(x: button.rect.midX * px, y: button.rect.midY * px)
+            .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
+    }
+}
+
+/// The original's fuel gauge: a dark glass tube with metal caps, filled to
+/// the tank's level in the original's amber.
+private struct FuelGaugeView: View {
+    let fraction: Double
+
+    var body: some View {
+        GeometryReader { geo in
+            let w = geo.size.width
+            let h = geo.size.height
+            let cap = min(w * 0.42, h * 0.06)
+            let tube = max(10, h - cap * 2)
+            let inset = w * 0.16
+            let level = CGFloat(min(1, max(0, fraction)))
+
+            ZStack {
+                ZStack(alignment: .bottom) {
+                    RoundedRectangle(cornerRadius: w * 0.44, style: .continuous)
+                        .fill(Color(red: 0.03, green: 0.03, blue: 0.03))
+                        .frame(width: w, height: tube)
+                    RoundedRectangle(cornerRadius: w * 0.28, style: .continuous)
+                        .fill(Color(red: 0.86, green: 0.62, blue: 0.20))
+                        .frame(width: w - inset * 2,
+                               height: max(0, (tube - inset * 2) * level))
+                        .padding(.bottom, inset)
+                }
+                .frame(width: w, height: tube)
+                .overlay(RoundedRectangle(cornerRadius: w * 0.44, style: .continuous)
+                    .stroke(Color(white: 0.42), lineWidth: 2)
+                    .frame(width: w, height: tube))
+            }
+            .frame(width: w, height: h)
+            .overlay(alignment: .top) { capBar(width: w, height: cap) }
+            .overlay(alignment: .bottom) { capBar(width: w, height: cap) }
+        }
+    }
+
+    private func capBar(width: CGFloat, height: CGFloat) -> some View {
+        Capsule()
+            .fill(Color(white: 0.52))
+            .frame(width: width * 0.86, height: height)
     }
 }
 
