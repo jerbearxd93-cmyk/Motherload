@@ -1,3 +1,3 @@
-https://deuqpmn4rs7j5.cloudfront.net/6b293fb2d97da8f17300c05c/assets/6b29d12378d5485cdc3b1198/hlses/playlist.m3u8?grant=1797919346.28181b9e13bd631533abe68e6c885179241f86a4da800631c3d72ba951a8a73a
+https://deuqpmn4rs7j5.cloudfront.net/6b293fb2d97da8f17300c05c/assets/6b29d12378d5485cdc3b1198/hlses/playlist.m3u8?grant=1797921305.b59b3660cc1cd85e24003399001ee976a1fd067735dd28da8cfe432f14819bb8
 # First line is the signed stream of the 1133 s "Motherload-Gameplay" video
 # (asset 6b29d12378d5485cdc3b1198), read by the frames workflows.
