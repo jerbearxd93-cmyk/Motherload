@@ -880,7 +880,6 @@ struct UpgradeShopPanel: View {
                         .position(x: Self.lcdWindow.midX * px, y: Self.lcdWindow.midY * px)
 
                     VStack(alignment: .leading, spacing: 10 * s) {
-                        categoryRow(px: px, s: s)
                         if let category {
                             categoryScreen(category, s)
                         } else {
@@ -889,6 +888,30 @@ struct UpgradeShopPanel: View {
                     }
                     .frame(width: contentWidth, height: contentHeight, alignment: .topLeading)
                     .position(x: plateWidth / 2, y: insetTop + contentHeight / 2)
+
+                    // The plate's own seven category icons stay as they are;
+                    // clear buttons cover them so they can be tapped and the
+                    // picked one is outlined in green.
+                    ForEach(UpgradeCategory.allCases, id: \.self) { item in
+                        let index = UpgradeCategory.allCases.firstIndex(of: item) ?? 0
+                        let crop = Self.categoryCrops[min(index, Self.categoryCrops.count - 1)]
+                        Button {
+                            category = item
+                            selected = nil
+                        } label: {
+                            RoundedRectangle(cornerRadius: 4 * s, style: .continuous)
+                                .fill(Color.black.opacity(0.001))
+                                .frame(width: crop.width * px, height: crop.height * px)
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 4 * s, style: .continuous)
+                                        .stroke(terminalGreen.opacity(category == item ? 0.95 : 0.001),
+                                                lineWidth: 2.5 * s)
+                                )
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .position(x: crop.midX * px, y: crop.midY * px)
+                    }
 
                     CloseBox(size: 34 * s, action: onClose)
                         .position(x: Self.closeCentre.x * px, y: Self.closeCentre.y * px)
@@ -903,43 +926,6 @@ struct UpgradeShopPanel: View {
                 shown = true
             }
         }
-    }
-
-    /// The plate's own seven category icons at a size a thumb can hit, with
-    /// the green outline drawn round the picked one.
-    private func categoryRow(px: CGFloat, s: CGFloat) -> some View {
-        HStack(spacing: 4 * s) {
-            ForEach(UpgradeCategory.allCases, id: \.self) { item in
-                let index = UpgradeCategory.allCases.firstIndex(of: item) ?? 0
-                let crop = Self.categoryCrops[min(index, Self.categoryCrops.count - 1)]
-                let height = 34 * s
-                let width = crop.width / crop.height * height
-                Button {
-                    category = item
-                    selected = nil
-                } label: {
-                    if let image = PixelArtFactory.croppedImage(Self.art, crop) {
-                        Image(uiImage: image)
-                            .resizable()
-                            .interpolation(.none)
-                            .scaledToFit()
-                            .frame(width: width, height: height)
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 4 * s, style: .continuous)
-                                    .stroke(terminalGreen.opacity(category == item ? 0.95 : 0.001),
-                                            lineWidth: 2.5 * s)
-                            )
-                            .contentShape(Rectangle())
-                    } else {
-                        Color.clear
-                            .frame(width: width, height: height)
-                            .contentShape(Rectangle())
-                    }
-                }
-                .buttonStyle(.plain)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func welcomeScreen(_ s: CGFloat) -> some View {
