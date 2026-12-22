@@ -26,11 +26,16 @@ jobs:
       - name: Check out
         uses: actions/checkout@v4
 
+      - name: Install ffmpeg
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg
+
       - name: Grab the frames
         run: |
           set -euo pipefail
           mkdir -p video-review/newer
-          URL="$(tr -d '\r\n' < scripts/hls-url.txt)"
+          URL="$(head -n 1 scripts/hls-url.txt | tr -d '\r\n')"
           ffmpeg -hide_banner -loglevel warning -y -i "$URL" -c copy video-review/newer/source.ts
           for t in 5 15 25 30 40 50 58 60 62 64 68 72 196 200 204 210 240 310 318 322 560 575 580 640 650 651 652 653 655 700 1040 1100 1125; do
             stamp=$(printf '%d-%02d' $((t / 60)) $((t % 60)))
