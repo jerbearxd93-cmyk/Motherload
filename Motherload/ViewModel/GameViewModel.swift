@@ -84,6 +84,9 @@ final class GameViewModel: ObservableObject {
     /// The player left a run and came back: the pause card covers the scene
     /// until they pick RESUME or go back to the title.
     @Published var showingPause: Bool = false
+    /// The map card covers the scene: the whole mine, what has been dug, the
+    /// ores and the guardian's hall.
+    @Published var showingMap: Bool = false
 
     // Audio
     @Published var isMuted: Bool {
@@ -146,7 +149,7 @@ final class GameViewModel: ObservableObject {
 
     var isModalPresented: Bool {
         activeBuilding != nil || activeTransmission != nil || showingVictory || showingGameOver
-            || showingInventory || showingHelp || showingOptions || showingPause
+            || showingInventory || showingHelp || showingOptions || showingPause || showingMap
     }
 
     // MARK: Session flow
@@ -538,6 +541,25 @@ final class GameViewModel: ObservableObject {
     // MARK: Scene coordination
 
     var hasSavedGame: Bool { save.worldSeed != 0 }
+
+    // MARK: Map
+
+    /// The live mine, so the map card can draw every tunnel and block.
+    private(set) var world: MineWorld?
+    /// Where the pod sits in the grid, for the map's bright yellow square.
+    @Published private(set) var podColumn: Int = World.cols / 2
+    @Published private(set) var podRow: Int = World.surfaceRow
+
+    func attachWorld(_ world: MineWorld) {
+        self.world = world
+    }
+
+    func updatePod(col: Int, row: Int) {
+        let clampedCol = max(0, min(World.cols - 1, col))
+        let clampedRow = max(0, min(World.rows - 1, row))
+        if podColumn != clampedCol { podColumn = clampedCol }
+        if podRow != clampedRow { podRow = clampedRow }
+    }
 
     func setNearBuilding(_ kind: BuildingKind?) {
         if nearBuilding != kind { nearBuilding = kind }
