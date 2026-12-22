@@ -776,8 +776,30 @@ final class GameScene: SKScene {
             case .newGame:
                 rebuildWorld()
                 startIntro()
+            case .bonus(let amount):
+                bonusPopup(amount)
             }
         }
+    }
+
+    /// Mr. Natas's bonus rises from the pod as the original's popup does:
+    /// the yellow text pops out above the machine, lifts off and fades.
+    private func bonusPopup(_ amount: Int) {
+        let label = SKLabelNode(fontNamed: "Menlo-Bold")
+        label.text = "Bonus\n+$\(amount.formatted())"
+        label.numberOfLines = 2
+        label.fontSize = 14
+        label.fontColor = .yellow
+        label.horizontalAlignmentMode = .center
+        label.verticalAlignmentMode = .bottom
+        label.position = CGPoint(x: podNode.position.x, y: podNode.position.y + 26)
+        label.zPosition = 40
+        worldNode.addChild(label)
+        let rise = SKAction.moveBy(x: 0, y: 44, duration: 1.3)
+        let fade = SKAction.fadeOut(withDuration: 1.3)
+        label.run(SKAction.sequence([SKAction.group([rise, fade]),
+                                     SKAction.removeFromParent()]))
+        spawnBurst(at: podNode.position, color: .yellow, count: 6, speed: 70)
     }
 
     // MARK: - Pod physics

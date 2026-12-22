@@ -23,6 +23,8 @@ final class InputState {
         case quantumTeleporter
         case respawn
         case newGame
+        /// Mr. Natas's wired bonus, popped up at the pod in the mine.
+        case bonus(Int)
     }
 
     /// x: -1 left … 1 right, y: -1 down … 1 up
@@ -74,10 +76,6 @@ final class GameViewModel: ObservableObject {
     /// Modal presentation
     @Published var activeBuilding: BuildingKind? = nil
     @Published var activeTransmission: Transmission? = nil
-    /// Mr. Natas's bonus popup: the money he wires in when his transmission
-    /// closes, shown for a moment over the mine as the original pops it up.
-    @Published var bonusPopup: String? = nil
-    private var bonusToken = 0
     @Published var showingVictory: Bool = false
     @Published var showingGameOver: Bool = false
     @Published var showingMenu: Bool = true
@@ -209,7 +207,6 @@ final class GameViewModel: ObservableObject {
         bossActive = false
         activeBuilding = nil
         activeTransmission = nil
-        clearBonus()
         showingVictory = false
         showingGameOver = false
         showingMenu = false
@@ -392,25 +389,8 @@ final class GameViewModel: ObservableObject {
         objectWillChange.send()
         SaveStore.save(save)
         AudioEngine.shared.play(.purchase)
-        showBonus(bonus)
-    }
-
-    /// Pops Mr. Natas's bonus for a moment, as the original's popup does.
-    private func showBonus(_ amount: Int) {
-        bonusToken += 1
-        let token = bonusToken
-        bonusPopup = "Bonus\n+$\(amount.formatted())"
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { [weak self] in
-            guard let self, self.bonusToken == token else { return }
-            self.bonusPopup = nil
-        }
-    }
-
-    /// Takes the bonus popup down at once, when a new run or a respawn
-    /// starts before it has faded.
-    private func clearBonus() {
-        bonusToken += 1
-        bonusPopup = nil
+        // The popup rises at the pod in the mine as the original's does.
+        input.push(.bonus(bonus))
     }
 
     // MARK: Consumables
@@ -648,7 +628,6 @@ final class GameViewModel: ObservableObject {
         podBreaking = false
         activeBuilding = nil
         activeTransmission = nil
-        clearBonus()
         input.reset()
         input.push(.respawn)
         SaveStore.save(save)
