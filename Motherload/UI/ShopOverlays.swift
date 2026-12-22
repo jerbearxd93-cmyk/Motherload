@@ -403,8 +403,16 @@ struct SellShopPanel: View {
     private static let art = "shop_sell"
     /// The plate's own size, in its pixels.
     private static let artSize = CGSize(width: 533, height: 398)
-    /// The plate's screen where the ore table is laid out, in its pixels.
-    private static let screen = CGRect(x: 61, y: 61, width: 409, height: 290)
+    /// The plate as it fills the screen: the band, the top gears and the top
+    /// of the screen; the middle with the pipes either side of the screen,
+    /// which gives way to fill the height; and the bottom with the bottom
+    /// gears and the rail.
+    private static let topBand = CGRect(x: 0, y: 0, width: 533, height: 112)
+    private static let middleBand = CGRect(x: 0, y: 112, width: 533, height: 168)
+    private static let bottomBand = CGRect(x: 0, y: 280, width: 533, height: 118)
+    /// The screen's dark glass where the ore table is laid out, in the
+    /// plate's pixels.
+    private static let screen = CGRect(x: 65, y: 64, width: 405, height: 286)
     /// The red close box painted on the plate's top corner.
     private static let closeCentre = CGPoint(x: 488, y: 23)
 
@@ -427,32 +435,54 @@ struct SellShopPanel: View {
             ShopMetalBackground()
             GeometryReader { geo in
                 let s = geo.size.width / 390
-                let plateWidth = geo.size.width
-                let plateHeight = plateWidth * Self.artSize.height / Self.artSize.width
-                let px = plateWidth / Self.artSize.width
-                let tableWidth = (Self.screen.width - 26) * px
-                let tableHeight = (Self.screen.height - 26) * px
+                let width = geo.size.width
+                let height = geo.size.height
+                let px = width / Self.artSize.width
+                let topHeight = Self.topBand.height * px
+                let bottomHeight = Self.bottomBand.height * px
+                let middleHeight = max(0, height - topHeight - bottomHeight)
+                let tableLeft = (Self.screen.minX + 12) * px
+                let tableRight = (Self.screen.maxX - 12) * px
+                let tableTop = (Self.screen.minY + 12) * px
+                let tableBottom = height - (Self.artSize.height - Self.screen.maxY + 12) * px
+                let tableWidth = tableRight - tableLeft
+                let tableHeight = max(0, tableBottom - tableTop)
 
-                VStack(spacing: 0) {
-                    ZStack(alignment: .topLeading) {
-                        if let plate = PixelArtFactory.bundledImage(Self.art) {
-                            Image(uiImage: plate)
-                                .resizable()
-                                .frame(width: plateWidth, height: plateHeight)
-                        }
+                ZStack(alignment: .topLeading) {
+                    if let top = PixelArtFactory.croppedImage(Self.art, Self.topBand) {
+                        Image(uiImage: top)
+                            .resizable()
+                            .frame(width: width, height: topHeight)
+                    }
+                    if let middle = PixelArtFactory.croppedImage(Self.art, Self.middleBand) {
+                        Image(uiImage: middle)
+                            .resizable()
+                            .frame(width: width, height: middleHeight)
+                            .offset(y: topHeight)
+                    }
+                    if let bottom = PixelArtFactory.croppedImage(Self.art, Self.bottomBand) {
+                        Image(uiImage: bottom)
+                            .resizable()
+                            .frame(width: width, height: bottomHeight)
+                            .offset(y: topHeight + middleHeight)
+                    }
+
+                    // The ore table in the tall screen, with the sold dialog
+                    // over it.
+                    ZStack {
                         oreTable(s: s)
-                            .frame(width: tableWidth, height: tableHeight)
-                            .position(x: Self.screen.midX * px, y: Self.screen.midY * px)
                         if let total = sold {
                             soldDialog(total: total, s: s)
-                                .position(x: Self.screen.midX * px, y: Self.screen.midY * px)
                         }
-                        CloseBox(size: 34 * s, action: onClose)
-                            .position(x: Self.closeCentre.x * px, y: Self.closeCentre.y * px)
                     }
-                    .frame(width: plateWidth, height: plateHeight)
-                    Spacer(minLength: 0)
+                    .frame(width: tableWidth, height: tableHeight)
+                    .position(x: (tableLeft + tableRight) / 2,
+                              y: tableTop + tableHeight / 2)
+
+                    CloseBox(size: 34 * s, action: onClose)
+                        .position(x: Self.closeCentre.x * px, y: Self.closeCentre.y * px)
                 }
+                .frame(width: width, height: height)
             }
         }
         .scaleEffect(shown ? 1 : 0.92)
