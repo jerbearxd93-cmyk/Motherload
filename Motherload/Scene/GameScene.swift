@@ -73,6 +73,10 @@ final class GameScene: SKScene {
     private var fuseSparkTimer: Double = 0
     private var fuseSpark: SKNode? = nil
 
+    /// The yellow NEW DEPTH line popped over the pod as the run passes the
+    /// deepest depth reached before.
+    private var depthToastNode: SKLabelNode? = nil
+
     /// How long until the next rare ore near the pod catches the light.
     private var oreGlintTimer: Double = 0
 
@@ -1937,6 +1941,29 @@ final class GameScene: SKScene {
         label.run(SKAction.sequence([SKAction.group([rise, fade]), SKAction.removeFromParent()]))
     }
 
+    /// Pops a small yellow NEW DEPTH line over the pod as the run passes the
+    /// deepest depth reached before, lifting off and fading out.
+    private func depthToast() {
+        guard depthToastNode == nil else { return }
+        let label = SKLabelNode(fontNamed: "Menlo-Bold")
+        label.text = "NEW DEPTH"
+        label.fontSize = 10
+        label.fontColor = .yellow
+        label.horizontalAlignmentMode = .center
+        label.verticalAlignmentMode = .bottom
+        label.position = CGPoint(x: podNode.position.x, y: podNode.position.y + 28)
+        label.zPosition = 40
+        worldNode.addChild(label)
+        let rise = SKAction.moveBy(x: 0, y: 34, duration: 0.9)
+        let fade = SKAction.fadeOut(withDuration: 0.9)
+        label.run(SKAction.sequence([
+            SKAction.group([rise, fade]),
+            SKAction.removeFromParent(),
+            SKAction.run { [weak self] in self?.depthToastNode = nil },
+        ]))
+        depthToastNode = label
+    }
+
     // MARK: - Camera
 
     private func updateCamera(_ dt: Double) {
@@ -1989,9 +2016,14 @@ final class GameScene: SKScene {
         let position = podNode.position
         let atSurface = isAtSurface
         let depth = World.feet(forY: position.y)
-        model.updateDepth(depth, atSurface: atSurface)
+        let passedRecord = model.updateDepth(depth, atSurface: atSurface)
         model.setNearBuilding(nearBuilding(atSurface: atSurface, x: position.x))
         model.checkTransmission(depth: depth)
+        // The run passes the deepest depth reached before: the NEW DEPTH
+        // line pops over the pod as the record breaks.
+        if passedRecord {
+            depthToast()
+        }
 
         // The save probe high over the surface saves the run when the pod
         // pulls up beside it at the probe's own height, and not as it passes

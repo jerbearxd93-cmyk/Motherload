@@ -76,6 +76,10 @@ final class GameViewModel: ObservableObject {
     /// with, so the title's log of the last runs can tally it when it ends.
     private var runDepth: Double = 0
     private var runStartEarned: Int = 0
+    /// The best depth recorded before this run, and whether the run has
+    /// already passed it and popped its NEW DEPTH line.
+    private var recordDepth: Double = 0
+    private var recordBroken = false
 
     /// Modal presentation
     @Published var activeBuilding: BuildingKind? = nil
@@ -192,6 +196,8 @@ final class GameViewModel: ObservableObject {
         save.runs = max(1, save.runs)
         runDepth = 0
         runStartEarned = save.totalEarned
+        recordDepth = save.maxDepth
+        recordBroken = false
         SaveStore.save(save)
     }
 
@@ -213,6 +219,8 @@ final class GameViewModel: ObservableObject {
         save.recentRuns = []
         runDepth = 0
         runStartEarned = 0
+        recordDepth = 0
+        recordBroken = false
         bossHealth = Boss.health
         bossActive = false
         activeBuilding = nil
@@ -608,11 +616,17 @@ final class GameViewModel: ObservableObject {
         if nearBuilding != kind { nearBuilding = kind }
     }
 
-    func updateDepth(_ depth: Double, atSurface: Bool) {
+    /// Records the depth readouts, and says true the moment the run passes
+    /// the best depth recorded before it, so the scene can pop NEW DEPTH.
+    @discardableResult
+    func updateDepth(_ depth: Double, atSurface: Bool) -> Bool {
         if abs(self.depth - depth) > 0.5 { self.depth = depth }
         if isAtSurface != atSurface { isAtSurface = atSurface }
         if depth > save.maxDepth { save.maxDepth = depth }
         if depth > runDepth { runDepth = depth }
+        guard !atSurface, !recordBroken, depth > recordDepth else { return false }
+        recordBroken = true
+        return true
     }
 
     func storeWorld(seed: UInt64, mined: [Int]) {
@@ -639,6 +653,8 @@ final class GameViewModel: ObservableObject {
         }
         runDepth = 0
         runStartEarned = save.totalEarned
+        recordDepth = save.maxDepth
+        recordBroken = false
         fuel = maxFuel
         hull = maxHull
         showingGameOver = false
@@ -663,6 +679,8 @@ final class GameViewModel: ObservableObject {
         recordRun()
         runDepth = 0
         runStartEarned = save.totalEarned
+        recordDepth = save.maxDepth
+        recordBroken = false
         input.reset()
         SaveStore.save(save)
         AudioEngine.shared.play(.victory)
