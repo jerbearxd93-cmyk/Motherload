@@ -676,30 +676,32 @@ private struct HomeArt: View {
                     .clipped()
 
                 // Tap areas over the buttons the picture carries, given in the
-                // picture's own 760x1650 pixels.
-                zone(CGRect(x: 155, y: 893, width: 476, height: 82),
+                // picture's own 760x1650 pixels and fitted to the buttons as
+                // the art draws them: the four menu plates down the middle and
+                // the two short buttons in the bottom corners.
+                zone(CGRect(x: 145, y: 981, width: 470, height: 101),
                      scale: scale, origin: CGPoint(x: originX, y: originY)) {
                     model.startNewGame()
                 }
                 if model.hasSavedGame {
-                    zone(CGRect(x: 155, y: 1003, width: 476, height: 78),
+                    zone(CGRect(x: 145, y: 1106, width: 470, height: 89),
                          scale: scale, origin: CGPoint(x: originX, y: originY)) {
                         model.beginGame()
                     }
                 }
-                zone(CGRect(x: 155, y: 1107, width: 476, height: 76),
+                zone(CGRect(x: 145, y: 1217, width: 470, height: 89),
                      scale: scale, origin: CGPoint(x: originX, y: originY)) {
                     model.showingHelp = true
                 }
-                zone(CGRect(x: 155, y: 1204, width: 476, height: 76),
+                zone(CGRect(x: 145, y: 1327, width: 470, height: 89),
                      scale: scale, origin: CGPoint(x: originX, y: originY)) {
                     model.showingOptions = true
                 }
-                zone(CGRect(x: 38, y: 1438, width: 172, height: 52),
+                zone(CGRect(x: 44, y: 1533, width: 150, height: 62),
                      scale: scale, origin: CGPoint(x: originX, y: originY)) {
                     model.flash("Motherload — a recreation of XGen Studios' mining game")
                 }
-                zone(CGRect(x: 502, y: 1438, width: 146, height: 52),
+                zone(CGRect(x: 518, y: 1533, width: 196, height: 62),
                      scale: scale, origin: CGPoint(x: originX, y: originY)) {
                     model.flash("No runs recorded yet — dig deep and set a record")
                 }
