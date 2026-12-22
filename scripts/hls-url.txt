@@ -1,3 +1,3 @@
-https://deuqpmn4rs7j5.cloudfront.net/6b293fb2d97da8f17300c05c/assets/6b29d12378d5485cdc3b1198/hlses/playlist.m3u8?grant=1797924178.e9b8c49befa073262513c54a56c3f2988a15cc5c3d7910a6b631d8cc0fbd264d
-# First line is the signed stream read by the frames workflows: the 1133 s
-# YTSave.to_YouTube_Media_MoscM3bZldo_Motherload-Gameplay_002_720p.mp4.
+https://deuqpmn4rs7j5.cloudfront.net/6b293fb2d97da8f17300c05c/assets/6b2aaecbd94cb58631df8ace/hlses/playlist.m3u8?grant=1797963253.cadcba07b6e4474bf26608d6aa8138217094aee29a6420219daa622ce3a65725
+# First line is the signed stream read by the frames workflows: the 9 s
+# ScreenRecording_12-22-2026 12-07-23_1.mov of the stuck dig shown on the index.
