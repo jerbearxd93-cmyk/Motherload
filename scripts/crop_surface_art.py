@@ -153,6 +153,13 @@ def main():
                 print(name, "bbox in frame",
                       (left + bbox[0], top + bbox[1], left + bbox[2], top + bbox[3]))
                 rgba = rgba.crop(bbox)
+        # A cut from a recording at another zoom is brought to the same tile
+        # size as the others, so the art stands at the same scale in the world.
+        scale_text = s.get("scale", "")
+        if scale_text:
+            factor = float(scale_text)
+            rgba = rgba.resize((max(1, int(rgba.width * factor + 0.5)),
+                                max(1, int(rgba.height * factor + 0.5))), Image.LANCZOS)
         print(name, "art size", rgba.size)
         if not name.startswith("probe"):
             rgba.save(ART_DIR / f"{name}.png")
