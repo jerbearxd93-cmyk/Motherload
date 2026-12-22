@@ -47,5 +47,16 @@ Shop131..Shop136. A dug cell is backed by the tunnel sprite the original picks
 from the eight cells around it (PixelArtFactory.tunnelTile(_:)), so tunnels keep
 the walls of the ground around them.
 
+The surface buildings also have the newer sculpted look, cut from frames of
+the newer gameplay video by scripts/crop_surface_art.py (the frames and boxes
+are in scripts/surface-art.txt, with the cut previews in video-review/newer):
+fuel_station.png, processor.png, junk_shop.png and upgrades_shop.png are the
+buildings with their signs, pumps, pipes and pads, with the dark green sky keyed
+out. ground_grass.png and ground_pavement.png are the surface row's brown soil
+with its green grass edge and the concrete pad strip over soil. When those
+pictures are in the bundle, PixelArtFactory draws the buildings from them in
+place of the tile grids and the surface row from the ground pictures; the
+classic Shop101..Shop136 tiles stay the fallback.
+
 Anything missing falls back to the procedural pixel art in PixelArtFactory, so
 the app always builds and looks complete.
