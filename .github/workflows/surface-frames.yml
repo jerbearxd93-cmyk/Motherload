@@ -38,7 +38,7 @@ jobs:
           ffmpeg -hide_banner -loglevel warning -y -i "$URL" -c copy video-review/newer/source.ts
           for t in $(grep -v '^#' scripts/surface-frames.txt | tr '\n' ' '); do
             stamp=$(awk -v t="$t" 'BEGIN{printf "%d-%02d", int(t/60), int(t)%60}')
-            tenths=$(awk -v t="$t" 'BEGIN{x=int((t-int(t))*10+0.5); printf "%s", (x>0 ? "_" x : "")}')
+            tenths=$(awk -v t="$t" 'BEGIN{x=int((t-int(t))*100+0.5); printf "%s", (x>0 ? "_" x : "")}')
             ffmpeg -hide_banner -loglevel warning -y -ss "$t" -i video-review/newer/source.ts -frames:v 1 "video-review/newer/shot_${stamp}${tenths}.png" || true
           done
           rm -f video-review/newer/source.ts
