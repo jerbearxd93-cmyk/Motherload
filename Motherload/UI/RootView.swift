@@ -681,6 +681,10 @@ struct GameOverView: View {
             Text("HULL BREACHED")
                 .font(.system(size: 26, weight: .black, design: .rounded))
                 .foregroundColor(.red)
+            RunSummary(depth: model.maxDepth,
+                       earned: model.save.totalEarned,
+                       cargo: model.cargoValue(),
+                       cargoLabel: "Cargo lost")
             Text("Your pod was torn open and everything in the cargo bay is lost. A rescue crew patched the hull and dropped you back on the surface.")
                 .font(.subheadline)
                 .multilineTextAlignment(.center)
@@ -709,6 +713,10 @@ struct VictoryView: View {
                 .font(.system(size: 22, weight: .black, design: .rounded))
                 .foregroundColor(.yellow)
                 .multilineTextAlignment(.center)
+            RunSummary(depth: model.maxDepth,
+                       earned: model.save.totalEarned,
+                       cargo: model.cargoValue(),
+                       cargoLabel: "Cargo kept")
             Text("The deep hall is yours. A bounty of $\(Boss.bounty.formatted()) has been paid into your account.")
                 .font(.subheadline)
                 .multilineTextAlignment(.center)
@@ -719,6 +727,29 @@ struct VictoryView: View {
             .buttonStyle(.borderedProminent)
             .controlSize(.large)
         }
+    }
+}
+
+/// The run's totals under an end-of-run card's heading: the deepest depth
+/// reached, what the runs have earned and what became of the cargo in the
+/// bay, as plain lines in the same style as the pause card's depth and money.
+private struct RunSummary: View {
+    let depth: Double
+    let earned: Int
+    let cargo: Int
+    let cargoLabel: String
+
+    var body: some View {
+        VStack(spacing: 3) {
+            Text("Deepest: \(Int(depth).formatted()) ft.")
+                .foregroundColor(.white)
+            Text("Earned: $\(earned.formatted())")
+                .foregroundColor(.yellow)
+            Text("\(cargoLabel): $\(cargo.formatted())")
+                .foregroundColor(.white)
+        }
+        .font(GameFont.font(.hud, size: 13))
+        .multilineTextAlignment(.center)
     }
 }
 
