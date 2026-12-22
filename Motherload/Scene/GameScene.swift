@@ -28,10 +28,10 @@ final class GameScene: SKScene {
     private var dayTime: Double = 0
 
     private let tile = World.tile
-    /// How far the camera zooms into the mine: the pod, the tiles and the
-    /// surface buildings are drawn a third larger than their own points, so
-    /// everything is easier to see in detail.
-    private let cameraZoom: CGFloat = 1.3
+    /// How far the camera zooms into the mine: at 0.65 the phone shows about
+    /// twenty tiles across, as the newer gameplay video does, so the whole
+    /// surface with its buildings fits on the screen.
+    private let cameraZoom: CGFloat = 0.65
     private var velocity = CGVector.zero
     private var grounded = false
     private var drillTarget: Int?
@@ -154,7 +154,7 @@ final class GameScene: SKScene {
         addChild(cameraNode)
         camera = cameraNode
         // SpriteKit applies the camera's scale inverted, so the smaller scale
-        // is what draws the scene a third larger.
+        // is what draws the scene zoomed out to show about twenty tiles.
         cameraNode.setScale(1 / cameraZoom)
         buildBackdrop()
         buildSurface()
