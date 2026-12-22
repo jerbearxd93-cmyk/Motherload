@@ -48,6 +48,11 @@ def box_of(text, default=None):
     return (numbers[0], numbers[1], numbers[2], numbers[3])
 
 
+def colour_of(hex_text):
+    text = hex_text.strip().lstrip("#")
+    return (int(text[0:2], 16), int(text[2:4], 16), int(text[4:6], 16), 255)
+
+
 def main():
     sections = read_sections()
     for name, s in sections.items():
@@ -92,6 +97,44 @@ def main():
         inspect.save(REVIEW / f"{name}-inspect.png")
 
         rgba = crop.convert("RGBA")
+        pixels = rgba.load()
+
+        # Pixels a prop covered are painted over: first the mirror already
+        # copied into the frame, then plain boxes and ellipses in frame
+        # coordinates, as x0:y0:x1:y1:#RRGGBB.
+        for item in s.get("erase", "").split(";"):
+            item = item.strip()
+            if not item:
+                continue
+            numbers = [int(v) for v in item.split(":")]
+            if len(numbers) == 4:
+                x0, y0, x1, y1 = numbers
+                for y in range(max(0, y0 - top), min(height, y1 - top)):
+                    for x in range(max(0, x0 - left), min(width, x1 - left)):
+                        pixels[x, y] = (0, 0, 0, 0)
+        for key_name, shape in (("paint", "box"), ("ellipse", "ellipse")):
+            for item in s.get(key_name, "").split(";"):
+                item = item.strip()
+                if ":" not in item:
+                    continue
+                coords, hex_text = item.rsplit(":", 1)
+                numbers = [int(v) for v in coords.split(":")]
+                if len(numbers) != 4:
+                    continue
+                x0, y0, x1, y1 = numbers
+                colour = colour_of(hex_text)
+                for y in range(max(0, y0 - top), min(height, y1 - top)):
+                    for x in range(max(0, x0 - left), min(width, x1 - left)):
+                        if shape == "ellipse":
+                            cx = (x0 + x1) / 2
+                            cy = (y0 + y1) / 2
+                            rx = max(1, (x1 - x0) / 2)
+                            ry = max(1, (y1 - y0) / 2)
+                            fx, fy = left + x, top + y
+                            if ((fx - cx) / rx) ** 2 + ((fy - cy) / ry) ** 2 > 1:
+                                continue
+                        pixels[x, y] = colour
+
         if key:
             pixels = rgba.load()
             for y in range(height):

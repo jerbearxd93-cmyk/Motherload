@@ -664,6 +664,7 @@ enum PixelArtFactory {
         .fuelStation: "fuel_station",
         .mineralProcessor: "processor",
         .junkShop: "junk_shop",
+        .upgradeShop: "upgrades_shop",
     ]
 
     /// Pixels of one tile in the newer video's frames: the pictures cut from

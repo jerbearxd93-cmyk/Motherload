@@ -560,7 +560,7 @@ enum BuildingKind: String, Codable, CaseIterable, Identifiable {
         case .fuelStation: return 4.5
         case .mineralProcessor: return 11.0
         case .junkShop: return 24.5
-        case .upgradeShop: return 30
+        case .upgradeShop: return 32
         }
     }
 }
