@@ -252,7 +252,8 @@ final class GameScene: SKScene {
         return sign
     }
 
-    /// The mother ship the pod launches from, when its art is bundled.
+    /// The mother ship the pod launches from, when its art is bundled. It only
+    /// shows during the New Game intro: it brings the pod in and leaves.
     private func buildMothership() {
         guard let texture = PixelArtFactory.mothership() else { return }
         // The art is 300x88 pixels at 50 pixels a tile: six tiles wide.
@@ -263,6 +264,7 @@ final class GameScene: SKScene {
         shipPark = CGPoint(x: World.widthPoints / 2, y: 0)
         ship.position = shipPark
         ship.zPosition = -5
+        ship.isHidden = true
         worldNode.addChild(ship)
         shipNode = ship
     }
@@ -549,8 +551,9 @@ final class GameScene: SKScene {
                 let out = World.widthPoints + ship.size.width
                 ship.position = CGPoint(x: introPodX + (out - introPodX) * t, y: shipPark.y)
             } else {
-                // The ship goes back to its place in the sky above the mine.
-                ship.position = shipPark
+                // The ship drives off to the right and is gone for the run.
+                ship.position = CGPoint(x: World.widthPoints + ship.size.width, y: shipPark.y)
+                ship.isHidden = true
             }
         }
 
@@ -569,8 +572,8 @@ final class GameScene: SKScene {
             podNode.isHidden = false
             podNode.position = rest
             if let ship = shipNode {
-                ship.position = shipPark
-                ship.isHidden = false
+                ship.position = CGPoint(x: World.widthPoints + ship.size.width, y: shipPark.y)
+                ship.isHidden = true
             }
             model.finishIntro()
         }
@@ -884,21 +887,12 @@ final class GameScene: SKScene {
         return false
     }
 
-    /// The tile the pod is already cutting, while the controls still push the
-    /// same way. The target stays put until the tile breaks, even though the
-    /// creeping pod's drill has passed into the tile beyond it.
+    /// The tile the pod is already cutting. Once the drill bites, the pod sees
+    /// that tile through to the end even if the stick is let go, so it never
+    /// stops halfway into the rock.
     private func activeTarget() -> (col: Int, row: Int, dir: CGVector)? {
         guard let index = drillTarget else { return nil }
-        let input = model.input.direction
-        let dir = drillDir
-        let pushing: Bool
-        if dir.dx != 0 {
-            pushing = abs(input.dx) > 0.35 && abs(input.dy) < 0.45 && input.dx * dir.dx > 0
-        } else {
-            pushing = input.dy < -0.35
-        }
-        guard pushing else { return nil }
-        return (col: index % World.cols, row: index / World.cols, dir: dir)
+        return (col: index % World.cols, row: index / World.cols, dir: drillDir)
     }
 
     /// The drillable tile the pod is pushing into, and the way it cuts it.
@@ -934,24 +928,24 @@ final class GameScene: SKScene {
     /// teleporting, and the returned point is used in place of the collision sweep
     /// while drilling so clamping can never shove the pod off its tile.
     private func alignForDrilling(_ input: CGVector, _ step: CGFloat) -> CGPoint? {
-        var position = podNode.position
+        // A tile already being cut keeps the pod lined up with it until it
+        // breaks, whether the stick is still held or not.
+        if let index = drillTarget {
+            return alignAxis(to: tileCenter(col: index % World.cols, row: index / World.cols),
+                              dir: drillDir, step: step)
+        }
+
+        let position = podNode.position
         let hw = Tuning.podHalfWidth
         let hh = Tuning.podHalfHeight
-        let alignSpeed: CGFloat = 420
 
         // Straight down: centre the pod on the column beneath it.
         if input.dy < -0.35 {
             let row = World.row(forY: position.y - hh - 2)
             let col = World.col(forX: position.x)
             if world.isDrillable(col: col, row: row) {
-                let targetX = tileCenter(col: col, row: row).x
-                let delta = targetX - position.x
-                if abs(delta) <= alignSpeed * step {
-                    position.x = targetX
-                } else {
-                    position.x += delta > 0 ? alignSpeed * step : -alignSpeed * step
-                }
-                return position
+                return alignAxis(to: tileCenter(col: col, row: row),
+                                 dir: CGVector(dx: 0, dy: -1), step: step)
             }
         }
 
@@ -961,17 +955,34 @@ final class GameScene: SKScene {
             let col = World.col(forX: position.x + side * (hw + 2))
             let row = World.row(forY: position.y)
             if world.isDrillable(col: col, row: row) {
-                let targetY = tileCenter(col: col, row: row).y
-                let delta = targetY - position.y
-                if abs(delta) <= alignSpeed * step {
-                    position.y = targetY
-                } else {
-                    position.y += delta > 0 ? alignSpeed * step : -alignSpeed * step
-                }
-                return position
+                return alignAxis(to: tileCenter(col: col, row: row),
+                                 dir: CGVector(dx: side, dy: 0), step: step)
             }
         }
         return nil
+    }
+
+    /// Slides the pod across the axis it is cutting along until it is centred
+    /// on the tile's lane, easing in over a few frames instead of snapping.
+    private func alignAxis(to centre: CGPoint, dir: CGVector, step: CGFloat) -> CGPoint {
+        let alignSpeed: CGFloat = 420
+        var position = podNode.position
+        if dir.dx != 0 {
+            let delta = centre.y - position.y
+            if abs(delta) <= alignSpeed * step {
+                position.y = centre.y
+            } else {
+                position.y += delta > 0 ? alignSpeed * step : -alignSpeed * step
+            }
+        } else {
+            let delta = centre.x - position.x
+            if abs(delta) <= alignSpeed * step {
+                position.x = centre.x
+            } else {
+                position.x += delta > 0 ? alignSpeed * step : -alignSpeed * step
+            }
+        }
+        return position
     }
 
     private func clearDrillTarget() {

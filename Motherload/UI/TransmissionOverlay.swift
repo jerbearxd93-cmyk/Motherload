@@ -4,7 +4,8 @@
 //
 //  The original's hand-held intercom: Mr. Natas or a miner comes in on the
 //  radio's screen when the miner reaches a new depth band. The message prints
-//  out one letter at a time, as the original's slow text display does.
+//  out one letter at a time, in type big enough to read on a phone, a page of
+//  the radio's screen at a time.
 //
 
 import Combine
@@ -18,11 +19,18 @@ struct TransmissionOverlay: View {
     let onContinue: () -> Void
 
     @State private var shown = false
-    /// How many characters of the transmission have printed so far.
+    /// The transmission laid out into pages that fit the radio's screen.
+    @State private var pages: [String] = [""]
+    /// The page on show, and how many characters of it have printed so far.
+    @State private var page = 0
     @State private var typed = 0
 
     /// The original prints a character every few hundredths of a second.
     private let timer = Timer.publish(every: 0.02, on: .main, in: .common).autoconnect()
+
+    private var currentPage: String {
+        pages[min(page, max(0, pages.count - 1))]
+    }
 
     var body: some View {
         ZStack {
@@ -30,37 +38,44 @@ struct TransmissionOverlay: View {
                 .ignoresSafeArea()
             Group {
                 if let device = PixelArtFactory.bundledImage("dialog_frame_0") {
-                    IntercomRadio(device: device, text: transcript, typed: typed,
+                    IntercomRadio(device: device, text: currentPage, typed: typed,
+                                  page: page, pageCount: pages.count,
                                   picture: picture, onTap: handleTap)
                 } else {
-                    TerminalCard(text: transcript, typed: typed, onTap: handleTap)
+                    TerminalCard(text: currentPage, typed: typed, onTap: handleTap)
                 }
             }
             .scaleEffect(shown ? 1 : 0.62)
             .opacity(shown ? 1 : 0)
         }
         .onAppear {
+            pages = TransmissionLayout.pages(of: transcript)
+            page = 0
             typed = 0
             withAnimation(.spring(response: 0.34, dampingFraction: 0.66)) { shown = true }
         }
         .onReceive(timer) { _ in printNext() }
     }
 
-    /// Prints the next character, clicking every third one as the original
-    /// plays its type sound.
+    /// Prints the next character of the page, clicking every third one as the
+    /// original plays its type sound.
     private func printNext() {
-        guard typed < transcript.count else { return }
+        guard typed < currentPage.count else { return }
         typed += 1
         if typed % 3 == 0 {
             AudioEngine.shared.play(.type, volume: 0.5)
         }
     }
 
-    /// A tap while the message is still printing finishes it at once; the
-    /// next tap continues past it.
+    /// A tap while the page is still printing finishes it at once; the next tap
+    /// prints the page after it, and the tap after the last page closes the
+    /// radio.
     private func handleTap() {
-        if typed < transcript.count {
-            typed = transcript.count
+        if typed < currentPage.count {
+            typed = currentPage.count
+        } else if page + 1 < pages.count {
+            page += 1
+            typed = 0
         } else {
             onContinue()
         }
@@ -72,25 +87,87 @@ struct TransmissionOverlay: View {
     }
 }
 
+/// The radio's screen layout: the green glass, the size the transmission's type
+/// is drawn at so it reads on a phone, and the pages that fills.
+enum TransmissionLayout {
+    /// Font size in the radio art's own pixels, about ten points on the phone
+    /// where the radio fills most of the width, so the print-out reads at a
+    /// glance.
+    static let artFontSize: CGFloat = 15
+    /// The green message screen's flat glass, in the radio art's pixels.
+    static let textGlass = CGRect(x: 46, y: 105, width: 259, height: 129)
+    /// Monospace advance and line height, in ems.
+    static let charAdvance: CGFloat = 0.6
+    static let lineHeight: CGFloat = 1.22
+    /// Room left under the text for the page counter.
+    private static let counterBand: CGFloat = 18
+
+    static let columns = max(8, Int(textGlass.width / (artFontSize * charAdvance)))
+    static let linesPerPage = max(2, Int((textGlass.height - counterBand)
+                                        / (artFontSize * lineHeight)))
+
+    /// The whole transmission laid out into pages that each fit the glass.
+    static func pages(of transcript: String) -> [String] {
+        var lines: [String] = []
+        for paragraph in transcript.components(separatedBy: "\n") {
+            lines.append(contentsOf: wrapped(paragraph, columns: columns))
+        }
+        var built: [String] = []
+        var index = 0
+        while index < lines.count {
+            let end = min(lines.count, index + linesPerPage)
+            built.append(lines[index..<end].joined(separator: "\n"))
+            index = end
+        }
+        return built.isEmpty ? [""] : built
+    }
+
+    /// Breaks a paragraph into lines no wider than the screen's columns,
+    /// cutting a word only when it is longer than a line on its own.
+    static func wrapped(_ paragraph: String, columns: Int) -> [String] {
+        guard !paragraph.isEmpty else { return [""] }
+        var lines: [String] = []
+        var line = ""
+        for word in paragraph.split(separator: " ", omittingEmptySubsequences: false) {
+            let piece = String(word)
+            if line.isEmpty {
+                line = piece
+            } else if line.count + 1 + piece.count <= columns {
+                line += " " + piece
+            } else {
+                lines.append(line)
+                line = piece
+            }
+            while line.count > columns {
+                let cut = line.index(line.startIndex, offsetBy: columns)
+                lines.append(String(line[..<cut]))
+                line = String(line[cut...])
+            }
+        }
+        lines.append(line)
+        return lines
+    }
+}
+
 /// The original's radio: the message prints in green on the big screen, the
 /// speaker's portrait shows on the small one, and tapping the radio finishes
-/// the print-out or closes it.
+/// the page, turns to the next one or closes it.
 private struct IntercomRadio: View {
     let device: UIImage
     let text: String
     let typed: Int
+    let page: Int
+    let pageCount: Int
     let picture: String?
     let onTap: () -> Void
 
     /// The screens inside the 540×301 radio art, in its own pixels.
     private static let art = CGSize(width: 540, height: 301)
-    /// The green message screen and its flat inner glass where the text goes.
-    private static let messageGlass = CGRect(x: 57, y: 116, width: 237, height: 107)
     /// The green portrait screen and the flat inner glass for the face.
     private static let portraitGlass = CGRect(x: 421, y: 115, width: 83, height: 92)
 
     /// What the screen shows: the characters printed so far, with the
-    /// original's underscore while the transmission is still coming in.
+    /// original's underscore while the page is still coming in.
     private var printed: String {
         if typed >= text.count { return text }
         return String(text.prefix(max(0, typed))) + "_"
@@ -101,13 +178,8 @@ private struct IntercomRadio: View {
             let width = min(geo.size.width - 28, 540)
             let height = width * Self.art.height / Self.art.width
             let scale = width / Self.art.width
-            let glass = Self.messageGlass
-            let glassWidth = (glass.width - 8) * scale
-            let glassHeight = (glass.height - 8) * scale
-            // Sized for the whole transmission so the print-out keeps one
-            // size as its letters arrive.
-            let textSize = fitFontSize(for: text, width: glassWidth, height: glassHeight,
-                                       base: max(7, 13 * scale))
+            let glass = TransmissionLayout.textGlass
+            let textSize = TransmissionLayout.artFontSize * scale
 
             ZStack(alignment: .topLeading) {
                 Image(uiImage: device)
@@ -143,9 +215,18 @@ private struct IntercomRadio: View {
                 Text(printed)
                     .font(GameFont.font(.radio, size: textSize))
                     .foregroundColor(Color(red: 0.56, green: 1.0, blue: 0.5))
-                    .minimumScaleFactor(0.6)
-                    .frame(width: glassWidth, height: glassHeight, alignment: .topLeading)
-                    .offset(x: (glass.minX + 4) * scale, y: (glass.minY + 4) * scale)
+                    .minimumScaleFactor(0.85)
+                    .lineLimit(TransmissionLayout.linesPerPage)
+                    .frame(width: glass.width * scale, height: glass.height * scale,
+                           alignment: .topLeading)
+                    .overlay(alignment: .bottomTrailing) {
+                        if pageCount > 1 {
+                            Text("\(page + 1)/\(pageCount)")
+                                .font(GameFont.font(.radio, size: textSize * 0.75))
+                                .foregroundColor(Color(red: 0.56, green: 1.0, blue: 0.5).opacity(0.75))
+                        }
+                    }
+                    .offset(x: glass.minX * scale, y: glass.minY * scale)
             }
             .frame(width: width, height: height)
             .contentShape(Rectangle())
@@ -153,27 +234,9 @@ private struct IntercomRadio: View {
             .accessibilityElement(children: .combine)
             .accessibilityLabel(text)
             .accessibilityAddTraits(.isButton)
-            .accessibilityHint("Tap to finish the transmission, then tap again to continue")
+            .accessibilityHint("Tap to finish the page, then tap again for the next page or to close the transmission")
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-    }
-
-    /// The largest monospace size that lets the whole transmission fit the
-    /// screen: every character is about 0.6 of the size wide and each line
-    /// a little over the size tall.
-    private func fitFontSize(for text: String, width: CGFloat, height: CGFloat,
-                             base: CGFloat) -> CGFloat {
-        var size = base
-        while size > 5 {
-            let columns = max(1, Int(width / (size * 0.6)))
-            var lines = 0
-            for paragraph in text.components(separatedBy: "\n") {
-                lines += max(1, Int(ceil(Double(paragraph.count) / Double(columns))))
-            }
-            if CGFloat(lines) * size * 1.22 <= height { return size }
-            size -= 0.5
-        }
-        return 5
     }
 }
 
@@ -191,7 +254,7 @@ private struct TerminalCard: View {
 
     var body: some View {
         Text(printed)
-            .font(GameFont.font(.radio, size: 13))
+            .font(GameFont.font(.radio, size: 14))
             .foregroundColor(Color(red: 0.56, green: 1.0, blue: 0.5))
             .fixedSize(horizontal: false, vertical: true)
             .padding(20)
@@ -209,6 +272,6 @@ private struct TerminalCard: View {
             .accessibilityElement(children: .combine)
             .accessibilityLabel(text)
             .accessibilityAddTraits(.isButton)
-            .accessibilityHint("Tap to finish the transmission, then tap again to continue")
+            .accessibilityHint("Tap to finish the page, then tap again for the next page or to close the transmission")
     }
 }
