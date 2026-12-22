@@ -83,6 +83,24 @@ def main():
         width, height = crop.size
         print(name, s["frame"], "crop", (left, top, right, bottom), "size", crop.size)
 
+        # A short column report for the save probe helps place the erasing
+        # around its antenna: bright pixels are the moon, grey ones the rig.
+        if name == "save_probe":
+            probe_pixels = crop.convert("RGB").load()
+            for fy in range(top, top + height, 3):
+                bright = []
+                grey = []
+                for x in range(width):
+                    r, g, b = probe_pixels[x, fy - top]
+                    if min(r, g, b) > 130:
+                        bright.append(left + x)
+                    elif abs(r - g) < 22 and abs(g - b) < 22 and 70 < g < 215:
+                        grey.append(left + x)
+                if bright:
+                    print("bright", fy, min(bright), max(bright))
+                if grey:
+                    print("grey", fy, min(grey), max(grey))
+
         # A zoomed look with a grid every 20 frame pixels, to check the box
         # sits around the picture and nothing else.
         zoom = 3
