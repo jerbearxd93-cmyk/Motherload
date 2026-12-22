@@ -887,6 +887,7 @@ final class GameScene: SKScene {
     /// creeping pod's drill has passed into the tile beyond it.
     private func activeTarget() -> (col: Int, row: Int, dir: CGVector)? {
         guard let index = drillTarget else { return nil }
+        let input = model.input.direction
         let dir = drillDir
         let pushing: Bool
         if dir.dx != 0 {
@@ -1030,6 +1031,7 @@ final class GameScene: SKScene {
             }
         } else if cell.kind == .dirt || cell.kind == .hardRock {
             AudioEngine.shared.play(.drillHit, volume: 0.5)
+            model.runTap(.clink)
         }
 
         switch cell.kind {
@@ -1070,6 +1072,7 @@ final class GameScene: SKScene {
         startShake(seconds: radius > 2.2 ? 0.4 : 0.28,
                    strength: radius > 2.2 ? 9 : 5)
         AudioEngine.shared.play(.explosion)
+        model.runTap(.blast)
         velocity.dy = max(velocity.dy, 200)
         grounded = false
         model.damageHull(selfDamage)
