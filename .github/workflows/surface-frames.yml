@@ -37,8 +37,8 @@ jobs:
           URL="$(head -n 1 scripts/hls-url.txt | tr -d '\r\n')"
           ffmpeg -hide_banner -loglevel warning -y -i "$URL" -c copy video-review/newer/source.ts
           for t in $(grep -v '^#' scripts/surface-frames.txt | tr '\n' ' '); do
-            stamp=$(printf '%d-%02d' $((t / 60)) $((t % 60)))
-            ffmpeg -hide_banner -loglevel warning -y -ss "$t" -i video-review/newer/source.ts -frames:v 1 -q:v 3 "video-review/newer/frame_${stamp}.jpg"
+            stamp=$(awk -v t="$t" 'BEGIN{printf "%d-%02d", int(t/60), int(t%60)}')
+            ffmpeg -hide_banner -loglevel warning -y -ss "$t" -i video-review/newer/source.ts -frames:v 1 "video-review/newer/shot_${stamp}.png" || true
           done
           rm -f video-review/newer/source.ts
           ls video-review/newer | tail -n 40
