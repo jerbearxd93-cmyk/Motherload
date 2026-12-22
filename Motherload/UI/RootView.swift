@@ -578,10 +578,18 @@ struct MenuView: View {
                 .frame(width: monitorWidth, height: monitorHeight)
                 .position(x: geo.size.width * 0.425, y: geo.size.height * 0.40)
 
-                Text(version)
-                    .font(GameFont.font(.terminal, size: 12))
-                    .foregroundColor(Color(red: 0.35, green: 0.95, blue: 0.35))
-                    .position(x: geo.size.width - 42, y: geo.size.height * 0.045)
+                VStack(alignment: .trailing, spacing: 3) {
+                    Text(version)
+                    if model.hasSavedGame {
+                        Text("BEST: \(Int(model.save.maxDepth).formatted()) FT · $\(model.save.totalEarned.formatted())")
+                            .font(GameFont.font(.terminal, size: 9))
+                    }
+                }
+                .font(GameFont.font(.terminal, size: 12))
+                .foregroundColor(Color(red: 0.35, green: 0.95, blue: 0.35))
+                .padding(.trailing, 12)
+                .padding(.top, geo.size.height * 0.032)
+                .frame(width: geo.size.width, height: geo.size.height, alignment: .topTrailing)
             }
             .frame(width: geo.size.width, height: geo.size.height)
         }
