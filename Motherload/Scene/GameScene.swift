@@ -77,6 +77,10 @@ final class GameScene: SKScene {
     /// deepest depth reached before.
     private var depthToastNode: SKLabelNode? = nil
 
+    /// True once the pickup that filled the last free space in the cargo bay
+    /// has popped its CARGO FULL line, cleared once the bay has room again.
+    private var cargoFullTold = false
+
     /// How long until the next rare ore near the pod catches the light.
     private var oreGlintTimer: Double = 0
 
@@ -1340,6 +1344,12 @@ final class GameScene: SKScene {
                     floatingText("+1 " + ore.displayName, at: center, color: ore.color)
                 }
                 AudioEngine.shared.play(.oreCollect)
+                // The pickup fills the last free space in the cargo bay: the
+                // orange CARGO FULL line pops over the pod once per fill.
+                if !isAtSurface, model.cargoWeight >= model.cargoCapacity, !cargoFullTold {
+                    cargoFullTold = true
+                    cargoFullToast()
+                }
             }
         } else if cell.kind == .dirt || cell.kind == .hardRock {
             AudioEngine.shared.play(.drillHit, volume: 0.5)
@@ -1964,6 +1974,23 @@ final class GameScene: SKScene {
         depthToastNode = label
     }
 
+    /// Pops a small orange CARGO FULL line over the pod as a pickup fills the
+    /// last free space in the cargo bay, lifting off and fading out.
+    private func cargoFullToast() {
+        let label = SKLabelNode(fontNamed: "Menlo-Bold")
+        label.text = "CARGO FULL"
+        label.fontSize = 10
+        label.fontColor = .orange
+        label.horizontalAlignmentMode = .center
+        label.verticalAlignmentMode = .bottom
+        label.position = CGPoint(x: podNode.position.x, y: podNode.position.y + 28)
+        label.zPosition = 40
+        worldNode.addChild(label)
+        let rise = SKAction.moveBy(x: 0, y: 34, duration: 0.9)
+        let fade = SKAction.fadeOut(withDuration: 0.9)
+        label.run(SKAction.sequence([SKAction.group([rise, fade]), SKAction.removeFromParent()]))
+    }
+
     // MARK: - Camera
 
     private func updateCamera(_ dt: Double) {
@@ -2023,6 +2050,10 @@ final class GameScene: SKScene {
         // line pops over the pod as the record breaks.
         if passedRecord {
             depthToast()
+        }
+        // The cargo bay has room again: the next fill pops its line once more.
+        if model.cargoWeight < model.cargoCapacity {
+            cargoFullTold = false
         }
 
         // The save probe high over the surface saves the run when the pod
