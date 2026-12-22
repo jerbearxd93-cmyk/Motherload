@@ -1,0 +1,116 @@
+# Cuts the newer surface pictures out of frames of the newer gameplay
+# video: the buildings on their pads with the dark green sky keyed out, and
+# the ground tiles (the soil with its grass edge and the concrete pad).
+# Each [name] section gives:
+#   frame      the frame to cut from (its 1280x720 pixels)
+#   left/top/right/bottom   the box to cut in the frame
+#   key_top    sky above this frame y is keyed out; 0 leaves the cut as is
+#   key        yes to key the sky, no to keep the pixels as they are
+#   trim       yes to trim to the cut's own pixels, no to keep the box size
+#   protect    frame boxes kept from keying, as x0:y0:x1:y1 separated by commas
+from pathlib import Path
+
+from PIL import Image, ImageDraw
+
+ROOT = Path(__file__).resolve().parent.parent
+SETTINGS = ROOT / "scripts/surface-art.txt"
+ART_DIR = ROOT / "Motherload/Art"
+REVIEW = ROOT / "video-review/newer"
+
+
+def read_sections():
+    sections = {}
+    current = None
+    for raw in SETTINGS.read_text().splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("[") and line.endswith("]"):
+            current = {}
+            sections[line[1:-1].strip()] = current
+            continue
+        if current is None or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        current[key.strip()] = value.strip()
+    return sections
+
+
+def is_sky(pixel):
+    r, g, b = pixel[:3]
+    return g > r + 14 and g > b + 14 and r < 60 and b < 60 and 15 < g < 150
+
+
+def box_of(text, default=None):
+    if not text:
+        return default
+    numbers = [int(part.strip()) for part in text.split(",")]
+    return (numbers[0], numbers[1], numbers[2], numbers[3])
+
+
+def main():
+    sections = read_sections()
+    for name, s in sections.items():
+        frame = Image.open(ROOT / s["frame"]).convert("RGB")
+        left, top, right, bottom = (int(s[k]) for k in ("left", "top", "right", "bottom"))
+        key_top = int(s.get("key_top", "0"))
+        key = s.get("key", "yes") != "no"
+        trim = s.get("trim", "yes") != "no"
+        protects = []
+        for part in s.get("protect", "").split(","):
+            box = box_of(part, None)
+            if box:
+                protects.append(box)
+        crop = frame.crop((left, top, right, bottom))
+        width, height = crop.size
+        print(name, s["frame"], "crop", (left, top, right, bottom), "size", crop.size)
+
+        # A zoomed look with a grid every 20 frame pixels, to check the box
+        # sits around the picture and nothing else.
+        zoom = 3
+        inspect = crop.resize((width * zoom, height * zoom), Image.NEAREST)
+        draw = ImageDraw.Draw(inspect)
+        for x in range(0, width, 20):
+            colour = (255, 0, 255) if (left + x) % 100 else (255, 255, 0)
+            draw.line([(x * zoom, 0), (x * zoom, height * zoom)], fill=colour, width=1)
+        for y in range(0, height, 20):
+            colour = (255, 0, 255) if (top + y) % 100 else (255, 255, 0)
+            draw.line([(0, y * zoom), (width * zoom, y * zoom)], fill=colour, width=1)
+        inspect.save(REVIEW / f"{name}-inspect.png")
+
+        rgba = crop.convert("RGBA")
+        if key:
+            pixels = rgba.load()
+            for y in range(height):
+                if top + y >= key_top:
+                    continue
+                for x in range(width):
+                    fx, fy = left + x, top + y
+                    if any(b[0] <= fx < b[2] and b[1] <= fy < b[3] for b in protects):
+                        continue
+                    if is_sky(pixels[x, y]):
+                        pixels[x, y] = (0, 0, 0, 0)
+
+        if trim:
+            bbox = rgba.getchannel("A").getbbox()
+            if bbox:
+                print(name, "bbox in frame",
+                      (left + bbox[0], top + bbox[1], left + bbox[2], top + bbox[3]))
+                rgba = rgba.crop(bbox)
+        print(name, "art size", rgba.size)
+        rgba.save(ART_DIR / f"{name}.png")
+
+        # A zoomed look at the cut on a blue checker, to check the keying.
+        checker = Image.new("RGBA", rgba.size, (70, 100, 150, 255))
+        checker_pixels = checker.load()
+        for y in range(rgba.height):
+            for x in range(rgba.width):
+                if ((x // 8) + (y // 8)) % 2 == 0:
+                    checker_pixels[x, y] = (90, 120, 170, 255)
+        preview = Image.alpha_composite(checker, rgba)
+        preview = preview.resize((rgba.width * zoom, rgba.height * zoom), Image.NEAREST)
+        preview.convert("RGB").save(REVIEW / f"{name}-preview.png")
+
+
+if __name__ == "__main__":
+    main()

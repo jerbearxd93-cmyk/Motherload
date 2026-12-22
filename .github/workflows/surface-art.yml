@@ -1,0 +1,48 @@
+name: Surface art from the newer video
+
+# Cuts the newer surface pictures (the mineral processor, the junk shop, the
+# upgrades shop, and the grass and concrete ground tiles) out of frames of the
+# newer gameplay video, with the dark green sky keyed out, and installs them as
+# bundled art. Run by pushing a change to scripts/surface-art.txt, which lists
+# each picture's frame, box and keying.
+on:
+  push:
+    paths:
+      - "scripts/surface-art.txt"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: surface-art
+  cancel-in-progress: false
+
+jobs:
+  art:
+    name: Cut the newer surface art
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Install Pillow
+        run: |
+          python3 -m pip install --quiet --break-system-packages pillow
+
+      - name: Cut the pictures
+        run: python3 scripts/crop_surface_art.py
+
+      - name: Commit the art
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add video-review/newer Motherload/Art
+          if git diff --cached --quiet; then
+            echo "Nothing new"
+          else
+            git commit -m "Cut the newer surface art from the gameplay video"
+            git push
+          fi

@@ -1,0 +1,42 @@
+# The newer surface pictures cut from the newer gameplay video's frames,
+# in the frames' own 1280x720 pixels. See crop_surface_art.py for the keys.
+
+[processor]
+frame = video-review/newer/frame_3-16.jpg
+left = 143
+top = 280
+right = 525
+bottom = 492
+key_top = 490
+key = yes
+trim = yes
+
+[junk_shop]
+frame = video-review/newer/frame_10-55.jpg
+left = 675
+top = 410
+right = 1055
+bottom = 600
+key_top = 600
+key = yes
+trim = yes
+
+[ground_grass]
+frame = video-review/newer/frame_10-55.jpg
+left = 250
+top = 600
+right = 300
+bottom = 650
+key_top = 0
+key = no
+trim = no
+
+[ground_pavement]
+frame = video-review/newer/frame_3-16.jpg
+left = 465
+top = 490
+right = 515
+bottom = 540
+key_top = 0
+key = no
+trim = no
