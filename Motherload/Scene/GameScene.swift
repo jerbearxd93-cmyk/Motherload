@@ -114,6 +114,9 @@ final class GameScene: SKScene {
     /// How long until the next soft gust of night wind sighs over the surface.
     private var nightWindTimer: Double = Double.random(in: 4.5...9.5)
 
+    /// How long until the low hull gives its next soft low creak.
+    private var hullCreakTimer: Double = Double.random(in: 1.8...3.6)
+
     /// How long until the next wisp of heat shimmers over a lava pocket.
     private var shimmerTimer: Double = 0
 
@@ -741,6 +744,7 @@ final class GameScene: SKScene {
             updateLavaTicks(dt)
             updateCaveDrips(dt)
             updateNightWind(dt)
+            updateHullCreaks(dt)
             updateLavaShimmer(dt)
             updateBoss(dt)
             updateTelemetry(dt)
@@ -1767,6 +1771,18 @@ final class GameScene: SKScene {
         let night = nightAmount(dayTime / Sky.dayLength)
         guard night > 0.5 else { return }
         AudioEngine.shared.play(.nightWind, volume: Float(0.4 * night))
+    }
+
+    /// The hull straining under its low-hull warning gives a short soft low
+    /// metallic creak now and then, so a damaged hull reads by ear as well as
+    /// on the HUD and the flickering lamp. It stays sparse and stops once the
+    /// hull is repaired or the pod is back at the surface.
+    private func updateHullCreaks(_ dt: Double) {
+        hullCreakTimer -= dt
+        guard hullCreakTimer <= 0 else { return }
+        hullCreakTimer = Double.random(in: 1.8...3.6)
+        guard !isAtSurface, model.hullFraction < 0.25 else { return }
+        AudioEngine.shared.play(.hullCreak, volume: 0.5)
     }
 
     /// True when an unbroken lava tile sits close to the pod.

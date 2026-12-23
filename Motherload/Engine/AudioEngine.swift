@@ -34,6 +34,7 @@ enum Sound: Hashable {
     case guardianAlert
     case boulderThud
     case nightWind
+    case hullCreak
     case drillHit
     case type
 }
@@ -349,6 +350,7 @@ final class AudioEngine: ObservableObject {
         case .guardianAlert: return nil
         case .boulderThud: return nil
         case .nightWind: return nil
+        case .hullCreak: return nil
         case .drillHit: return "sfx_clink"
         case .type: return "sfx_type"
         }
@@ -656,6 +658,22 @@ final class AudioEngine: ObservableObject {
             let body: Double = sin(2.0 * Double.pi * (130.0 + 50.0 * progress) * t) * 0.16
             let trail: Double = pow(1.0 - progress, 1.2)
             return Float((air * flutter + body) * swell * trail * 0.7)
+        }
+
+        // The hull straining under its low-hull warning: a short soft low
+        // metallic creak that bends down and fades, so a damaged hull reads
+        // by ear as well as on the HUD and the flickering lamp.
+        let hullCreakDuration: Double = 0.36
+        fxBuffers[.hullCreak] = makeBuffer(duration: hullCreakDuration) { t in
+            let progress: Double = t / hullCreakDuration
+            let frequency: Double = 130.0 - 45.0 * progress
+            let stick: Double = 0.55 + 0.45 * sin(2.0 * Double.pi * 26.0 * t)
+            let groan: Double = sin(2.0 * Double.pi * frequency * t) * 0.45 * stick
+            let ring: Double = sin(2.0 * Double.pi * 340.0 * t) * 0.1 * pow(1.0 - progress, 4.0)
+            let scrape: Double = AudioEngine.noise(t, seed: 2.41) * 0.14 * stick
+            let attack: Double = min(1.0, progress * 18.0)
+            let envelope: Double = attack * pow(1.0 - progress, 1.8)
+            return Float((groan + ring + scrape) * envelope)
         }
 
         // A lava pocket's bubbling tick: a soft low plop that slides up and
