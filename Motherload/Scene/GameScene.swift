@@ -142,6 +142,9 @@ final class GameScene: SKScene {
     /// How long until the low hull gives its next soft low creak.
     private var hullCreakTimer: Double = Double.random(in: 1.8...3.6)
 
+    /// How long until the next soft cricket chirp over the night surface.
+    private var cricketTimer: Double = Double.random(in: 2.5...6.5)
+
     /// How long until the next wisp of heat shimmers over a lava pocket.
     private var shimmerTimer: Double = 0
 
@@ -786,6 +789,7 @@ final class GameScene: SKScene {
             updateLavaTicks(dt)
             updateCaveDrips(dt)
             updateNightWind(dt)
+            updateCrickets(dt)
             updateHullCreaks(dt)
             updateLavaShimmer(dt)
             updateBoss(dt)
@@ -1825,6 +1829,19 @@ final class GameScene: SKScene {
         let night = nightAmount(dayTime / Sky.dayLength)
         guard night > 0.5 else { return }
         AudioEngine.shared.play(.nightWind, volume: Float(0.4 * night))
+    }
+
+    /// At night on the surface a soft dry cricket chirps now and then over the
+    /// town like the stars and the night wind. It stays sparse, is silent in
+    /// the daylight and underground, and stops under overlays.
+    private func updateCrickets(_ dt: Double) {
+        cricketTimer -= dt
+        guard cricketTimer <= 0 else { return }
+        cricketTimer = Double.random(in: 2.5...6.5)
+        guard isAtSurface else { return }
+        let night = nightAmount(dayTime / Sky.dayLength)
+        guard night > 0.5 else { return }
+        AudioEngine.shared.play(.cricketChirp, volume: Float(0.3 * night))
     }
 
     /// The hull straining under its low-hull warning gives a short soft low

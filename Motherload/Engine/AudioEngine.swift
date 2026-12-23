@@ -36,6 +36,7 @@ enum Sound: Hashable {
     case nightWind
     case hullCreak
     case thunder
+    case cricketChirp
     case drillHit
     case type
 }
@@ -353,6 +354,7 @@ final class AudioEngine: ObservableObject {
         case .nightWind: return nil
         case .hullCreak: return nil
         case .thunder: return nil
+        case .cricketChirp: return nil
         case .drillHit: return "sfx_clink"
         case .type: return "sfx_type"
         }
@@ -691,6 +693,19 @@ final class AudioEngine: ObservableObject {
             let attack: Double = min(1.0, progress * 14.0)
             let envelope: Double = attack * pow(1.0 - progress, 1.6)
             return Float((rumble + growl + wash) * envelope)
+        }
+
+        // Crickets over the night town: a soft dry two-pulse trill that reads
+        // quietly at night like the stars and the night wind.
+        let cricketDuration: Double = 0.26
+        fxBuffers[.cricketChirp] = makeBuffer(duration: cricketDuration) { t in
+            let firstWindow: Double = t < 0.09 ? sin(.pi * t / 0.09) : 0
+            let secondWindow: Double = t >= 0.14 && t < 0.23 ? sin(.pi * (t - 0.14) / 0.09) : 0
+            let window: Double = firstWindow + secondWindow
+            let carrier: Double = sin(2.0 * Double.pi * 1_950.0 * t) * 0.55
+                + sin(2.0 * Double.pi * 2_920.0 * t) * 0.22
+            let grit: Double = AudioEngine.noise(t, seed: 4.81) * 0.08
+            return Float((carrier + grit) * window * 0.55)
         }
 
         // A lava pocket's bubbling tick: a soft low plop that slides up and
