@@ -94,6 +94,12 @@ final class GameScene: SKScene {
     private var bossTime: Double = 0
     private var bossStrikeCooldown: Double = 0
     private var bossRamCooldown: Double = 0
+    /// The guardian's health bar over its head: the dark backing and the red
+    /// fill that drains as the pod's hits land and empties with its first
+    /// stage, then refills for its true form.
+    private let bossBarNode = SKNode()
+    private let bossBarFill = SKSpriteNode()
+    private let bossBarWidth: CGFloat = 54
 
     /// The guardian's two stages: Mr. Natas with his stick, then his true form.
     private enum BossForm: Equatable {
@@ -198,6 +204,7 @@ final class GameScene: SKScene {
         buildSurface()
         buildSky()
         buildPod()
+        buildBossBar()
         placePodAtSurface()
 
         if model.save.worldSeed != world.seed {
@@ -670,6 +677,7 @@ final class GameScene: SKScene {
         }
         updateBossWake()
         updateLampGlow()
+        updateBossBar()
 
         refreshTiles()
         updateCamera(dt)
@@ -2171,6 +2179,46 @@ final class GameScene: SKScene {
         let rise = min(1, progress / 0.2)
         let fall = max(0, 1 - progress)
         AudioEngine.shared.setBossWake(Float(rise * fall * fall))
+    }
+
+    /// The guardian's health bar over its head: a short dark backing with a
+    /// red fill that drains as the pod's hits land, hidden until the fight.
+    private func buildBossBar() {
+        bossBarNode.zPosition = 16
+        bossBarNode.isHidden = true
+
+        let back = SKSpriteNode(texture: PixelArtFactory.particle(),
+                                 size: CGSize(width: bossBarWidth + 4, height: 8))
+        back.color = UIColor(white: 0.05, alpha: 0.7)
+        back.colorBlendFactor = 1
+        bossBarNode.addChild(back)
+
+        bossBarFill.texture = PixelArtFactory.particle()
+        bossBarFill.size = CGSize(width: bossBarWidth, height: 4)
+        bossBarFill.anchorPoint = CGPoint(x: 0, y: 0.5)
+        bossBarFill.position = CGPoint(x: -bossBarWidth / 2, y: 0)
+        bossBarFill.color = UIColor(red: 0.95, green: 0.2, blue: 0.22, alpha: 1)
+        bossBarFill.colorBlendFactor = 1
+        bossBarNode.addChild(bossBarFill)
+
+        worldNode.addChild(bossBarNode)
+    }
+
+    /// Keeps the guardian's health bar over its head: the red fill drains
+    /// with the hits the pod lands, runs dry when its first stage breaks and
+    /// fills again for its true form. The bar hides once the fight ends or an
+    /// overlay covers the scene.
+    private func updateBossBar() {
+        let covered = model.showingMenu || model.showingIntro || model.isModalPresented
+        guard let node = boss, !covered, model.hasStarted else {
+            bossBarNode.isHidden = true
+            return
+        }
+        let fraction = CGFloat(max(0, min(1, bossHP / max(1, Boss.health))))
+        bossBarNode.isHidden = false
+        bossBarNode.position = CGPoint(x: node.position.x, y: node.position.y + 72)
+        bossBarFill.size = CGSize(width: bossBarWidth * fraction, height: 4)
+        bossBarFill.isHidden = fraction <= 0.001
     }
 
     private func updateBoss(_ dt: Double) {
