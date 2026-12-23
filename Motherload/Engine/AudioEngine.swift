@@ -37,6 +37,7 @@ enum Sound: Hashable {
     case hullCreak
     case thunder
     case cricketChirp
+    case saveChime
     case drillHit
     case type
 }
@@ -355,6 +356,7 @@ final class AudioEngine: ObservableObject {
         case .hullCreak: return nil
         case .thunder: return nil
         case .cricketChirp: return nil
+        case .saveChime: return nil
         case .drillHit: return "sfx_clink"
         case .type: return "sfx_type"
         }
@@ -706,6 +708,18 @@ final class AudioEngine: ObservableObject {
                 + sin(2.0 * Double.pi * 2_920.0 * t) * 0.22
             let grit: Double = AudioEngine.noise(t, seed: 4.81) * 0.08
             return Float((carrier + grit) * window * 0.55)
+        }
+
+        // The save probe writing the run: a soft two-note confirmation chime
+        // that rings once after the lens flashes and fades away.
+        let saveChimeDuration: Double = 0.5
+        fxBuffers[.saveChime] = makeBuffer(duration: saveChimeDuration) { t in
+            let attack: Double = min(1.0, t * 90.0)
+            let firstWindow: Double = max(0, 1 - t / 0.2)
+            let secondWindow: Double = t >= 0.16 ? max(0, 1 - (t - 0.16) / 0.34) : 0
+            let first: Double = sin(2.0 * Double.pi * 659.25 * t) * firstWindow
+            let second: Double = sin(2.0 * Double.pi * 987.77 * t) * secondWindow
+            return Float((first + second * 0.9) * attack * 0.32)
         }
 
         // A lava pocket's bubbling tick: a soft low plop that slides up and

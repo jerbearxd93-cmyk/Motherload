@@ -230,6 +230,8 @@ final class GameScene: SKScene {
     /// still shines, how long it started at, and the lens's own glow.
     private var saveFlashTime: Double = 0
     private let saveFlashLength: Double = 0.5
+    /// How long until the soft confirmation chime follows the lens flash.
+    private var saveChimeDelay: Double = 0
     private var saveLensNode: SKSpriteNode?
     /// True once the pod has been away from the device, so it saves on the
     /// way back to it and not every moment it rests beside it.
@@ -580,6 +582,18 @@ final class GameScene: SKScene {
             } else {
                 lens.alpha = 0.22 + 0.08 * CGFloat(0.5 + 0.5 * sin(saveDeviceTime * 3.0))
                 lens.setScale(1)
+            }
+        }
+        // The confirmation chime follows the lens flash a moment later, and
+        // stays quiet if an overlay has come over the mine by then.
+        if saveChimeDelay > 0 {
+            saveChimeDelay -= dt
+            if saveChimeDelay <= 0 {
+                saveChimeDelay = 0
+                let covered = model.showingMenu || model.showingIntro || model.isModalPresented
+                if !covered {
+                    AudioEngine.shared.play(.saveChime, volume: 0.5)
+                }
             }
         }
     }
@@ -2516,6 +2530,7 @@ final class GameScene: SKScene {
                 // The probe's lens flashes bright as it records the run.
                 if !model.isModalPresented {
                     saveFlashTime = saveFlashLength
+                    saveChimeDelay = 0.35
                 }
                 spawnBurst(at: podNode.position,
                            color: UIColor(red: 0.36, green: 0.95, blue: 0.40, alpha: 1),
