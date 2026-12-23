@@ -65,6 +65,9 @@ final class GameScene: SKScene {
     private var exhaustSide: Int = 0
     private var telemetryTimer: Double = 0
     private var autosaveDirty = false
+    /// True when the pod was put back at the surface by a run's start or a
+    /// respawn, so coming back up does not chime as a dive does.
+    private var suppressSurfaceChime = false
     private var lastTime: TimeInterval = 0
 
     /// The camera's jolt after a blast: how long it still runs, how long it
@@ -684,6 +687,7 @@ final class GameScene: SKScene {
         cameraNode.position = podNode.position
         autosaveDirty = true
         saveArrowAway = 0
+        suppressSurfaceChime = true
     }
 
     private func rebuildWorld() {
@@ -2173,10 +2177,22 @@ final class GameScene: SKScene {
 
         let position = podNode.position
         let atSurface = isAtSurface
+        let wasAtSurface = model.isAtSurface
         let depth = World.feet(forY: position.y)
         let passedRecord = model.updateDepth(depth, atSurface: atSurface)
         model.setNearBuilding(nearBuilding(atSurface: atSurface, x: position.x))
         model.checkTransmission(depth: depth)
+        // The pod breaks the surface after a dive: the low chime rings once
+        // as it comes back up, but not as a run starts or respawns.
+        if atSurface, !wasAtSurface {
+            if suppressSurfaceChime {
+                suppressSurfaceChime = false
+            } else {
+                AudioEngine.shared.play(.surfaceChime, volume: 0.5)
+            }
+        } else if !atSurface {
+            suppressSurfaceChime = false
+        }
         // The run passes the deepest depth reached before: the NEW DEPTH
         // line pops over the pod as the record breaks.
         if passedRecord {
