@@ -18,6 +18,8 @@ final class GameScene: SKScene {
     private let worldNode = SKNode()
     private let podNode = SKSpriteNode()
     private let flameNode = SKSpriteNode()
+    /// The pod's lamp glow on the rock around it deep in the mine.
+    private let lampGlowNode = SKSpriteNode()
     private var tileNodes: [Int: SKSpriteNode] = [:]
     private var boss: SKSpriteNode?
     private let skyNode = SKSpriteNode()
@@ -478,6 +480,16 @@ final class GameScene: SKScene {
     }
 
     private func buildPod() {
+        // The lamp lights the rock around the pod deep in the mine: a soft
+        // pool of warm light over the tiles and behind the pod itself.
+        lampGlowNode.texture = PixelArtFactory.lampGlow()
+        lampGlowNode.size = CGSize(width: 260, height: 260)
+        lampGlowNode.blendMode = .add
+        lampGlowNode.alpha = 0
+        lampGlowNode.zPosition = 2
+        lampGlowNode.isHidden = true
+        worldNode.addChild(lampGlowNode)
+
         podNode.texture = PixelArtFactory.pod()
         // The pod reads at the newer video's size against the large sculpted
         // buildings: two tiles across, with its rig sized to match.
@@ -657,6 +669,7 @@ final class GameScene: SKScene {
             stopLoops()
         }
         updateBossWake()
+        updateLampGlow()
 
         refreshTiles()
         updateCamera(dt)
@@ -2127,6 +2140,24 @@ final class GameScene: SKScene {
     }
 
     // MARK: - Boss
+
+    /// The pod's lamp lights the rock around it deep in the mine: the glow
+    /// grows stronger below the sunlit upper mine and fades out at the
+    /// surface, staying off while a shop or other overlay covers the scene.
+    private func updateLampGlow() {
+        let covered = model.showingMenu || model.showingIntro || model.isModalPresented
+        guard !covered, model.hasStarted, !isAtSurface else {
+            lampGlowNode.alpha = 0
+            lampGlowNode.isHidden = true
+            return
+        }
+        let depth = World.feet(forY: podNode.position.y)
+        let ramp = min(1, max(0, (depth - 120) / 1_800))
+        let strength = CGFloat(smoothStep(ramp))
+        lampGlowNode.position = podNode.position
+        lampGlowNode.alpha = strength * 0.55
+        lampGlowNode.isHidden = strength <= 0.001
+    }
 
     /// The guardian's wake rumble rolls through its intro and dies away as
     /// the fight begins; it falls silent when an overlay covers the hall.

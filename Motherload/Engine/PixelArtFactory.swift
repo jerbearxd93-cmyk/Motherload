@@ -1082,6 +1082,37 @@ enum PixelArtFactory {
             }
         }
     }
+
+    /// The pod's lamp glow deep in the mine: a soft round pool of warm light,
+    /// bright at its centre and fading smoothly into nothing at its edge.
+    static func lampGlow() -> SKTexture {
+        if let cached = cache["lampGlow"] { return cached }
+        let side = 64
+        let format = UIGraphicsImageRendererFormat.default()
+        format.scale = 1
+        format.opaque = false
+        let renderer = UIGraphicsImageRenderer(size: CGSize(width: side, height: side),
+                                               format: format)
+        let image = renderer.image { context in
+            let cg = context.cgContext
+            let colours = [
+                UIColor(red: 1, green: 0.93, blue: 0.74, alpha: 1).cgColor,
+                UIColor(red: 1, green: 0.89, blue: 0.64, alpha: 0.55).cgColor,
+                UIColor(red: 1, green: 0.86, blue: 0.58, alpha: 0).cgColor,
+            ] as CFArray
+            let locations: [CGFloat] = [0, 0.45, 1]
+            guard let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(),
+                                             colors: colours, locations: locations) else { return }
+            let centre = CGPoint(x: CGFloat(side) / 2, y: CGFloat(side) / 2)
+            cg.drawRadialGradient(gradient, startCenter: centre, startRadius: 0,
+                                  endCenter: centre, endRadius: CGFloat(side) / 2,
+                                  options: [])
+        }
+        let texture = SKTexture(image: image)
+        texture.filteringMode = .linear
+        cache["lampGlow"] = texture
+        return texture
+    }
 }
 
 // MARK: - Colour helpers
