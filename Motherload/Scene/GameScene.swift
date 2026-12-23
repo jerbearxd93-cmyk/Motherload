@@ -43,6 +43,16 @@ final class GameScene: SKScene {
     /// The warm band along the horizon as the sun rises and sets.
     private let horizonGlowNode = SKSpriteNode()
     private let nightShade = SKSpriteNode()
+    /// The pale sheet of lightning across the whole screen at night: it
+    /// flashes on for a fraction of a second and fades straight back.
+    private let lightningFlashNode = SKSpriteNode()
+    /// How long a lightning flash lasts from its peak back to nothing.
+    private let lightningFlashDuration: Double = 0.3
+    private var lightningFlashTime: Double = 0
+    /// How long until the next sheet of lightning over the night sky.
+    private var lightningTimer: Double = Double.random(in: 6...14)
+    /// How long until the thunder roll follows the flash, or 0 for none.
+    private var thunderDelay: Double = 0
     private var dayTime: Double = 0
 
     private let tile = World.tile
@@ -760,6 +770,7 @@ final class GameScene: SKScene {
         refreshTiles()
         updateCamera(dt)
         updateSky(dt)
+        updateLightning(dt)
         updatePodBreak()
     }
 
@@ -844,6 +855,16 @@ final class GameScene: SKScene {
         nightShade.zPosition = 40
         nightShade.alpha = 0
         cameraNode.addChild(nightShade)
+
+        // The lightning sheet covers the whole view: pale and additive, so it
+        // brightens the night sky and the town alike as it flashes on.
+        lightningFlashNode.color = UIColor(red: 0.86, green: 0.9, blue: 1, alpha: 1)
+        lightningFlashNode.size = CGSize(width: size.width * 2, height: size.height * 2)
+        lightningFlashNode.blendMode = .add
+        lightningFlashNode.zPosition = 40.5
+        lightningFlashNode.alpha = 0
+        lightningFlashNode.isHidden = true
+        cameraNode.addChild(lightningFlashNode)
     }
 
     /// The sun arcs from off the left edge to off the right edge over the
@@ -1783,6 +1804,48 @@ final class GameScene: SKScene {
         hullCreakTimer = Double.random(in: 1.8...3.6)
         guard !isAtSurface, model.hullFraction < 0.25 else { return }
         AudioEngine.shared.play(.hullCreak, volume: 0.5)
+    }
+
+    /// Now and then on a night over the surface, a quick pale sheet of
+    /// lightning flashes across the whole sky and fades back, then a soft low
+    /// thunder roll follows a moment later. Both stay quiet in the daylight,
+    /// underground, during the intro and while an overlay covers the mine.
+    private func updateLightning(_ dt: Double) {
+        let covered = model.showingMenu || model.showingIntro || model.isModalPresented
+        guard !covered, model.hasStarted, !introRunning else {
+            lightningFlashTime = 0
+            thunderDelay = 0
+            lightningFlashNode.alpha = 0
+            lightningFlashNode.isHidden = true
+            return
+        }
+        let night = nightAmount(dayTime / Sky.dayLength)
+        let canStrike = isAtSurface && night > 0.5
+        if thunderDelay > 0 {
+            thunderDelay -= dt
+            if thunderDelay <= 0, canStrike {
+                AudioEngine.shared.play(.thunder, volume: 0.45)
+            }
+        }
+        lightningTimer -= dt
+        if lightningTimer <= 0 {
+            lightningTimer = Double.random(in: 6...14)
+            if canStrike, lightningFlashTime <= 0 {
+                lightningFlashTime = lightningFlashDuration
+                thunderDelay = Double.random(in: 0.6...1.3)
+            }
+        }
+        if lightningFlashTime > 0, canStrike {
+            lightningFlashTime -= dt
+            let remaining = CGFloat(max(0, lightningFlashTime / lightningFlashDuration))
+            // It snaps on at once and fades away over the rest of the moment.
+            let attack = min(1, (1 - remaining) * 16)
+            lightningFlashNode.alpha = attack * pow(remaining, 1.9) * 0.75
+            lightningFlashNode.isHidden = lightningFlashTime <= 0
+        } else {
+            lightningFlashNode.alpha = 0
+            lightningFlashNode.isHidden = true
+        }
     }
 
     /// True when an unbroken lava tile sits close to the pod.

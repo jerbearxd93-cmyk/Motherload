@@ -35,6 +35,7 @@ enum Sound: Hashable {
     case boulderThud
     case nightWind
     case hullCreak
+    case thunder
     case drillHit
     case type
 }
@@ -351,6 +352,7 @@ final class AudioEngine: ObservableObject {
         case .boulderThud: return nil
         case .nightWind: return nil
         case .hullCreak: return nil
+        case .thunder: return nil
         case .drillHit: return "sfx_clink"
         case .type: return "sfx_type"
         }
@@ -674,6 +676,21 @@ final class AudioEngine: ObservableObject {
             let attack: Double = min(1.0, progress * 18.0)
             let envelope: Double = attack * pow(1.0 - progress, 1.8)
             return Float((groan + ring + scrape) * envelope)
+        }
+
+        // Thunder rolling after a flash of lightning: a soft low roll of
+        // rumbling growl that swells and dies away, so the storm reads by ear.
+        let thunderDuration: Double = 2.4
+        fxBuffers[.thunder] = makeBuffer(duration: thunderDuration) { t in
+            let progress: Double = t / thunderDuration
+            let roll: Double = 0.55 + 0.45 * sin(2.0 * Double.pi * 1.7 * t + 0.3)
+            let rumble: Double = sin(2.0 * Double.pi * (58.0 - 14.0 * progress) * t) * 0.4 * roll
+            let growl: Double = sin(2.0 * Double.pi * 92.0 * t)
+                * sin(2.0 * Double.pi * 41.0 * t) * 0.2
+            let wash: Double = AudioEngine.noise(t * 0.25, seed: 7.37) * 0.35 * roll
+            let attack: Double = min(1.0, progress * 14.0)
+            let envelope: Double = attack * pow(1.0 - progress, 1.6)
+            return Float((rumble + growl + wash) * envelope)
         }
 
         // A lava pocket's bubbling tick: a soft low plop that slides up and
