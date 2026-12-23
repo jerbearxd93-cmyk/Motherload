@@ -141,6 +141,7 @@ struct RootView: View {
 
 struct HUDView: View {
     @EnvironmentObject var model: GameViewModel
+    @State private var moneyGlowing = false
 
     var body: some View {
         VStack(spacing: 6) {
@@ -172,8 +173,12 @@ struct HUDView: View {
                 Spacer()
                 Text("$" + model.money.formatted())
                     .font(GameFont.font(.hud, size: 19))
-                    .foregroundColor(.yellow)
+                    .foregroundColor(moneyGlowing
+                        ? Color(red: 0.36, green: 0.95, blue: 0.40)
+                        : .yellow)
                     .shadow(color: .black.opacity(0.6), radius: 1, x: 0, y: 1)
+                    .scaleEffect(moneyGlowing ? 1.12 : 1)
+                    .onChange(of: model.bonusPulse) { _ in pulseMoney() }
                 Spacer()
                 VStack(alignment: .trailing, spacing: 4) {
                     HStack(spacing: 6) {
@@ -217,6 +222,19 @@ struct HUDView: View {
                     .padding(.horizontal, 12)
                     .padding(.vertical, 6)
                     .background(Capsule().fill(Color.black.opacity(0.6)))
+            }
+        }
+    }
+
+    /// Pulses the money reading green for a moment as Mr. Natas's bonus lands,
+    /// then settles it back to its usual yellow.
+    private func pulseMoney() {
+        withAnimation(.easeOut(duration: 0.12)) {
+            moneyGlowing = true
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.55) {
+            withAnimation(.easeInOut(duration: 0.35)) {
+                moneyGlowing = false
             }
         }
     }

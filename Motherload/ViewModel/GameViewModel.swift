@@ -61,6 +61,9 @@ final class GameViewModel: ObservableObject {
     @Published var depth: Double = 0
     @Published var isAtSurface: Bool = true
     @Published var statusMessage: String? = nil
+    /// Bumped each time Mr. Natas's bonus lands in the account, so the HUD's
+    /// money reading can flash green as the wired money arrives.
+    @Published var bonusPulse: Int = 0
     @Published var bossHealth: Double = Boss.health
     @Published var bossActive: Bool = false
     @Published var hasStarted: Bool = false
@@ -404,6 +407,7 @@ final class GameViewModel: ObservableObject {
         // lands in the account and the top-left earnings rise with it.
         save.money += bonus
         save.totalEarned += bonus
+        bonusPulse &+= 1
         objectWillChange.send()
         SaveStore.save(save)
         AudioEngine.shared.play(.purchase)
