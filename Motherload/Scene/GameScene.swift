@@ -26,6 +26,9 @@ final class GameScene: SKScene {
     private var lampFlickerLevel: CGFloat = 1
     private var tileNodes: [Int: SKSpriteNode] = [:]
     private var boss: SKSpriteNode?
+    /// The small warm window and sign glows on the shop buildings, lit as
+    /// night falls over the surface.
+    private var shopGlowNodes: [SKSpriteNode] = []
     private let skyNode = SKSpriteNode()
     private let backdropNode = SKSpriteNode()
     private let sunNode = SKSpriteNode()
@@ -294,7 +297,38 @@ final class GameScene: SKScene {
                 building.addChild(label)
             }
 
+            // Warm glows over the building's door and its sign, lit as night
+            // falls over the surface: they stay small on the building itself.
+            for spot in shopGlowSpots(kind) {
+                let glow = SKSpriteNode(texture: PixelArtFactory.lampGlow(),
+                                         size: CGSize(width: spot.width, height: spot.height))
+                glow.blendMode = .add
+                glow.alpha = 0
+                glow.position = CGPoint(x: (spot.x - 0.5) * size.width,
+                                        y: spot.y * size.height)
+                glow.zPosition = 1
+                building.addChild(glow)
+                shopGlowNodes.append(glow)
+            }
+
             worldNode.addChild(building)
+        }
+    }
+
+    /// Where the warm window and sign glows sit on each shop building, as
+    /// fractions of its picture from the bottom left, with their own small
+    /// sizes: the door or window row and the sign plate.
+    private func shopGlowSpots(_ kind: BuildingKind)
+        -> [(x: CGFloat, y: CGFloat, width: CGFloat, height: CGFloat)] {
+        switch kind {
+        case .fuelStation:
+            return [(0.51, 0.39, 40, 34), (0.49, 0.82, 56, 24)]
+        case .mineralProcessor:
+            return [(0.16, 0.22, 36, 32), (0.19, 0.69, 60, 24)]
+        case .junkShop:
+            return [(0.51, 0.28, 34, 32), (0.86, 0.77, 56, 28)]
+        case .upgradeShop:
+            return [(0.24, 0.40, 52, 32), (0.22, 0.79, 48, 26)]
         }
     }
 
@@ -798,6 +832,11 @@ final class GameScene: SKScene {
         let warmth = dawnDuskAmount(cycle)
         horizonGlowNode.alpha = warmth
         horizonGlowNode.isHidden = warmth <= 0.001
+        // The shop windows and signs light up as night falls and go dark
+        // again at dawn.
+        for glow in shopGlowNodes {
+            glow.alpha = night * 0.55
+        }
 
         if cycle < Sky.daylight {
             let t = CGFloat(cycle / Sky.daylight)
