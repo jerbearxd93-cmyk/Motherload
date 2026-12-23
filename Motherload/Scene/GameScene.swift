@@ -58,6 +58,9 @@ final class GameScene: SKScene {
     /// The warm band along the horizon as the sun rises and sets.
     private let horizonGlowNode = SKSpriteNode()
     private let nightShade = SKSpriteNode()
+    /// The soft dark vignette around the screen edge deep in the mine: it
+    /// deepens with depth and leaves the pod and its lamp clear in the middle.
+    private let depthVignetteNode = SKSpriteNode()
     /// The pale sheet of lightning across the whole screen at night: it
     /// flashes on for a fraction of a second and fades straight back.
     private let lightningFlashNode = SKSpriteNode()
@@ -815,6 +818,7 @@ final class GameScene: SKScene {
         updateBossWake()
         updateLampGlow(dt)
         updateDustMotes(dt)
+        updateDepthVignette()
         updateBossBar()
         updateSaveArrow(dt)
 
@@ -906,6 +910,15 @@ final class GameScene: SKScene {
         nightShade.zPosition = 40
         nightShade.alpha = 0
         cameraNode.addChild(nightShade)
+
+        // The dark vignette over the far rock deep in the mine sits above the
+        // world and below the night shade, so the HUD stays clear above it.
+        depthVignetteNode.texture = PixelArtFactory.vignette()
+        depthVignetteNode.size = CGSize(width: size.width * 2, height: size.height * 2)
+        depthVignetteNode.zPosition = 39.5
+        depthVignetteNode.alpha = 0
+        depthVignetteNode.isHidden = true
+        cameraNode.addChild(depthVignetteNode)
 
         // The lightning sheet covers the whole view: pale and additive, so it
         // brightens the night sky and the town alike as it flashes on.
@@ -2591,6 +2604,24 @@ final class GameScene: SKScene {
         lampGlowNode.position = podNode.position
         lampGlowNode.alpha = level * 0.55
         lampGlowNode.isHidden = level <= 0.001
+    }
+
+    /// Deep below the sunlit upper mine a soft dark vignette closes around
+    /// the edges of the screen and deepens slowly with depth, so the far rock
+    /// reads as darker and closer. It fades away on the climb back up, hides
+    /// at the surface and stays off while an overlay covers the mine.
+    private func updateDepthVignette() {
+        let covered = model.showingMenu || model.showingIntro || model.isModalPresented
+        guard !covered, model.hasStarted, !isAtSurface else {
+            depthVignetteNode.alpha = 0
+            depthVignetteNode.isHidden = true
+            return
+        }
+        let depth = World.feet(forY: podNode.position.y)
+        let ramp = min(1, max(0, (depth - 400) / 5_600))
+        let strength = CGFloat(smoothStep(ramp)) * 0.7
+        depthVignetteNode.alpha = strength
+        depthVignetteNode.isHidden = strength <= 0.005
     }
 
     /// Deep in the mine a few tiny pale specks of rock dust drift slowly and
