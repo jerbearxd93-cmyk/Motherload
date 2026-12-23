@@ -27,6 +27,7 @@ enum Sound: Hashable {
     case gasBurst
     case lavaHiss
     case lavaBubble
+    case radiatorHiss
     case drillHit
     case type
 }
@@ -335,6 +336,7 @@ final class AudioEngine: ObservableObject {
         case .gasBurst: return nil
         case .lavaHiss: return "sfx_lava"
         case .lavaBubble: return nil
+        case .radiatorHiss: return nil
         case .drillHit: return "sfx_clink"
         case .type: return "sfx_type"
         }
@@ -550,6 +552,19 @@ final class AudioEngine: ObservableObject {
             let tone: Double = sin(2.0 * Double.pi * 260.0 * t) * 0.25
             let envelope: Double = pow(1.0 - progress, 3.0)
             return Float((click + tone) * envelope)
+        }
+
+        // The radiator cooling the pod after lava burns it: a short, soft
+        // steam hiss that fades quickly away.
+        let radiatorHissDuration: Double = 0.42
+        fxBuffers[.radiatorHiss] = makeBuffer(duration: radiatorHissDuration) { t in
+            let progress: Double = t / radiatorHissDuration
+            let hiss: Double = AudioEngine.noise(t, seed: 7.73) * 0.42
+            let steam: Double = sin(2.0 * Double.pi * 5_400.0 * t)
+                * sin(2.0 * Double.pi * 1_900.0 * t) * 0.1
+            let attack: Double = min(1.0, progress * 20.0)
+            let envelope: Double = attack * pow(1.0 - progress, 2.2)
+            return Float((hiss + steam) * envelope * 0.8)
         }
 
         // A lava pocket's bubbling tick: a soft low plop that slides up and

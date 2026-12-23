@@ -1447,6 +1447,11 @@ final class GameScene: SKScene {
             spawnDustBurst(at: center, color: particleColor(for: .lava), count: 16, speed: 150)
             // The original's lava damage: 45 points, cut back by the radiator.
             model.damageHull(45 * (1 - model.heatTolerance))
+            // The radiator takes the heat back: it hisses softly as it cools
+            // the pod, while the stock fan with no guard stays quiet.
+            if model.heatTolerance > 0 {
+                AudioEngine.shared.play(.radiatorHiss, volume: 0.5)
+            }
         default:
             break
         }
