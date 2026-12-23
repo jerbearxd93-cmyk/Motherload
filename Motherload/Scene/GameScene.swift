@@ -111,6 +111,9 @@ final class GameScene: SKScene {
     /// How long until the next faint cave drip falls deep in the mine.
     private var caveDripTimer: Double = 0
 
+    /// How long until the next soft gust of night wind sighs over the surface.
+    private var nightWindTimer: Double = Double.random(in: 4.5...9.5)
+
     /// How long until the next wisp of heat shimmers over a lava pocket.
     private var shimmerTimer: Double = 0
 
@@ -737,6 +740,7 @@ final class GameScene: SKScene {
             updateOreGlints(dt)
             updateLavaTicks(dt)
             updateCaveDrips(dt)
+            updateNightWind(dt)
             updateLavaShimmer(dt)
             updateBoss(dt)
             updateTelemetry(dt)
@@ -1750,6 +1754,19 @@ final class GameScene: SKScene {
         guard !isAtSurface,
               World.feet(forY: podNode.position.y) > 3_000 else { return }
         AudioEngine.shared.play(.caveDrip, volume: 0.35)
+    }
+
+    /// At night on the surface a soft low wind gust sighs now and then, so the
+    /// night air reads over the town like the stars do. It stays sparse, is
+    /// silent in the daylight and underground, and stops under overlays.
+    private func updateNightWind(_ dt: Double) {
+        nightWindTimer -= dt
+        guard nightWindTimer <= 0 else { return }
+        nightWindTimer = Double.random(in: 4.5...9.5)
+        guard isAtSurface else { return }
+        let night = nightAmount(dayTime / Sky.dayLength)
+        guard night > 0.5 else { return }
+        AudioEngine.shared.play(.nightWind, volume: Float(0.4 * night))
     }
 
     /// True when an unbroken lava tile sits close to the pod.

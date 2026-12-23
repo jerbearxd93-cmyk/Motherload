@@ -33,6 +33,7 @@ enum Sound: Hashable {
     case caveDrip
     case guardianAlert
     case boulderThud
+    case nightWind
     case drillHit
     case type
 }
@@ -347,6 +348,7 @@ final class AudioEngine: ObservableObject {
         case .caveDrip: return nil
         case .guardianAlert: return nil
         case .boulderThud: return nil
+        case .nightWind: return nil
         case .drillHit: return "sfx_clink"
         case .type: return "sfx_type"
         }
@@ -640,6 +642,20 @@ final class AudioEngine: ObservableObject {
             let attack: Double = min(1.0, progress * 24.0)
             let envelope: Double = attack * pow(1.0 - progress, 2.6)
             return Float((thump + ring + clank) * envelope)
+        }
+
+        // The night air over the surface: a soft low wind gust that sighs in
+        // and trails away, so the town reads as night like the stars do.
+        let nightWindDuration: Double = 1.8
+        fxBuffers[.nightWind] = makeBuffer(duration: nightWindDuration) { t in
+            let progress: Double = t / nightWindDuration
+            let swell: Double = sin(.pi * pow(progress, 0.7))
+            let flutter: Double = 0.62 + 0.38 * sin(2.0 * Double.pi * 1.1 * t + 0.5)
+            let air: Double = AudioEngine.noise(t * 0.3, seed: 6.42) * 0.42
+                + AudioEngine.noise(t * 1.7, seed: 3.71) * 0.14
+            let body: Double = sin(2.0 * Double.pi * (130.0 + 50.0 * progress) * t) * 0.16
+            let trail: Double = pow(1.0 - progress, 1.2)
+            return Float((air * flutter + body) * swell * trail * 0.7)
         }
 
         // A lava pocket's bubbling tick: a soft low plop that slides up and
