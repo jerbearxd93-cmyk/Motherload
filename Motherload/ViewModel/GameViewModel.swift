@@ -64,6 +64,11 @@ final class GameViewModel: ObservableObject {
     /// Bumped each time Mr. Natas's bonus lands in the account, so the HUD's
     /// money reading can flash green as the wired money arrives.
     @Published var bonusPulse: Int = 0
+    /// Bumped each time the pod's depth passes a whole thousand feet, so the
+    /// HUD's depth readout can tick white as the run goes deeper or back up.
+    @Published var depthPulse: Int = 0
+    /// The last whole thousand feet the pod's depth passed.
+    private var depthTier: Int = 0
     @Published var bossHealth: Double = Boss.health
     @Published var bossActive: Bool = false
     @Published var hasStarted: Bool = false
@@ -218,6 +223,7 @@ final class GameViewModel: ObservableObject {
         fuel = maxFuel
         hull = maxHull
         depth = 0
+        depthTier = 0
         // A New Game starts a fresh log of the last runs.
         save.recentRuns = []
         runDepth = 0
@@ -628,6 +634,17 @@ final class GameViewModel: ObservableObject {
         if isAtSurface != atSurface { isAtSurface = atSurface }
         if depth > save.maxDepth { save.maxDepth = depth }
         if depth > runDepth { runDepth = depth }
+        // Each whole thousand feet the pod passes on the way down or back up
+        // ticks the depth readout; at the surface it settles back to zero.
+        if atSurface {
+            depthTier = 0
+        } else {
+            let tier = Int(depth / 1_000)
+            if tier != depthTier {
+                depthTier = tier
+                depthPulse &+= 1
+            }
+        }
         guard !atSurface, !recordBroken, depth > recordDepth else { return false }
         recordBroken = true
         return true
@@ -657,6 +674,7 @@ final class GameViewModel: ObservableObject {
         }
         runDepth = 0
         runStartEarned = save.totalEarned
+        depthTier = 0
         recordDepth = save.maxDepth
         recordBroken = false
         fuel = maxFuel

@@ -142,6 +142,7 @@ struct RootView: View {
 struct HUDView: View {
     @EnvironmentObject var model: GameViewModel
     @State private var moneyGlowing = false
+    @State private var depthPulsing = false
 
     var body: some View {
         VStack(spacing: 6) {
@@ -165,7 +166,11 @@ struct HUDView: View {
                     Text("\(Int(model.depth)) ft.")
                         .font(GameFont.font(.hud, size: 12))
                         .foregroundColor(.white)
-                        .shadow(color: .black.opacity(0.6), radius: 1, x: 0, y: 1)
+                        .shadow(color: depthPulsing ? Color.white.opacity(0.95)
+                                                     : Color.black.opacity(0.6),
+                                radius: depthPulsing ? 4 : 1, x: 0, y: 1)
+                        .scaleEffect(depthPulsing ? 1.3 : 1)
+                        .onChange(of: model.depthPulse) { _ in pulseDepth() }
                     GaugeBar(label: "CARGO", fraction: model.cargoCapacityFraction, tint: .orange)
                         .frame(width: 140)
                     CargoIcons()
@@ -222,6 +227,19 @@ struct HUDView: View {
                     .padding(.horizontal, 12)
                     .padding(.vertical, 6)
                     .background(Capsule().fill(Color.black.opacity(0.6)))
+            }
+        }
+    }
+
+    /// Pulses the depth readout white for a moment as the pod passes a whole
+    /// thousand feet, then settles it back.
+    private func pulseDepth() {
+        withAnimation(.easeOut(duration: 0.1)) {
+            depthPulsing = true
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+            withAnimation(.easeInOut(duration: 0.25)) {
+                depthPulsing = false
             }
         }
     }
