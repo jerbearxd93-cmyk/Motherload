@@ -24,6 +24,21 @@ final class GameScene: SKScene {
     /// how long until its brightness changes again and how brightly it burns.
     private var lampFlickerTimer: Double = 0
     private var lampFlickerLevel: CGFloat = 1
+    /// How strong the lamp glow is right now, so the drifting dust stays
+    /// inside its light.
+    private var lampGlowLevel: CGFloat = 0
+    /// One pale speck of rock dust floating in the lamp glow: it wanders a
+    /// short way over its life, fades in and out, then returns nearby.
+    private struct DustMote {
+        let node: SKSpriteNode
+        var position: CGPoint
+        var drift: CGVector
+        var phase: Double
+        var age: Double
+        var life: Double
+    }
+    private var dustMotes: [DustMote] = []
+    private var moteTime: Double = 0
     private var tileNodes: [Int: SKSpriteNode] = [:]
     private var boss: SKSpriteNode?
     /// The small warm window and sign glows on the shop buildings, lit as
@@ -577,6 +592,23 @@ final class GameScene: SKScene {
         lampGlowNode.isHidden = true
         worldNode.addChild(lampGlowNode)
 
+        // A few pale specks of rock dust drift slowly in the lamp's glow
+        // around the pod, each fading in and out as it wanders.
+        for _ in 0..<8 {
+            let side = CGFloat.random(in: 1.5...2.4)
+            let mote = SKSpriteNode(texture: PixelArtFactory.particle(),
+                                    size: CGSize(width: side, height: side))
+            mote.color = UIColor(red: 0.9, green: 0.87, blue: 0.78, alpha: 1)
+            mote.colorBlendFactor = 1
+            mote.blendMode = .add
+            mote.alpha = 0
+            mote.zPosition = 3
+            mote.isHidden = true
+            worldNode.addChild(mote)
+            dustMotes.append(DustMote(node: mote, position: .zero, drift: .zero,
+                                      phase: 0, age: 0, life: 0))
+        }
+
         podNode.texture = PixelArtFactory.pod()
         // The pod reads at the newer video's size against the large sculpted
         // buildings: two tiles across, with its rig sized to match.
@@ -764,6 +796,7 @@ final class GameScene: SKScene {
         }
         updateBossWake()
         updateLampGlow(dt)
+        updateDustMotes(dt)
         updateBossBar()
         updateSaveArrow(dt)
 
@@ -2513,6 +2546,7 @@ final class GameScene: SKScene {
             lampFlickerLevel = 1
         }
         guard !covered, model.hasStarted, !isAtSurface else {
+            lampGlowLevel = 0
             lampGlowNode.alpha = 0
             lampGlowNode.isHidden = true
             return
@@ -2521,9 +2555,74 @@ final class GameScene: SKScene {
         let ramp = min(1, max(0, (depth - 120) / 1_800))
         let strength = CGFloat(smoothStep(ramp))
         let level = lowHull ? strength * 0.62 * lampFlickerLevel : strength
+        lampGlowLevel = level
         lampGlowNode.position = podNode.position
         lampGlowNode.alpha = level * 0.55
         lampGlowNode.isHidden = level <= 0.001
+    }
+
+    /// Deep in the mine a few tiny pale specks of rock dust drift slowly and
+    /// unevenly inside the pod's lamp glow, each fading in and out as it
+    /// wanders a short way before disappearing. They hide at the surface and
+    /// while a shop or other overlay covers the mine.
+    private func updateDustMotes(_ dt: Double) {
+        let covered = model.showingMenu || model.showingIntro || model.isModalPresented
+        guard !covered, model.hasStarted, !isAtSurface, lampGlowLevel > 0.02 else {
+            for mote in dustMotes where !mote.node.isHidden {
+                mote.node.alpha = 0
+                mote.node.isHidden = true
+            }
+            return
+        }
+        moteTime += dt
+        let pod = podNode.position
+        let glowRadius: CGFloat = 116
+        for index in dustMotes.indices {
+            dustMotes[index].age += dt
+            if dustMotes[index].age >= dustMotes[index].life {
+                respawnDustMote(index)
+            }
+            var mote = dustMotes[index]
+            // The drift wavers gently, so the specks float unevenly.
+            let swayX = CGFloat(sin(moteTime * 0.9 + mote.phase)) * 2.5
+            let swayY = CGFloat(cos(moteTime * 0.7 + mote.phase)) * 2.0
+            mote.position.x += (mote.drift.dx + swayX) * CGFloat(dt)
+            mote.position.y += (mote.drift.dy + swayY) * CGFloat(dt)
+            dustMotes[index] = mote
+            let dx = mote.position.x - pod.x
+            let dy = mote.position.y - pod.y
+            let distance = sqrt(dx * dx + dy * dy)
+            if distance > glowRadius + 24 {
+                respawnDustMote(index)
+                continue
+            }
+            // Fade in as it appears, out as it goes, dimmer toward the edge.
+            let t = CGFloat(mote.age / max(0.001, mote.life))
+            let fade = max(0, min(1, min(t / 0.18, (1 - t) / 0.25)))
+            let edge = max(0, min(1, (glowRadius - distance) / 36))
+            mote.node.position = mote.position
+            mote.node.alpha = fade * 0.5 * lampGlowLevel * edge
+            mote.node.isHidden = mote.node.alpha <= 0.005
+        }
+    }
+
+    /// Puts a dust mote back in the lit air around the pod at a fresh spot
+    /// with a new slow drift, so the specks keep coming and going unevenly.
+    private func respawnDustMote(_ index: Int) {
+        let node = dustMotes[index].node
+        let angle = CGFloat.random(in: 0..<(2 * CGFloat.pi))
+        let radius = CGFloat.random(in: 18...78)
+        let point = CGPoint(x: podNode.position.x + cos(angle) * radius,
+                            y: podNode.position.y + sin(angle) * radius)
+        let heading = CGFloat.random(in: 0..<(2 * CGFloat.pi))
+        let speed = CGFloat.random(in: 3...8)
+        node.position = point
+        node.alpha = 0
+        dustMotes[index] = DustMote(node: node, position: point,
+                                    drift: CGVector(dx: cos(heading) * speed,
+                                                    dy: sin(heading) * speed),
+                                    phase: Double.random(in: 0..<(2 * Double.pi)),
+                                    age: 0, life: Double.random(in: 3.0...6.0))
     }
 
     /// The guardian's wake rumble rolls through its intro and dies away as
