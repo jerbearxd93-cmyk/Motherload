@@ -94,6 +94,9 @@ final class GameScene: SKScene {
     /// How long until the next rare ore near the pod catches the light.
     private var oreGlintTimer: Double = 0
 
+    /// How long until the next bubbling tick from a lava pocket near the pod.
+    private var lavaTickTimer: Double = 0
+
     private var bossHP: Double = Boss.health
     private var bossTime: Double = 0
     private var bossStrikeCooldown: Double = 0
@@ -673,6 +676,7 @@ final class GameScene: SKScene {
             stepPhysics(dt)
             updateFuse(dt)
             updateOreGlints(dt)
+            updateLavaTicks(dt)
             updateBoss(dt)
             updateTelemetry(dt)
         } else {
@@ -1537,6 +1541,36 @@ final class GameScene: SKScene {
         glint.run(SKAction.sequence([fadeIn,
                                       SKAction.group([fadeOut, grow]),
                                       SKAction.removeFromParent()]))
+    }
+
+    /// An unbroken lava pocket near the pod bubbles softly now and then, so a
+    /// hot pocket reads before the drill breaks into it. It stays quiet at
+    /// the surface and while a shop or other overlay covers the mine.
+    private func updateLavaTicks(_ dt: Double) {
+        lavaTickTimer -= dt
+        guard lavaTickTimer <= 0 else { return }
+        lavaTickTimer = Double.random(in: 0.5...1.1)
+        guard !isAtSurface, lavaNearPod() else { return }
+        AudioEngine.shared.play(.lavaBubble, volume: 0.4)
+    }
+
+    /// True when an unbroken lava tile sits close to the pod.
+    private func lavaNearPod() -> Bool {
+        let position = podNode.position
+        let podCol = World.col(forX: position.x)
+        let podRow = World.row(forY: position.y)
+        for row in (podRow - 3)...(podRow + 3) {
+            for col in (podCol - 3)...(podCol + 3) {
+                guard col >= 0, col < World.cols,
+                      row >= 0, row < World.rows else { continue }
+                guard world.kind(col: col, row: row) == .lava else { continue }
+                let centre = tileCenter(col: col, row: row)
+                if hypot(centre.x - position.x, centre.y - position.y) < tile * 3.5 {
+                    return true
+                }
+            }
+        }
+        return false
     }
 
     private func detonate(radius: CGFloat, selfDamage: Double, bossDamage: Double) {

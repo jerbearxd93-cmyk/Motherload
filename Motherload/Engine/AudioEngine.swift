@@ -26,6 +26,7 @@ enum Sound: Hashable {
     case bossHit
     case gasBurst
     case lavaHiss
+    case lavaBubble
     case drillHit
     case type
 }
@@ -333,6 +334,7 @@ final class AudioEngine: ObservableObject {
         case .bossHit: return "sfx_bosshit"
         case .gasBurst: return nil
         case .lavaHiss: return "sfx_lava"
+        case .lavaBubble: return nil
         case .drillHit: return "sfx_clink"
         case .type: return "sfx_type"
         }
@@ -548,6 +550,18 @@ final class AudioEngine: ObservableObject {
             let tone: Double = sin(2.0 * Double.pi * 260.0 * t) * 0.25
             let envelope: Double = pow(1.0 - progress, 3.0)
             return Float((click + tone) * envelope)
+        }
+
+        // A lava pocket's bubbling tick: a soft low plop that slides up and
+        // bursts, so a hot pocket reads before the pod breaks into it.
+        let lavaBubbleDuration: Double = 0.14
+        fxBuffers[.lavaBubble] = makeBuffer(duration: lavaBubbleDuration) { t in
+            let progress: Double = t / lavaBubbleDuration
+            let frequency: Double = 150.0 + 130.0 * progress
+            let bubble: Double = sin(2.0 * Double.pi * frequency * t) * 0.5
+            let pop: Double = AudioEngine.noise(t, seed: 5.31) * 0.12
+            let envelope: Double = sin(.pi * progress) * pow(1.0 - progress, 1.4)
+            return Float((bubble + pop) * envelope)
         }
 
         // The transmission's key clicks, one every third character: a quick
