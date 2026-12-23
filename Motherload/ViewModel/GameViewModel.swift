@@ -67,6 +67,10 @@ final class GameViewModel: ObservableObject {
     /// Bumped each time the pod's depth passes a whole thousand feet, so the
     /// HUD's depth readout can tick white as the run goes deeper or back up.
     @Published var depthPulse: Int = 0
+    /// Bumped each time the hull repair nanobots patch the hull while the pod
+    /// is down in the mine, so the HUD's hull tank can flash green as the
+    /// hull mends.
+    @Published var hullHealPulse: Int = 0
     /// The last whole thousand feet the pod's depth passed.
     private var depthTier: Int = 0
     @Published var bossHealth: Double = Boss.health
@@ -664,7 +668,14 @@ final class GameViewModel: ObservableObject {
     }
 
     func heal(_ amount: Double) {
-        hull = min(maxHull, hull + amount)
+        let mended = min(maxHull, hull + amount)
+        guard mended > hull else { return }
+        hull = mended
+        // Only the nanobots heal down in the mine; the HUD's hull tank
+        // flashes green as they patch the pod, and stays plain at the surface.
+        if !isAtSurface {
+            hullHealPulse &+= 1
+        }
     }
 
     /// Back to the surface after a breach (cargo lost) or a victory (cargo kept).

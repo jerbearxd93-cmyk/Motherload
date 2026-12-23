@@ -143,6 +143,7 @@ struct HUDView: View {
     @EnvironmentObject var model: GameViewModel
     @State private var moneyGlowing = false
     @State private var depthPulsing = false
+    @State private var hullGlowing = false
 
     var body: some View {
         VStack(spacing: 6) {
@@ -151,8 +152,11 @@ struct HUDView: View {
                     HStack(spacing: 8) {
                         TankMeter(label: "Hull", fraction: model.hullFraction,
                                   value: Int(model.hull),
-                                  tint: Color(red: 0.93, green: 0.22, blue: 0.26),
+                                  tint: hullGlowing
+                                      ? Color(red: 0.36, green: 0.95, blue: 0.40)
+                                      : Color(red: 0.93, green: 0.22, blue: 0.26),
                                   blinking: model.hullFraction < 0.25 && !model.isAtSurface)
+                            .onChange(of: model.hullHealPulse) { _ in pulseHull() }
                         TankMeter(label: "Fuel", fraction: model.fuelFraction,
                                   value: Int(model.fuel),
                                   tint: Color(red: 0.86, green: 0.66, blue: 0.22),
@@ -253,6 +257,19 @@ struct HUDView: View {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.55) {
             withAnimation(.easeInOut(duration: 0.35)) {
                 moneyGlowing = false
+            }
+        }
+    }
+
+    /// Pulses the hull tank green for a moment as the hull repair nanobots
+    /// patch the pod, then settles it back to its usual red.
+    private func pulseHull() {
+        withAnimation(.easeOut(duration: 0.1)) {
+            hullGlowing = true
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.55) {
+            withAnimation(.easeInOut(duration: 0.35)) {
+                hullGlowing = false
             }
         }
     }
