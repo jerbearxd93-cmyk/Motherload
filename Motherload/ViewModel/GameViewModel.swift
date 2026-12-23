@@ -399,6 +399,9 @@ final class GameViewModel: ObservableObject {
                 save.seenTransmissions.append(transmission.id)
                 SaveStore.save(save)
                 activeTransmission = transmission
+                // The radio call opens: its soft ping rings as it comes in,
+                // before the letters type out.
+                AudioEngine.shared.play(.radioPing, volume: 0.6)
                 AudioEngine.shared.play(.transmission)
                 return
             }

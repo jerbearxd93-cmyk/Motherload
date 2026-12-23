@@ -29,6 +29,7 @@ enum Sound: Hashable {
     case lavaBubble
     case radiatorHiss
     case surfaceChime
+    case radioPing
     case drillHit
     case type
 }
@@ -339,6 +340,7 @@ final class AudioEngine: ObservableObject {
         case .lavaBubble: return nil
         case .radiatorHiss: return nil
         case .surfaceChime: return nil
+        case .radioPing: return nil
         case .drillHit: return "sfx_clink"
         case .type: return "sfx_type"
         }
@@ -554,6 +556,18 @@ final class AudioEngine: ObservableObject {
             let tone: Double = sin(2.0 * Double.pi * 260.0 * t) * 0.25
             let envelope: Double = pow(1.0 - progress, 3.0)
             return Float((click + tone) * envelope)
+        }
+
+        // The radio call opening: a short soft two-note ping that reads as a
+        // transmission coming in before its letters type out.
+        let radioPingDuration: Double = 0.34
+        fxBuffers[.radioPing] = makeBuffer(duration: radioPingDuration) { t in
+            let attack: Double = min(1.0, t * 120.0)
+            let firstWindow: Double = max(0, 1 - t / 0.16)
+            let secondWindow: Double = t >= 0.14 ? max(0, 1 - (t - 0.14) / 0.2) : 0
+            let first: Double = sin(2.0 * Double.pi * 880.0 * t) * firstWindow
+            let second: Double = sin(2.0 * Double.pi * 1_174.66 * t) * secondWindow
+            return Float((first + second * 0.9) * attack * 0.3)
         }
 
         // The pod breaks the surface after a dive: a soft low two-note chime
