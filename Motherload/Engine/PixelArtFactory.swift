@@ -1083,6 +1083,18 @@ enum PixelArtFactory {
         }
     }
 
+    /// The small arrow the pod shows near the surface: a bright green pointer
+    /// that turns toward the save probe once the run has stayed unsaved.
+    static func arrow() -> SKTexture {
+        texture("arrow", pixels: 16) { ctx, n in
+            let colour = rgb(96, 242, 122)
+            fill(ctx, 1, 7, 8, 2, colour)
+            fill(ctx, 8, 5, 2, 6, colour)
+            fill(ctx, 10, 6, 2, 4, colour)
+            fill(ctx, 12, 7, 2, 2, colour)
+        }
+    }
+
     /// The pod's lamp glow deep in the mine: a soft round pool of warm light,
     /// bright at its centre and fading smoothly into nothing at its edge.
     static func lampGlow() -> SKTexture {
