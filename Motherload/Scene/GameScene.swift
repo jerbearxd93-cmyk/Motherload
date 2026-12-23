@@ -106,6 +106,9 @@ final class GameScene: SKScene {
     /// How long until the next faint cave drip falls deep in the mine.
     private var caveDripTimer: Double = 0
 
+    /// How long until the next wisp of heat shimmers over a lava pocket.
+    private var shimmerTimer: Double = 0
+
     private var bossHP: Double = Boss.health
     private var bossTime: Double = 0
     private var bossStrikeCooldown: Double = 0
@@ -725,6 +728,7 @@ final class GameScene: SKScene {
             updateOreGlints(dt)
             updateLavaTicks(dt)
             updateCaveDrips(dt)
+            updateLavaShimmer(dt)
             updateBoss(dt)
             updateTelemetry(dt)
         } else {
@@ -1611,6 +1615,64 @@ final class GameScene: SKScene {
         lavaTickTimer = Double.random(in: 0.5...1.1)
         guard !isAtSurface, lavaNearPod() else { return }
         AudioEngine.shared.play(.lavaBubble, volume: 0.4)
+    }
+
+    /// A faint warm shimmer of rising wavy heat rises now and then over an
+    /// unbroken lava pocket close to the pod, so a hot pocket reads before
+    /// the drill breaks into it. It stays off at the surface and while a shop
+    /// or other overlay covers the mine.
+    private func updateLavaShimmer(_ dt: Double) {
+        shimmerTimer -= dt
+        guard shimmerTimer <= 0 else { return }
+        shimmerTimer = 0.22
+        guard !isAtSurface, let spot = shimmerSpot() else { return }
+        spawnShimmer(at: spot)
+    }
+
+    /// A point on an unbroken lava tile close to the pod where the heat
+    /// shimmer rises, or nil when no lava pocket sits near it.
+    private func shimmerSpot() -> CGPoint? {
+        let position = podNode.position
+        let podCol = World.col(forX: position.x)
+        let podRow = World.row(forY: position.y)
+        var spots: [CGPoint] = []
+        for row in (podRow - 3)...(podRow + 3) {
+            for col in (podCol - 3)...(podCol + 3) {
+                guard col >= 0, col < World.cols,
+                      row >= 0, row < World.rows else { continue }
+                guard world.kind(col: col, row: row) == .lava else { continue }
+                let centre = tileCenter(col: col, row: row)
+                if hypot(centre.x - position.x, centre.y - position.y) < tile * 3.5 {
+                    spots.append(centre)
+                }
+            }
+        }
+        return spots.randomElement()
+    }
+
+    /// One small faint wisp of warm heat: it drifts up wobbling sideways and
+    /// fades in and out over the lava tile.
+    private func spawnShimmer(at point: CGPoint) {
+        let wisp = SKSpriteNode(texture: PixelArtFactory.heatShimmer(),
+                                 size: CGSize(width: 10, height: 18))
+        wisp.alpha = 0
+        wisp.position = CGPoint(x: point.x + CGFloat.random(in: -tile / 2...tile / 2),
+                                 y: point.y + CGFloat.random(in: -tile / 3...tile / 3))
+        wisp.zPosition = 3
+        worldNode.addChild(wisp)
+        let rise = SKAction.moveBy(x: 0, y: 26, duration: 0.75)
+        let sway = SKAction.sequence([
+            SKAction.moveBy(x: 3, y: 0, duration: 0.13),
+            SKAction.moveBy(x: -6, y: 0, duration: 0.25),
+            SKAction.moveBy(x: 6, y: 0, duration: 0.25),
+            SKAction.moveBy(x: -3, y: 0, duration: 0.12),
+        ])
+        let fade = SKAction.sequence([
+            SKAction.fadeAlpha(to: 0.5, duration: 0.18),
+            SKAction.fadeOut(withDuration: 0.57),
+        ])
+        wisp.run(SKAction.sequence([SKAction.group([rise, sway, fade]),
+                                     SKAction.removeFromParent()]))
     }
 
     /// Deep in the mine, well below the sunlit upper rows, a faint cave drip

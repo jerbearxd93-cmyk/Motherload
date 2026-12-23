@@ -1083,6 +1083,21 @@ enum PixelArtFactory {
         }
     }
 
+    /// A faint wisp of rising heat over a lava pocket: a small pale wavy
+    /// streak that drifts up and fades, drawn once and reused.
+    static func heatShimmer() -> SKTexture {
+        texture("heatShimmer", pixels: 16) { ctx, n in
+            fill(ctx, 0, 0, n, n, .clear)
+            let upper = rgb(255, 196, 130, 0.6)
+            let lower = rgb(255, 168, 92, 0.45)
+            for y in 0..<n {
+                let phase = Double(y) / Double(n) * 2 * Double.pi
+                let x = 8 + Int((sin(phase) * 4).rounded())
+                fill(ctx, max(0, x - 1), y, 2, 1, y > n / 2 ? upper : lower)
+            }
+        }
+    }
+
     /// The small arrow the pod shows near the surface: a bright green pointer
     /// that turns toward the save probe once the run has stayed unsaved.
     static func arrow() -> SKTexture {
