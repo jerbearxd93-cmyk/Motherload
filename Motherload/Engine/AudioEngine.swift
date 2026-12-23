@@ -30,6 +30,7 @@ enum Sound: Hashable {
     case radiatorHiss
     case surfaceChime
     case radioPing
+    case caveDrip
     case drillHit
     case type
 }
@@ -341,6 +342,7 @@ final class AudioEngine: ObservableObject {
         case .radiatorHiss: return nil
         case .surfaceChime: return nil
         case .radioPing: return nil
+        case .caveDrip: return nil
         case .drillHit: return "sfx_clink"
         case .type: return "sfx_type"
         }
@@ -556,6 +558,18 @@ final class AudioEngine: ObservableObject {
             let tone: Double = sin(2.0 * Double.pi * 260.0 * t) * 0.25
             let envelope: Double = pow(1.0 - progress, 3.0)
             return Float((click + tone) * envelope)
+        }
+
+        // A cave drip deep in the mine: a soft low plop with a tiny splash
+        // that falls away, so the deep rock reads as old and wet.
+        let caveDripDuration: Double = 0.16
+        fxBuffers[.caveDrip] = makeBuffer(duration: caveDripDuration) { t in
+            let progress: Double = t / caveDripDuration
+            let frequency: Double = 420.0 - 220.0 * progress
+            let plop: Double = sin(2.0 * Double.pi * frequency * t) * 0.55
+            let splash: Double = AudioEngine.noise(t, seed: 2.87) * 0.1
+            let envelope: Double = pow(1.0 - progress, 2.6)
+            return Float((plop + splash) * envelope * 0.9)
         }
 
         // The radio call opening: a short soft two-note ping that reads as a

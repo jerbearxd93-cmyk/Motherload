@@ -103,6 +103,9 @@ final class GameScene: SKScene {
     /// How long until the next bubbling tick from a lava pocket near the pod.
     private var lavaTickTimer: Double = 0
 
+    /// How long until the next faint cave drip falls deep in the mine.
+    private var caveDripTimer: Double = 0
+
     private var bossHP: Double = Boss.health
     private var bossTime: Double = 0
     private var bossStrikeCooldown: Double = 0
@@ -721,6 +724,7 @@ final class GameScene: SKScene {
             updateFuse(dt)
             updateOreGlints(dt)
             updateLavaTicks(dt)
+            updateCaveDrips(dt)
             updateBoss(dt)
             updateTelemetry(dt)
         } else {
@@ -1607,6 +1611,18 @@ final class GameScene: SKScene {
         lavaTickTimer = Double.random(in: 0.5...1.1)
         guard !isAtSurface, lavaNearPod() else { return }
         AudioEngine.shared.play(.lavaBubble, volume: 0.4)
+    }
+
+    /// Deep in the mine, well below the sunlit upper rows, a faint cave drip
+    /// falls now and then: sparse soft low plops, quiet at the surface and
+    /// while a shop or other overlay covers the mine.
+    private func updateCaveDrips(_ dt: Double) {
+        caveDripTimer -= dt
+        guard caveDripTimer <= 0 else { return }
+        caveDripTimer = Double.random(in: 1.8...4.2)
+        guard !isAtSurface,
+              World.feet(forY: podNode.position.y) > 3_000 else { return }
+        AudioEngine.shared.play(.caveDrip, volume: 0.35)
     }
 
     /// True when an unbroken lava tile sits close to the pod.
