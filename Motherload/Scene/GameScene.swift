@@ -35,6 +35,11 @@ final class GameScene: SKScene {
     private let moonNode = SKSpriteNode()
     /// The scatter of small stars above the surface, faded in at night.
     private let starsNode = SKNode()
+    /// The few stars that twinkle at night: each with its steady brightness,
+    /// its own phase and how quickly it varies, so the timing is uneven.
+    private var twinkleStars: [(node: SKSpriteNode, base: CGFloat,
+                                phase: Double, speed: Double)] = []
+    private var twinkleTime: Double = 0
     /// The warm band along the horizon as the sun rises and sets.
     private let horizonGlowNode = SKSpriteNode()
     private let nightShade = SKSpriteNode()
@@ -764,7 +769,7 @@ final class GameScene: SKScene {
         var seed: UInt64 = 0x5EED_57A2_5EED_57A2
         let starWidth = World.widthPoints + 360
         let starHeight: CGFloat = 1200
-        for _ in 0..<150 {
+        for index in 0..<150 {
             seed = seed &* 6364136223846793005 &+ 1442695040888963407
             let fx = CGFloat((seed >> 33) & 0xFFFF) / CGFloat(0xFFFF)
             seed = seed &* 6364136223846793005 &+ 1442695040888963407
@@ -787,6 +792,13 @@ final class GameScene: SKScene {
             star.position = CGPoint(x: -180 + fx * starWidth,
                                      y: horizon + 24 + fy * (starHeight - 24))
             starsNode.addChild(star)
+            // A few of the stars twinkle at night, each at its own uneven pace.
+            if index % 10 == 0 {
+                twinkleStars.append((node: star,
+                                     base: star.alpha,
+                                     phase: Double.random(in: 0..<(2 * Double.pi)),
+                                     speed: Double.random(in: 0.7...1.5)))
+            }
         }
         starsNode.zPosition = -18.5
         starsNode.alpha = 0
@@ -839,6 +851,19 @@ final class GameScene: SKScene {
         // The stars fade in as the sun sets and out as it rises again.
         starsNode.alpha = night
         starsNode.isHidden = night <= 0
+        // A few stars twinkle gently with uneven timing while the night sky
+        // shows, settling back to steady points as dawn comes.
+        twinkleTime += dt
+        if night > 0.001 {
+            for star in twinkleStars {
+                let wave = CGFloat(0.5 + 0.5 * sin(twinkleTime * star.speed + star.phase))
+                star.node.alpha = star.base * (1 - 0.65 * night * wave)
+            }
+        } else {
+            for star in twinkleStars where star.node.alpha != star.base {
+                star.node.alpha = star.base
+            }
+        }
         // The warm horizon glows as the sun crosses the horizon at its rise
         // and its set, fading out into the day and the night.
         let warmth = dawnDuskAmount(cycle)
