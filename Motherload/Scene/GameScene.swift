@@ -114,6 +114,10 @@ final class GameScene: SKScene {
     /// How long until the next wisp of heat shimmers over a lava pocket.
     private var shimmerTimer: Double = 0
 
+    /// True while the drill is pushed into a solid boulder it cannot cut, so
+    /// its thud plays once per blocked attempt and not every frame.
+    private var boulderBlocked = false
+
     private var bossHP: Double = Boss.health
     private var bossTime: Double = 0
     private var bossStrikeCooldown: Double = 0
@@ -1191,6 +1195,7 @@ final class GameScene: SKScene {
             if let aligned { podNode.position = aligned }
             clearDrillTarget()
         }
+        updateBoulderBlock(input, drilling: drilling)
 
         podFacing += (facing - podFacing) * min(1, step * 10)
         podNode.zRotation = podFacing
@@ -1340,6 +1345,41 @@ final class GameScene: SKScene {
             }
         }
         return candidates.first { world.isDrillable(col: $0.col, row: $0.row) }
+    }
+
+    /// The drill meeting a solid boulder it cannot cut: when the pod pushes
+    /// into one with nothing drillable in the way, its soft low metallic thud
+    /// plays once per blocked attempt, before any rock gives way. The step
+    /// only runs while the mine is live, so it stays quiet under overlays.
+    private func updateBoulderBlock(_ input: CGVector, drilling: Bool) {
+        let blocked = !drilling && model.fuel > 0.01 && boulderBlocksDrill(input)
+        if blocked && !boulderBlocked {
+            AudioEngine.shared.play(.boulderThud, volume: 0.55)
+        }
+        boulderBlocked = blocked
+    }
+
+    /// True when a tile the drill is pushing into is a solid boulder.
+    private func boulderBlocksDrill(_ input: CGVector) -> Bool {
+        let position = podNode.position
+        let hw = Tuning.podHalfWidth
+        let hh = Tuning.podHalfHeight
+        var candidates: [(col: Int, row: Int)] = []
+
+        if abs(input.dx) > 0.35 && abs(input.dy) < 0.45 {
+            let side: CGFloat = input.dx > 0 ? 1 : -1
+            let col = World.col(forX: position.x + side * tile)
+            for y in [position.y, position.y + hh - 3, position.y - hh + 3] {
+                candidates.append((col: col, row: World.row(forY: y)))
+            }
+        }
+        if input.dy < -0.35 {
+            let row = World.row(forY: position.y - tile)
+            for x in [position.x, position.x - hw + 3, position.x + hw - 3] {
+                candidates.append((col: World.col(forX: x), row: row))
+            }
+        }
+        return candidates.contains { world.kind(col: $0.col, row: $0.row) == .boulder }
     }
 
     /// Where the pod should sit so its drill is centred on the tile it is cutting.

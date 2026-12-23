@@ -32,6 +32,7 @@ enum Sound: Hashable {
     case radioPing
     case caveDrip
     case guardianAlert
+    case boulderThud
     case drillHit
     case type
 }
@@ -345,6 +346,7 @@ final class AudioEngine: ObservableObject {
         case .radioPing: return nil
         case .caveDrip: return nil
         case .guardianAlert: return nil
+        case .boulderThud: return nil
         case .drillHit: return "sfx_clink"
         case .type: return "sfx_type"
         }
@@ -623,6 +625,21 @@ final class AudioEngine: ObservableObject {
             let attack: Double = min(1.0, progress * 20.0)
             let envelope: Double = attack * pow(1.0 - progress, 2.2)
             return Float((hiss + steam) * envelope * 0.8)
+        }
+
+        // The drill meets a solid boulder it cannot cut: a soft low metallic
+        // thud that drops and fades, so the boulder reads as blocking it.
+        let boulderThudDuration: Double = 0.22
+        fxBuffers[.boulderThud] = makeBuffer(duration: boulderThudDuration) { t in
+            let progress: Double = t / boulderThudDuration
+            let frequency: Double = 160.0 - 80.0 * progress
+            let thump: Double = sin(2.0 * Double.pi * frequency * t) * 0.55
+            let ring: Double = (sin(2.0 * Double.pi * 520.0 * t) * 0.16
+                + sin(2.0 * Double.pi * 830.0 * t) * 0.08) * pow(1.0 - progress, 5.0)
+            let clank: Double = AudioEngine.noise(t, seed: 3.33) * 0.18
+            let attack: Double = min(1.0, progress * 24.0)
+            let envelope: Double = attack * pow(1.0 - progress, 2.6)
+            return Float((thump + ring + clank) * envelope)
         }
 
         // A lava pocket's bubbling tick: a soft low plop that slides up and
