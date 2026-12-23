@@ -20,6 +20,10 @@ final class GameScene: SKScene {
     private let flameNode = SKSpriteNode()
     /// The pod's lamp glow on the rock around it deep in the mine.
     private let lampGlowNode = SKSpriteNode()
+    /// The lamp's uneven flicker while the hull is under its warning level:
+    /// how long until its brightness changes again and how brightly it burns.
+    private var lampFlickerTimer: Double = 0
+    private var lampFlickerLevel: CGFloat = 1
     private var tileNodes: [Int: SKSpriteNode] = [:]
     private var boss: SKSpriteNode?
     private let skyNode = SKSpriteNode()
@@ -676,7 +680,7 @@ final class GameScene: SKScene {
             stopLoops()
         }
         updateBossWake()
-        updateLampGlow()
+        updateLampGlow(dt)
         updateBossBar()
 
         refreshTiles()
@@ -2152,8 +2156,22 @@ final class GameScene: SKScene {
     /// The pod's lamp lights the rock around it deep in the mine: the glow
     /// grows stronger below the sunlit upper mine and fades out at the
     /// surface, staying off while a shop or other overlay covers the scene.
-    private func updateLampGlow() {
+    /// Under the low-hull warning level it dims and flickers unevenly.
+    private func updateLampGlow(_ dt: Double) {
         let covered = model.showingMenu || model.showingIntro || model.isModalPresented
+        // A damaged hull makes the lamp sputter: its brightness changes
+        // unevenly every moment until the hull is repaired.
+        let lowHull = model.hullFraction < 0.25
+        if lowHull {
+            lampFlickerTimer -= dt
+            if lampFlickerTimer <= 0 {
+                lampFlickerTimer = Double.random(in: 0.05...0.16)
+                lampFlickerLevel = CGFloat.random(in: 0.35...1.0)
+            }
+        } else {
+            lampFlickerTimer = 0
+            lampFlickerLevel = 1
+        }
         guard !covered, model.hasStarted, !isAtSurface else {
             lampGlowNode.alpha = 0
             lampGlowNode.isHidden = true
@@ -2162,9 +2180,10 @@ final class GameScene: SKScene {
         let depth = World.feet(forY: podNode.position.y)
         let ramp = min(1, max(0, (depth - 120) / 1_800))
         let strength = CGFloat(smoothStep(ramp))
+        let level = lowHull ? strength * 0.62 * lampFlickerLevel : strength
         lampGlowNode.position = podNode.position
-        lampGlowNode.alpha = strength * 0.55
-        lampGlowNode.isHidden = strength <= 0.001
+        lampGlowNode.alpha = level * 0.55
+        lampGlowNode.isHidden = level <= 0.001
     }
 
     /// The guardian's wake rumble rolls through its intro and dies away as
