@@ -2893,6 +2893,9 @@ final class GameScene: SKScene {
             node.position = CGPoint(x: position.x, y: (chamberTop + chamberBottom) / 2)
             setBossAction(.appearing)
             AudioEngine.shared.play(.bossHit, volume: 0.8)
+            // The true form breaks out: a soft two-tone alert reads in the
+            // hall, while the fight runs and no overlay covers the scene.
+            AudioEngine.shared.play(.guardianAlert, volume: 0.6)
             model.runTap(.breach)
         } else {
             node.removeFromParent()

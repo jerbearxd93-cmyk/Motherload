@@ -31,6 +31,7 @@ enum Sound: Hashable {
     case surfaceChime
     case radioPing
     case caveDrip
+    case guardianAlert
     case drillHit
     case type
 }
@@ -343,6 +344,7 @@ final class AudioEngine: ObservableObject {
         case .surfaceChime: return nil
         case .radioPing: return nil
         case .caveDrip: return nil
+        case .guardianAlert: return nil
         case .drillHit: return "sfx_clink"
         case .type: return "sfx_type"
         }
@@ -558,6 +560,20 @@ final class AudioEngine: ObservableObject {
             let tone: Double = sin(2.0 * Double.pi * 260.0 * t) * 0.25
             let envelope: Double = pow(1.0 - progress, 3.0)
             return Float((click + tone) * envelope)
+        }
+
+        // The guardian breaks out into its true form: a short, soft two-tone
+        // alert that drops down a step and fades, so the change reads.
+        let guardianAlertDuration: Double = 0.5
+        fxBuffers[.guardianAlert] = makeBuffer(duration: guardianAlertDuration) { t in
+            let attack: Double = min(1.0, t * 90.0)
+            let firstWindow: Double = max(0, 1 - t / 0.22)
+            let secondWindow: Double = t >= 0.2 ? max(0, 1 - (t - 0.2) / 0.3) : 0
+            let first: Double = (sin(2.0 * Double.pi * 659.25 * t)
+                + sin(2.0 * Double.pi * 1_318.5 * t) * 0.25) * firstWindow
+            let second: Double = (sin(2.0 * Double.pi * 493.88 * t)
+                + sin(2.0 * Double.pi * 987.76 * t) * 0.25) * secondWindow
+            return Float((first + second * 0.9) * attack * 0.3)
         }
 
         // A cave drip deep in the mine: a soft low plop with a tiny splash
