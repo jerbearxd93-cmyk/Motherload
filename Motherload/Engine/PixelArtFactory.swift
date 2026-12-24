@@ -690,17 +690,20 @@ enum PixelArtFactory {
         hasSurfacePicture(kind) ? pictureSinkTiles : 0
     }
 
-    /// The bundled picture of a building, with any strip of the recording's
-    /// dark letterbox border cut from its left edge: the mineral processor's
-    /// box touched the border, so its art carried a few border columns that
-    /// showed down the building's side. A picture re-cut clear of the border
-    /// has no such columns and is drawn whole.
+    /// The bundled picture of a building. The newest drawn pictures arrive on
+    /// a bright green screen, which is keyed out and their art trimmed and
+    /// sized to the world; older cuts may still carry a strip of the
+    /// recording's dark letterbox border down their left edge, which is cut
+    /// off here too.
     private static func surfacePicture(_ name: String) -> UIImage? {
         let key = "surface|\(name)"
         if let cached = surfaceCache[key] { return cached }
         guard let image = bundledImage(name) else { return nil }
         let result: UIImage
-        if let cg = image.cgImage {
+        if let cg = image.cgImage, let keyed = chromaKeyedSurface(cg, name: name) {
+            result = UIImage(cgImage: keyed, scale: image.scale,
+                             orientation: image.imageOrientation)
+        } else if let cg = image.cgImage {
             let border = leftBorderColumns(of: cg)
             if border > 0, border < cg.width,
                let cut = cg.cropping(to: CGRect(x: border, y: 0,
@@ -716,6 +719,117 @@ enum PixelArtFactory {
         }
         surfaceCache[key] = result
         return result
+    }
+
+    /// The width each surface building's art stands at in the world, in the
+    /// picture's own pixels at 52 pixels a tile: the newly drawn pictures come
+    /// far larger on their green screen and are brought to this size.
+    private static let surfacePictureWidths: [String: CGFloat] = [
+        "fuel_station": 274,
+        "processor": 372,
+        "junk_shop": 360,
+        "upgrades_shop": 368,
+    ]
+
+    /// Keys the bright green screen out of a newly drawn surface picture,
+    /// trims it to the building itself and scales it to the width the
+    /// building fills in the mine. Returns nil when the picture has no green
+    /// screen to key, so older cuts are left as they are.
+    private static func chromaKeyedSurface(_ image: CGImage, name: String) -> CGImage? {
+        let targetWidth = surfacePictureWidths[name] ?? CGFloat(image.width)
+        // Work at a little over the final size: the downscale before keying
+        // softens the green edge so the matte stays smooth.
+        let workWidth = max(8, Int(targetWidth * 1.6))
+        let workHeight = max(8, Int(CGFloat(image.height) * CGFloat(workWidth)
+                                    / CGFloat(image.width)))
+        var work = [UInt8](repeating: 0, count: workWidth * workHeight * 4)
+        guard let workCtx = CGContext(data: &work, width: workWidth, height: workHeight,
+                                      bitsPerComponent: 8, bytesPerRow: workWidth * 4,
+                                      space: CGColorSpaceCreateDeviceRGB(),
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else {
+            return nil
+        }
+        workCtx.interpolationQuality = .high
+        workCtx.draw(image, in: CGRect(x: 0, y: 0, width: workWidth, height: workHeight))
+
+        // The screen is the colour of the picture's corners.
+        func corner(_ x: Int, _ y: Int) -> (CGFloat, CGFloat, CGFloat) {
+            let i = (y * workWidth + x) * 4
+            return (CGFloat(work[i]) / 255, CGFloat(work[i + 1]) / 255, CGFloat(work[i + 2]) / 255)
+        }
+        let corners = [corner(2, 2), corner(workWidth - 3, 2),
+                       corner(2, workHeight - 3), corner(workWidth - 3, workHeight - 3)]
+        let kr = corners.reduce(0) { $0 + $1.0 } / 4
+        let kg = corners.reduce(0) { $0 + $1.1 } / 4
+        let kb = corners.reduce(0) { $0 + $1.2 } / 4
+        let keyStrength = kg - max(kr, kb)
+        guard kg > 0.7, kr < 0.35, kb < 0.35, keyStrength > 0.45 else { return nil }
+
+        // Key the screen out, recovering the colours blended into its edge,
+        // and note the box the building itself fills.
+        let lowExcess: CGFloat = 0.15
+        let highExcess: CGFloat = 0.75
+        var out = [UInt8](repeating: 0, count: workWidth * workHeight * 4)
+        var minX = workWidth, maxX = -1, minY = workHeight, maxY = -1
+        for y in 0..<workHeight {
+            for x in 0..<workWidth {
+                let i = (y * workWidth + x) * 4
+                let r = CGFloat(work[i]) / 255
+                let g = CGFloat(work[i + 1]) / 255
+                let b = CGFloat(work[i + 2]) / 255
+                let excess = max(0, (g - max(r, b)) / keyStrength)
+                if excess <= lowExcess {
+                    // The building itself: ease any green cast off its pixels.
+                    out[i] = work[i]
+                    out[i + 1] = UInt8(min(CGFloat(work[i + 1]), max(r, b) * 255))
+                    out[i + 2] = work[i + 2]
+                    out[i + 3] = 255
+                } else if excess < highExcess {
+                    // The green edge: recover the colour blended into the
+                    // screen and fade it in with the screen's own coverage.
+                    let cover = max(0.05, 1 - excess)
+                    let inverse = 1 / cover
+                    let ro = min(1, max(0, (r - (1 - cover) * kr) * inverse))
+                    let bo = min(1, max(0, (b - (1 - cover) * kb) * inverse))
+                    let go = min(max(ro, bo), max(0, (g - (1 - cover) * kg) * inverse))
+                    let alpha = (highExcess - excess) / (highExcess - lowExcess)
+                    out[i] = UInt8(max(0, min(255, ro * alpha * 255)))
+                    out[i + 1] = UInt8(max(0, min(255, go * alpha * 255)))
+                    out[i + 2] = UInt8(max(0, min(255, bo * alpha * 255)))
+                    out[i + 3] = UInt8(max(0, min(255, alpha * 255)))
+                }
+                if out[i + 3] > 24 {
+                    minX = min(minX, x)
+                    maxX = max(maxX, x)
+                    minY = min(minY, y)
+                    maxY = max(maxY, y)
+                }
+            }
+        }
+        guard maxX >= minX, maxY >= minY,
+              let keyedCtx = CGContext(data: &out, width: workWidth, height: workHeight,
+                                       bitsPerComponent: 8, bytesPerRow: workWidth * 4,
+                                       space: CGColorSpaceCreateDeviceRGB(),
+                                       bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue),
+              let keyed = keyedCtx.makeImage() else { return nil }
+        // The buffer's rows run upward, the image's downward.
+        let cropRect = CGRect(x: minX, y: workHeight - 1 - maxY,
+                              width: maxX - minX + 1, height: maxY - minY + 1)
+        guard let trimmed = keyed.cropping(to: cropRect) else { return nil }
+
+        let finalWidth = max(1, Int(targetWidth))
+        let finalHeight = max(1, Int(CGFloat(trimmed.height) * targetWidth
+                                     / CGFloat(trimmed.width)))
+        var scaled = [UInt8](repeating: 0, count: finalWidth * finalHeight * 4)
+        guard let scaleCtx = CGContext(data: &scaled, width: finalWidth, height: finalHeight,
+                                       bitsPerComponent: 8, bytesPerRow: finalWidth * 4,
+                                       space: CGColorSpaceCreateDeviceRGB(),
+                                       bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else {
+            return nil
+        }
+        scaleCtx.interpolationQuality = .high
+        scaleCtx.draw(trimmed, in: CGRect(x: 0, y: 0, width: finalWidth, height: finalHeight))
+        return scaleCtx.makeImage()
     }
 
     /// How many columns on the picture's left edge are still the recording's

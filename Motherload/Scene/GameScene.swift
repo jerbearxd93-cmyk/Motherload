@@ -401,13 +401,13 @@ final class GameScene: SKScene {
         -> [(x: CGFloat, y: CGFloat, width: CGFloat, height: CGFloat)] {
         switch kind {
         case .fuelStation:
-            return [(0.51, 0.39, 40, 34), (0.49, 0.82, 56, 24)]
+            return [(0.44, 0.44, 40, 34), (0.46, 0.84, 56, 24)]
         case .mineralProcessor:
-            return [(0.16, 0.22, 36, 32), (0.19, 0.69, 60, 24)]
+            return [(0.40, 0.25, 36, 32), (0.43, 0.69, 60, 24)]
         case .junkShop:
-            return [(0.51, 0.28, 34, 32), (0.86, 0.77, 56, 28)]
+            return [(0.31, 0.27, 34, 32), (0.84, 0.70, 56, 28)]
         case .upgradeShop:
-            return [(0.24, 0.40, 52, 32), (0.22, 0.79, 48, 26)]
+            return [(0.28, 0.41, 52, 32), (0.51, 0.43, 48, 26)]
         }
     }
 
