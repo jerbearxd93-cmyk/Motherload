@@ -984,13 +984,14 @@ enum PixelArtFactory {
         }
     }
 
-    /// The top row of the mine: brown soil with a green grass edge on open
-    /// ground, and the same soil under a clean concrete apron beneath the
-    /// surface buildings. Drawn here with the newer smooth look, so no
-    /// pictures of the old town show behind the shop buildings.
+    /// The top row of the mine: a grey concrete sidewalk laid as rectangular
+    /// slabs over brown soil across the whole surface, matching the pads the
+    /// shop buildings stand on. Drawn here with the newer smooth look, so no
+    /// pictures of the old town show behind the shop buildings, and no grass
+    /// breaks the sidewalk up.
     static func surfaceGround(_ variant: Int, underBuilding: Bool) -> SKTexture {
         let step = variant % 3
-        let key = "surfaceGround|\(underBuilding ? "pavement" : "grass")|\(step)"
+        let key = "surfaceGround|sidewalk|\(step)"
         if let cached = cache[key] { return cached }
         let side = 64
         let format = UIGraphicsImageRendererFormat.default()
@@ -1001,12 +1002,12 @@ enum PixelArtFactory {
         let image = renderer.image { context in
             let cg = context.cgContext
             let n = CGFloat(side)
-            let top: CGFloat = 14
-            // The soil the row sits on: brown with soft clods and pebbles.
+            let top: CGFloat = 18
+            // The soil the sidewalk sits on: brown with soft clods and pebbles.
             cg.setFillColor(UIColor(red: 0.34, green: 0.24, blue: 0.17, alpha: 1).cgColor)
             cg.fill(CGRect(x: 0, y: 0, width: n, height: n))
             var seed = UInt64(0xC0D3_5701) &+ UInt64(step) &* 0x9E37_79B9
-            for _ in 0..<150 {
+            for _ in 0..<130 {
                 seed = seed &* 6364136223846793005 &+ 1442695040888963407
                 let fx = CGFloat((seed >> 33) & 0xFFFF) / CGFloat(0xFFFF)
                 seed = seed &* 6364136223846793005 &+ 1442695040888963407
@@ -1021,33 +1022,19 @@ enum PixelArtFactory {
                                           y: top + 2 + fy * (n - top - 4) - size / 2,
                                           width: size, height: size * 0.7))
             }
-            // The shade right under the surface's top edge.
+            // The shade right under the sidewalk's edge.
             cg.setFillColor(UIColor(red: 0, green: 0, blue: 0, alpha: 0.2).cgColor)
             cg.fill(CGRect(x: 0, y: top, width: n, height: 3))
-            if underBuilding {
-                // The concrete apron the shop pads stand on.
-                cg.setFillColor(UIColor(red: 0.64, green: 0.62, blue: 0.59, alpha: 1).cgColor)
-                cg.fill(CGRect(x: 0, y: 0, width: n, height: top))
-                cg.setFillColor(UIColor(red: 0.74, green: 0.72, blue: 0.69, alpha: 1).cgColor)
-                cg.fill(CGRect(x: 0, y: 0, width: n, height: 2))
-                cg.setFillColor(UIColor(red: 0.46, green: 0.44, blue: 0.42, alpha: 1).cgColor)
-                cg.fill(CGRect(x: 0, y: top - 2, width: n, height: 2))
-                cg.setFillColor(UIColor(red: 0.53, green: 0.51, blue: 0.49, alpha: 0.7).cgColor)
-                cg.fill(CGRect(x: n / 2, y: 2, width: 1, height: top - 4))
-            } else {
-                // The grass edge along the top, ragged where it meets the soil.
-                cg.setFillColor(UIColor(red: 0.16, green: 0.42, blue: 0.14, alpha: 1).cgColor)
-                cg.fill(CGRect(x: 0, y: 0, width: n, height: top - 4))
-                cg.setFillColor(UIColor(red: 0.24, green: 0.53, blue: 0.18, alpha: 1).cgColor)
-                cg.fill(CGRect(x: 0, y: 0, width: n, height: 2))
-                var grassSeed = UInt64(0x61A5_5701) &+ UInt64(step) &* 0x85EB_CA6B
-                for x in stride(from: 0, to: side, by: 2) {
-                    grassSeed = grassSeed &* 6364136223846793005 &+ 1442695040888963407
-                    let drop = CGFloat((grassSeed >> 33) & 0x3)
-                    cg.setFillColor(UIColor(red: 0.13, green: 0.36, blue: 0.12, alpha: 1).cgColor)
-                    cg.fill(CGRect(x: CGFloat(x), y: top - 4, width: 2, height: 2 + drop))
-                }
-            }
+            // The concrete sidewalk slab: a light grey rectangle with its lit
+            // top edge, a dark seam along its foot and a joint between slabs.
+            cg.setFillColor(UIColor(red: 0.64, green: 0.62, blue: 0.59, alpha: 1).cgColor)
+            cg.fill(CGRect(x: 0, y: 0, width: n, height: top))
+            cg.setFillColor(UIColor(red: 0.74, green: 0.72, blue: 0.69, alpha: 1).cgColor)
+            cg.fill(CGRect(x: 0, y: 0, width: n, height: 2))
+            cg.setFillColor(UIColor(red: 0.46, green: 0.44, blue: 0.42, alpha: 1).cgColor)
+            cg.fill(CGRect(x: 0, y: top - 2, width: n, height: 2))
+            cg.setFillColor(UIColor(red: 0.53, green: 0.51, blue: 0.49, alpha: 0.7).cgColor)
+            cg.fill(CGRect(x: n / 2, y: 2, width: 1, height: top - 4))
         }
         let texture = SKTexture(image: image)
         texture.filteringMode = .linear
@@ -1138,18 +1125,6 @@ enum PixelArtFactory {
                 let x = 8 + Int((sin(phase) * 4).rounded())
                 fill(ctx, max(0, x - 1), y, 2, 1, y > n / 2 ? upper : lower)
             }
-        }
-    }
-
-    /// The small arrow the pod shows near the surface: a bright green pointer
-    /// that turns toward the save probe once the run has stayed unsaved.
-    static func arrow() -> SKTexture {
-        texture("arrow", pixels: 16) { ctx, n in
-            let colour = rgb(96, 242, 122)
-            fill(ctx, 1, 7, 8, 2, colour)
-            fill(ctx, 8, 5, 2, 6, colour)
-            fill(ctx, 10, 6, 2, 4, colour)
-            fill(ctx, 12, 7, 2, 2, colour)
         }
     }
 

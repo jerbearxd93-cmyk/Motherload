@@ -245,10 +245,6 @@ final class GameScene: SKScene {
     /// True once the pod has been away from the device, so it saves on the
     /// way back to it and not every moment it rests beside it.
     private var saveDeviceReady = false
-    /// The arrow over the pod at the surface points back toward the save
-    /// probe once the run has stayed away from it for a moment.
-    private let saveArrowNode = SKSpriteNode()
-    private var saveArrowAway: Double = 0
     /// The original's intro after New Game: the ship brings the pod in, drops
     /// it at the surface and leaves the screen. Its own clock runs until then.
     private var introRunning = false
@@ -282,7 +278,6 @@ final class GameScene: SKScene {
         buildSky()
         buildPod()
         buildBossBar()
-        buildSaveArrow()
         placePodAtSurface()
 
         if model.save.worldSeed != world.seed {
@@ -794,7 +789,6 @@ final class GameScene: SKScene {
         grounded = false
         cameraNode.position = podNode.position
         autosaveDirty = true
-        saveArrowAway = 0
         suppressSurfaceChime = true
     }
 
@@ -846,7 +840,6 @@ final class GameScene: SKScene {
         updateDustMotes(dt)
         updateDepthVignette()
         updateBossBar()
-        updateSaveArrow(dt)
 
         refreshTiles()
         updateCamera(dt)
@@ -2836,41 +2829,6 @@ final class GameScene: SKScene {
         bossBarNode.addChild(bossBarFill)
 
         worldNode.addChild(bossBarNode)
-    }
-
-    /// The arrow over the pod near the surface that points back toward the
-    /// save probe once the run has gone unsaved for a moment.
-    private func buildSaveArrow() {
-        saveArrowNode.texture = PixelArtFactory.arrow()
-        saveArrowNode.size = CGSize(width: 18, height: 18)
-        saveArrowNode.zPosition = 21
-        saveArrowNode.isHidden = true
-        worldNode.addChild(saveArrowNode)
-    }
-
-    /// Keeps the pod's guide arrow over its head while the pod is near the
-    /// surface and away from the save probe, pointing the way back to the
-    /// probe's column once the run has gone unsaved for a moment. It hides
-    /// beside the probe, underground, or while an overlay covers the scene.
-    private func updateSaveArrow(_ dt: Double) {
-        let covered = model.showingMenu || model.showingIntro || model.isModalPresented
-        let position = podNode.position
-        let reach = abs(position.x - saveDevicePark.x)
-        if covered || !model.hasStarted || !isAtSurface || reach < tile * 2.6 {
-            saveArrowAway = 0
-            saveArrowNode.isHidden = true
-            return
-        }
-        saveArrowAway += dt
-        guard saveArrowAway > 2.0 else {
-            saveArrowNode.isHidden = true
-            return
-        }
-        let dx = saveDevicePark.x - position.x
-        let dy = saveDevicePark.y - position.y
-        saveArrowNode.position = CGPoint(x: position.x, y: position.y + 44)
-        saveArrowNode.zRotation = atan2(dy, dx)
-        saveArrowNode.isHidden = false
     }
 
     /// Keeps the guardian's health bar over its head: the red fill drains
