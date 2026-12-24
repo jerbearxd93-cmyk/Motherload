@@ -633,34 +633,9 @@ enum PixelArtFactory {
 
     // MARK: - Surface buildings
 
-    /// The four surface buildings are tile grids in the original game: each
-    /// building is a slice of the surface tile map, drawn from Shop101..Shop136.
-    /// Rows run top to bottom and an empty cell is left open.
-    private static let shopLayouts: [BuildingKind: [[Int?]]] = [
-        .fuelStation: [
-            [125, 126, 127],
-            [128, 129, 130],
-        ],
-        .mineralProcessor: [
-            [110, 111, 112, 113],
-            [114, 115, 116, 117],
-            [118, 119, 120, 121],
-        ],
-        .junkShop: [
-            [nil, nil, nil, 101],
-            [102, 103, 104, 105],
-            [106, 107, 108, 109],
-        ],
-        .upgradeShop: [
-            [131, 132, 133],
-            [134, 135, 136],
-        ],
-    ]
-
-    /// The surface pictures cut from the newer gameplay video, when they are
-    /// bundled: the fuel station, the mineral processor and the junk shop are
-    /// whole sculpted buildings on their pads with their own sign plates,
-    /// rather than the classic tile grids.
+    /// The four surface shop buildings, drawn as whole pictures with their own
+    /// signs, pumps, pipes and pads. The old original tile-grid art and the
+    /// video-cut pictures are gone, so nothing older can show through.
     private static let surfacePictures: [BuildingKind: String] = [
         .fuelStation: "fuel_station",
         .mineralProcessor: "processor",
@@ -690,11 +665,9 @@ enum PixelArtFactory {
         hasSurfacePicture(kind) ? pictureSinkTiles : 0
     }
 
-    /// The bundled picture of a building. The newest drawn pictures arrive on
-    /// a bright green screen, which is keyed out and their art trimmed and
-    /// sized to the world; older cuts may still carry a strip of the
-    /// recording's dark letterbox border down their left edge, which is cut
-    /// off here too.
+    /// The bundled picture of a building: the drawn picture arrives on a
+    /// bright green screen, which is keyed out and its art trimmed and sized
+    /// to the world.
     private static func surfacePicture(_ name: String) -> UIImage? {
         let key = "surface|\(name)"
         if let cached = surfaceCache[key] { return cached }
@@ -703,17 +676,6 @@ enum PixelArtFactory {
         if let cg = image.cgImage, let keyed = chromaKeyedSurface(cg, name: name) {
             result = UIImage(cgImage: keyed, scale: image.scale,
                              orientation: image.imageOrientation)
-        } else if let cg = image.cgImage {
-            let border = leftBorderColumns(of: cg)
-            if border > 0, border < cg.width,
-               let cut = cg.cropping(to: CGRect(x: border, y: 0,
-                                                width: cg.width - border,
-                                                height: cg.height)) {
-                result = UIImage(cgImage: cut, scale: image.scale,
-                                 orientation: image.imageOrientation)
-            } else {
-                result = image
-            }
         } else {
             result = image
         }
@@ -742,8 +704,11 @@ enum PixelArtFactory {
         let workWidth = max(8, Int(targetWidth * 1.6))
         let workHeight = max(8, Int(CGFloat(image.height) * CGFloat(workWidth)
                                     / CGFloat(image.width)))
-        var work = [UInt8](repeating: 0, count: workWidth * workHeight * 4)
-        guard let workCtx = CGContext(data: &work, width: workWidth, height: workHeight,
+        let pixelCount = workWidth * workHeight * 4
+        let work = UnsafeMutablePointer<UInt8>.allocate(capacity: pixelCount)
+        work.initialize(repeating: 0, count: pixelCount)
+        defer { work.deallocate() }
+        guard let workCtx = CGContext(data: work, width: workWidth, height: workHeight,
                                       bitsPerComponent: 8, bytesPerRow: workWidth * 4,
                                       space: CGColorSpaceCreateDeviceRGB(),
                                       bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else {
@@ -769,7 +734,9 @@ enum PixelArtFactory {
         // and note the box the building itself fills.
         let lowExcess: CGFloat = 0.15
         let highExcess: CGFloat = 0.75
-        var out = [UInt8](repeating: 0, count: workWidth * workHeight * 4)
+        let out = UnsafeMutablePointer<UInt8>.allocate(capacity: pixelCount)
+        out.initialize(repeating: 0, count: pixelCount)
+        defer { out.deallocate() }
         var minX = workWidth, maxX = -1, minY = workHeight, maxY = -1
         for y in 0..<workHeight {
             for x in 0..<workWidth {
@@ -807,7 +774,7 @@ enum PixelArtFactory {
             }
         }
         guard maxX >= minX, maxY >= minY,
-              let keyedCtx = CGContext(data: &out, width: workWidth, height: workHeight,
+              let keyedCtx = CGContext(data: out, width: workWidth, height: workHeight,
                                        bitsPerComponent: 8, bytesPerRow: workWidth * 4,
                                        space: CGColorSpaceCreateDeviceRGB(),
                                        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue),
@@ -820,8 +787,11 @@ enum PixelArtFactory {
         let finalWidth = max(1, Int(targetWidth))
         let finalHeight = max(1, Int(CGFloat(trimmed.height) * targetWidth
                                      / CGFloat(trimmed.width)))
-        var scaled = [UInt8](repeating: 0, count: finalWidth * finalHeight * 4)
-        guard let scaleCtx = CGContext(data: &scaled, width: finalWidth, height: finalHeight,
+        let scaleCount = finalWidth * finalHeight * 4
+        let scaled = UnsafeMutablePointer<UInt8>.allocate(capacity: scaleCount)
+        scaled.initialize(repeating: 0, count: scaleCount)
+        defer { scaled.deallocate() }
+        guard let scaleCtx = CGContext(data: scaled, width: finalWidth, height: finalHeight,
                                        bitsPerComponent: 8, bytesPerRow: finalWidth * 4,
                                        space: CGColorSpaceCreateDeviceRGB(),
                                        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else {
@@ -832,38 +802,8 @@ enum PixelArtFactory {
         return scaleCtx.makeImage()
     }
 
-    /// How many columns on the picture's left edge are still the recording's
-    /// letterbox border: the border is opaque and dark down the whole column,
-    /// while the building's own edge beside it is its lit wall.
-    private static func leftBorderColumns(of image: CGImage) -> Int {
-        let width = image.width, height = image.height
-        guard width > 0, height > 0 else { return 0 }
-        var pixels = [UInt8](repeating: 0, count: width * height * 4)
-        guard let ctx = CGContext(data: &pixels, width: width, height: height,
-                                  bitsPerComponent: 8, bytesPerRow: width * 4,
-                                  space: CGColorSpaceCreateDeviceRGB(),
-                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else {
-            return 0
-        }
-        ctx.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
-        var columns = 0
-        while columns < min(width, 8) {
-            var opaque = 0
-            var dark = 0
-            for y in 0..<height {
-                let i = (y * width + columns) * 4
-                guard pixels[i + 3] > 0 else { continue }
-                opaque += 1
-                if max(pixels[i], pixels[i + 1], pixels[i + 2]) < 110 { dark += 1 }
-            }
-            guard opaque * 5 >= height * 3, dark * 10 >= opaque * 7 else { break }
-            columns += 1
-        }
-        return columns
-    }
-
-    /// Footprint of a building in tiles, matching the original tile grid, or
-    /// the newer picture's own size where one is bundled.
+    /// Footprint of a building in tiles: the bundled picture's own size, or a
+    /// plain two-tile box for the drawn fallback when no picture is present.
     static func buildingTiles(_ kind: BuildingKind) -> CGSize {
         if let name = surfacePictures[kind], let image = surfacePicture(name) {
             let width = image.size.width * image.scale
@@ -871,10 +811,7 @@ enum PixelArtFactory {
             return CGSize(width: width / pictureTilePixels,
                           height: height / pictureTilePixels)
         }
-        guard let rows = shopLayouts[kind], let first = rows.first else {
-            return CGSize(width: 2, height: 2)
-        }
-        return CGSize(width: CGFloat(first.count), height: CGFloat(rows.count))
+        return CGSize(width: 2, height: 2)
     }
 
     static func building(_ kind: BuildingKind) -> SKTexture {
@@ -885,56 +822,14 @@ enum PixelArtFactory {
         var filtering: SKTextureFilteringMode = .nearest
         if let picture = surfacePictures[kind], let image = surfacePicture(picture) {
             texture = SKTexture(image: image)
-            // The cut pictures are smooth renders, so they read best with
+            // The drawn pictures are smooth renders, so they read best with
             // linear filtering rather than nearest-neighbour steps.
             filtering = .linear
-        } else if let composed = composedBuilding(kind) {
-            texture = composed
         } else {
             texture = render(pixels: 32) { ctx, n in drawBuilding(ctx, n, kind) }
         }
         texture.filteringMode = filtering
         cache[name] = texture
-        return texture
-    }
-
-    /// Stitches the original shop tiles into one building image. Returns nil
-    /// when the tiles are not in the bundle, so the procedural art runs.
-    private static func composedBuilding(_ kind: BuildingKind) -> SKTexture? {
-        guard let rows = shopLayouts[kind], let topRow = rows.first, !topRow.isEmpty else { return nil }
-
-        var tiles: [[UIImage?]] = []
-        for row in rows {
-            var line: [UIImage?] = []
-            for code in row {
-                guard let code else {
-                    line.append(nil)
-                    continue
-                }
-                guard let image = bundledImage("shop_\(code)") else { return nil }
-                line.append(image)
-            }
-            tiles.append(line)
-        }
-
-        let tilePixels: CGFloat = 50
-        let size = CGSize(width: CGFloat(topRow.count) * tilePixels,
-                          height: CGFloat(rows.count) * tilePixels)
-        let format = UIGraphicsImageRendererFormat.default()
-        format.scale = 1
-        format.opaque = false
-        let renderer = UIGraphicsImageRenderer(size: size, format: format)
-        let image = renderer.image { _ in
-            for (rowIndex, line) in tiles.enumerated() {
-                for (colIndex, tile) in line.enumerated() {
-                    tile?.draw(in: CGRect(x: CGFloat(colIndex) * tilePixels,
-                                          y: CGFloat(rowIndex) * tilePixels,
-                                          width: tilePixels, height: tilePixels))
-                }
-            }
-        }
-        let texture = SKTexture(image: image)
-        texture.filteringMode = .nearest
         return texture
     }
 

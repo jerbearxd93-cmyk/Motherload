@@ -26,36 +26,28 @@ Naming, as looked up by PixelArtFactory:
   gas.png                         Gas                 50x50  gas pocket
   lava_0.png .. lava_2.png        Lava1 .. Lava3      50x50  lava pocket
   bedrock.png                     Darkness            50x50  floor of the mine
-  grass_0.png, grass_1.png        Grass1, Grass2      50x50  surface topsoil
-  pavement_0.png .. _2.png        Pavement0 .. 2      50x50  paved ground
   blank.png                       Empty               50x50  fully open air
   half_up/down/left/right.png     BlockHalfwayDug*    50x50  partially dug tile
   tunnel_0.png .. tunnel_46.png   DirtConnectors      50x50  dug tunnel backdrop
   ore_<kind>.png                  each mineral        50x50  ore tiles
-  shop_101.png .. shop_136.png    Shop101 .. Shop136  50x50  surface buildings
   mothership.png                  Mothership          300x88 the mother ship
   pod_0.png .. pod_4.png          FlyingBladeRotating 70x70  pod, drill spinning
   drill_0.png .. drill_3.png      DrillingDown        70x70  pod, drilling down
   boss.png                        P2Standing          150x200 Mr. Natas
 
 Every animation frame is its own file in the original, so the frames are listed
-by name rather than sliced from a strip. The four surface buildings are drawn as
-tile grids in the original tile map, so PixelArtFactory stitches their tiles
-together: the fuel station is Shop125..Shop130, the mineral processor
-Shop110..Shop121, the junk shop Shop101..Shop109 and the upgrade shop
-Shop131..Shop136. A dug cell is backed by the tunnel sprite the original picks
-from the eight cells around it (PixelArtFactory.tunnelTile(_:)), so tunnels keep
-the walls of the ground around them.
+by name rather than sliced from a strip. A dug cell is backed by the tunnel
+sprite the original picks from the eight cells around it
+(PixelArtFactory.tunnelTile(_:)), so tunnels keep the walls of the ground around
+them.
 
-The surface buildings also have the drawn look: fuel_station.png,
-processor.png, junk_shop.png and upgrades_shop.png are the buildings with
-their signs, pumps, pipes and pads on a green screen, which
-PixelArtFactory.surfacePicture keys out, trims and scales to the world. The
-surface row is drawn to match them (soil with a grass edge, and a concrete
-apron under the buildings) rather than cut from frames of the old town art.
-When those pictures are in the bundle, PixelArtFactory draws the buildings from
-them in place of the tile grids; the classic Shop101..Shop136 tiles stay the
-fallback.
+The surface buildings are the drawn pictures: fuel_station.png, processor.png,
+junk_shop.png and upgrades_shop.png are the buildings with their signs, pumps,
+pipes and pads on a green screen, which PixelArtFactory.surfacePicture keys
+out, trims and scales to the world. The surface row is drawn to match them
+(soil with a grass edge, and a concrete apron under the buildings). The old
+original shop tile sprites and the cut ground pictures are gone, so no older
+art can show through behind them.
 
 Anything missing falls back to the procedural pixel art in PixelArtFactory, so
 the app always builds and looks complete.
