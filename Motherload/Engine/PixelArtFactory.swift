@@ -1089,41 +1089,75 @@ enum PixelArtFactory {
         }
     }
 
-    /// The top row of the mine: grass on open ground and the paved apron that
-    /// the original lays under its surface buildings, or the newer video's
-    /// brown soil with its grass edge and concrete pads when they are bundled.
+    /// The top row of the mine: brown soil with a green grass edge on open
+    /// ground, and the same soil under a clean concrete apron beneath the
+    /// surface buildings. Drawn here with the newer smooth look, so no
+    /// pictures of the old town show behind the shop buildings.
     static func surfaceGround(_ variant: Int, underBuilding: Bool) -> SKTexture {
-        let picture = underBuilding ? "ground_pavement" : "ground_grass"
-        if let cached = cache[picture] { return cached }
-        if let image = bundledImage(picture) {
-            let texture = SKTexture(image: image)
-            texture.filteringMode = .linear
-            cache[picture] = texture
-            return texture
-        }
-        if underBuilding {
-            return texture("pavement_\(variant % 3)", pixels: 16) { ctx, n in
-                fill(ctx, 0, 0, n, n, rgb(118, 112, 104))
-                fill(ctx, 0, 0, n, 3, rgb(158, 150, 138))
-                fill(ctx, 0, n - 2, n, 2, rgb(78, 72, 66, 0.7))
-                for i in 0..<6 {
-                    let x = Int(hash(i, variant, 71) * Double(n - 1))
-                    fill(ctx, x, 3, 1, n - 5, rgb(98, 92, 86, 0.5))
+        let step = variant % 3
+        let key = "surfaceGround|\(underBuilding ? "pavement" : "grass")|\(step)"
+        if let cached = cache[key] { return cached }
+        let side = 64
+        let format = UIGraphicsImageRendererFormat.default()
+        format.scale = 1
+        format.opaque = true
+        let renderer = UIGraphicsImageRenderer(size: CGSize(width: side, height: side),
+                                               format: format)
+        let image = renderer.image { context in
+            let cg = context.cgContext
+            let n = CGFloat(side)
+            let top: CGFloat = 14
+            // The soil the row sits on: brown with soft clods and pebbles.
+            cg.setFillColor(UIColor(red: 0.34, green: 0.24, blue: 0.17, alpha: 1).cgColor)
+            cg.fill(CGRect(x: 0, y: 0, width: n, height: n))
+            var seed = UInt64(0xC0D3_5701) &+ UInt64(step) &* 0x9E37_79B9
+            for _ in 0..<150 {
+                seed = seed &* 6364136223846793005 &+ 1442695040888963407
+                let fx = CGFloat((seed >> 33) & 0xFFFF) / CGFloat(0xFFFF)
+                seed = seed &* 6364136223846793005 &+ 1442695040888963407
+                let fy = CGFloat((seed >> 33) & 0xFFFF) / CGFloat(0xFFFF)
+                seed = seed &* 6364136223846793005 &+ 1442695040888963407
+                let pick = CGFloat((seed >> 33) & 0xFFFF) / CGFloat(0xFFFF)
+                let size = 2 + 5 * pick
+                let tone: CGFloat = pick > 0.55 ? 1 : -1
+                cg.setFillColor(UIColor(red: 0.34 + tone * 0.055, green: 0.24 + tone * 0.045,
+                                        blue: 0.17 + tone * 0.03, alpha: 0.6).cgColor)
+                cg.fillEllipse(in: CGRect(x: fx * n - size / 2,
+                                          y: top + 2 + fy * (n - top - 4) - size / 2,
+                                          width: size, height: size * 0.7))
+            }
+            // The shade right under the surface's top edge.
+            cg.setFillColor(UIColor(red: 0, green: 0, blue: 0, alpha: 0.2).cgColor)
+            cg.fill(CGRect(x: 0, y: top, width: n, height: 3))
+            if underBuilding {
+                // The concrete apron the shop pads stand on.
+                cg.setFillColor(UIColor(red: 0.64, green: 0.62, blue: 0.59, alpha: 1).cgColor)
+                cg.fill(CGRect(x: 0, y: 0, width: n, height: top))
+                cg.setFillColor(UIColor(red: 0.74, green: 0.72, blue: 0.69, alpha: 1).cgColor)
+                cg.fill(CGRect(x: 0, y: 0, width: n, height: 2))
+                cg.setFillColor(UIColor(red: 0.46, green: 0.44, blue: 0.42, alpha: 1).cgColor)
+                cg.fill(CGRect(x: 0, y: top - 2, width: n, height: 2))
+                cg.setFillColor(UIColor(red: 0.53, green: 0.51, blue: 0.49, alpha: 0.7).cgColor)
+                cg.fill(CGRect(x: n / 2, y: 2, width: 1, height: top - 4))
+            } else {
+                // The grass edge along the top, ragged where it meets the soil.
+                cg.setFillColor(UIColor(red: 0.16, green: 0.42, blue: 0.14, alpha: 1).cgColor)
+                cg.fill(CGRect(x: 0, y: 0, width: n, height: top - 4))
+                cg.setFillColor(UIColor(red: 0.24, green: 0.53, blue: 0.18, alpha: 1).cgColor)
+                cg.fill(CGRect(x: 0, y: 0, width: n, height: 2))
+                var grassSeed = UInt64(0x61A5_5701) &+ UInt64(step) &* 0x85EB_CA6B
+                for x in stride(from: 0, to: side, by: 2) {
+                    grassSeed = grassSeed &* 6364136223846793005 &+ 1442695040888963407
+                    let drop = CGFloat((grassSeed >> 33) & 0x3)
+                    cg.setFillColor(UIColor(red: 0.13, green: 0.36, blue: 0.12, alpha: 1).cgColor)
+                    cg.fill(CGRect(x: CGFloat(x), y: top - 4, width: 2, height: 2 + drop))
                 }
             }
         }
-        return texture("grass_\(variant % 2)", pixels: 16) { ctx, n in
-            fill(ctx, 0, 0, n, n, rgb(158, 96, 62))
-            for i in 0..<20 {
-                let x = Int(hash(i, 21, 61) * Double(n))
-                let y = Int(hash(i, 23, 67) * Double(n))
-                fill(ctx, x, y, 2, 1, rgb(186, 120, 78, 0.7))
-            }
-            // grass along the top
-            fill(ctx, 0, 0, n, 3, rgb(96, 142, 64))
-            fill(ctx, 0, 0, n, 1, rgb(132, 190, 84))
-            fill(ctx, 0, 3, n, 1, rgb(72, 104, 48, 0.8))
-        }
+        let texture = SKTexture(image: image)
+        texture.filteringMode = .linear
+        cache[key] = texture
+        return texture
     }
 
     /// The mother ship at the surface, when the original art is bundled.
