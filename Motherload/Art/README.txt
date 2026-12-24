@@ -45,9 +45,13 @@ The surface buildings are the drawn pictures: fuel_station.png, processor.png,
 junk_shop.png and upgrades_shop.png are the buildings with their signs, pumps,
 pipes and pads on a green screen, which PixelArtFactory.surfacePicture keys
 out, trims and scales to the world. The surface row is drawn to match them
-(soil with a grass edge, and a concrete apron under the buildings). The old
-original shop tile sprites and the cut ground pictures are gone, so no older
-art can show through behind them.
+(soil under a grey concrete sidewalk). The old original shop tile sprites and
+the cut ground pictures are gone, so no older art can show through behind them.
+
+The hovering save probe is save_probe_sheet.png: five drawn frames side by
+side on a green screen, whose lower rotor turns through the loop.
+PixelArtFactory.saveProbeFrames keys out the screen and scales each frame to
+the probe's place in the world, and the scene plays them in a loop.
 
 Anything missing falls back to the procedural pixel art in PixelArtFactory, so
 the app always builds and looks complete.

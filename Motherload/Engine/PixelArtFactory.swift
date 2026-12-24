@@ -683,6 +683,141 @@ enum PixelArtFactory {
         return result
     }
 
+    /// The hovering save probe's drawn frames, keyed and scaled to the world,
+    /// and how many frames sit side by side on its green-screen sheet.
+    private static let probeFrameCount = 5
+    private static let probePixelHeight: CGFloat = 241
+    private static var saveProbeFrameCache: [SKTexture]?
+
+    /// The save probe's frames: its sheet arrives on a bright green screen as
+    /// five versions of the probe whose lower rotor turns through the loop.
+    /// The screen is keyed out, every frame is trimmed to one shared box so
+    /// the probe does not jitter, and the frames are scaled to the footprint
+    /// the probe stands at in the world.
+    static func saveProbeFrames() -> [SKTexture] {
+        if let cached = saveProbeFrameCache { return cached }
+        guard let image = bundledImage("save_probe_sheet")?.cgImage else { return [] }
+        let frames = chromaKeyedProbeFrames(image)
+        saveProbeFrameCache = frames
+        return frames
+    }
+
+    private static func chromaKeyedProbeFrames(_ image: CGImage) -> [SKTexture] {
+        let frameCount = probeFrameCount
+        let width = image.width, height = image.height
+        guard width >= frameCount, height > 0 else { return [] }
+        let count = width * height * 4
+        let work = UnsafeMutablePointer<UInt8>.allocate(capacity: count)
+        work.initialize(repeating: 0, count: count)
+        defer { work.deallocate() }
+        guard let workCtx = CGContext(data: work, width: width, height: height,
+                                      bitsPerComponent: 8, bytesPerRow: width * 4,
+                                      space: CGColorSpaceCreateDeviceRGB(),
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else {
+            return []
+        }
+        workCtx.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+
+        func corner(_ x: Int, _ y: Int) -> (CGFloat, CGFloat, CGFloat) {
+            let i = (y * width + x) * 4
+            return (CGFloat(work[i]) / 255, CGFloat(work[i + 1]) / 255, CGFloat(work[i + 2]) / 255)
+        }
+        let corners = [corner(2, 2), corner(width - 3, 2),
+                       corner(2, height - 3), corner(width - 3, height - 3)]
+        let kr = corners.reduce(0) { $0 + $1.0 } / 4
+        let kg = corners.reduce(0) { $0 + $1.1 } / 4
+        let kb = corners.reduce(0) { $0 + $1.2 } / 4
+        let keyStrength = kg - max(kr, kb)
+        guard kg > 0.7, kr < 0.35, kb < 0.35, keyStrength > 0.45 else { return [] }
+
+        let lowExcess: CGFloat = 0.15
+        let highExcess: CGFloat = 0.75
+        let out = UnsafeMutablePointer<UInt8>.allocate(capacity: count)
+        out.initialize(repeating: 0, count: count)
+        defer { out.deallocate() }
+
+        // Key the whole sheet and find the box every frame of the probe fills,
+        // so one shared crop fits them all.
+        var unionMinX = width, unionMaxX = -1, unionMinY = height, unionMaxY = -1
+        for frame in 0..<frameCount {
+            let cellStart = Int(CGFloat(frame) * CGFloat(width) / CGFloat(frameCount))
+            let cellEnd = Int(CGFloat(frame + 1) * CGFloat(width) / CGFloat(frameCount))
+            for y in 0..<height {
+                for x in cellStart..<cellEnd {
+                    let i = (y * width + x) * 4
+                    let r = CGFloat(work[i]) / 255
+                    let g = CGFloat(work[i + 1]) / 255
+                    let b = CGFloat(work[i + 2]) / 255
+                    let excess = max(0, (g - max(r, b)) / keyStrength)
+                    if excess <= lowExcess {
+                        out[i] = work[i]
+                        out[i + 1] = UInt8(min(CGFloat(work[i + 1]), max(r, b) * 255))
+                        out[i + 2] = work[i + 2]
+                        out[i + 3] = 255
+                    } else if excess < highExcess {
+                        let cover = max(0.05, 1 - excess)
+                        let inverse = 1 / cover
+                        let ro = min(1, max(0, (r - (1 - cover) * kr) * inverse))
+                        let bo = min(1, max(0, (b - (1 - cover) * kb) * inverse))
+                        let go = min(max(ro, bo), max(0, (g - (1 - cover) * kg) * inverse))
+                        let alpha = (highExcess - excess) / (highExcess - lowExcess)
+                        out[i] = UInt8(max(0, min(255, ro * alpha * 255)))
+                        out[i + 1] = UInt8(max(0, min(255, go * alpha * 255)))
+                        out[i + 2] = UInt8(max(0, min(255, bo * alpha * 255)))
+                        out[i + 3] = UInt8(max(0, min(255, alpha * 255)))
+                    }
+                    if out[i + 3] > 24 {
+                        let across = x - cellStart
+                        unionMinX = min(unionMinX, across)
+                        unionMaxX = max(unionMaxX, across)
+                        unionMinY = min(unionMinY, y)
+                        unionMaxY = max(unionMaxY, y)
+                    }
+                }
+            }
+        }
+        guard unionMaxX >= unionMinX, unionMaxY >= unionMinY,
+              let keyedCtx = CGContext(data: out, width: width, height: height,
+                                       bitsPerComponent: 8, bytesPerRow: width * 4,
+                                       space: CGColorSpaceCreateDeviceRGB(),
+                                       bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue),
+              let keyed = keyedCtx.makeImage() else { return [] }
+
+        let cropWidth = unionMaxX - unionMinX + 1
+        let cropHeight = unionMaxY - unionMinY + 1
+        let finalHeight = Int(probePixelHeight)
+        let finalWidth = max(1, Int((probePixelHeight * CGFloat(cropWidth)
+                                     / CGFloat(cropHeight)).rounded()))
+        let scaledCount = finalWidth * finalHeight * 4
+        let scaled = UnsafeMutablePointer<UInt8>.allocate(capacity: scaledCount)
+        scaled.initialize(repeating: 0, count: scaledCount)
+        defer { scaled.deallocate() }
+
+        var textures: [SKTexture] = []
+        for frame in 0..<frameCount {
+            let cellStart = Int(CGFloat(frame) * CGFloat(width) / CGFloat(frameCount))
+            // The buffer's rows run upward, the image's downward.
+            let crop = CGRect(x: cellStart + unionMinX,
+                              y: height - 1 - unionMaxY,
+                              width: cropWidth, height: cropHeight)
+            guard let trimmed = keyed.cropping(to: crop),
+                  let scaleCtx = CGContext(data: scaled, width: finalWidth, height: finalHeight,
+                                           bitsPerComponent: 8, bytesPerRow: finalWidth * 4,
+                                           space: CGColorSpaceCreateDeviceRGB(),
+                                           bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else {
+                continue
+            }
+            scaleCtx.clear(CGRect(x: 0, y: 0, width: finalWidth, height: finalHeight))
+            scaleCtx.interpolationQuality = .high
+            scaleCtx.draw(trimmed, in: CGRect(x: 0, y: 0, width: finalWidth, height: finalHeight))
+            guard let scaledImage = scaleCtx.makeImage() else { continue }
+            let texture = SKTexture(cgImage: scaledImage)
+            texture.filteringMode = .linear
+            textures.append(texture)
+        }
+        return textures
+    }
+
     /// The width each surface building's art stands at in the world, in the
     /// picture's own pixels at 52 pixels a tile: the newly drawn pictures come
     /// far larger on their green screen and are brought to this size.

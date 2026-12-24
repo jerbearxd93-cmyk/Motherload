@@ -437,21 +437,27 @@ final class GameScene: SKScene {
         device.position = saveDevicePark
         device.zPosition = 6
 
-        // The probe cut from the newer video's frames stands in for the drawn
-        // shape, at the same tile scale as the surface buildings.
-        if let image = PixelArtFactory.bundledImage("save_probe") {
-            let texture = SKTexture(image: image)
-            texture.filteringMode = .linear
-            let size = CGSize(width: image.size.width * tile / 52,
-                              height: image.size.height * tile / 52)
-            let picture = SKSpriteNode(texture: texture, size: size)
+        // The drawn save probe: its five frames turn the lower rotor through
+        // the loop, at the same tile scale as the surface buildings.
+        let probeFrames = PixelArtFactory.saveProbeFrames()
+        if let first = probeFrames.first {
+            let pixels = first.size()
+            let size = CGSize(width: pixels.width * tile / 52,
+                              height: pixels.height * tile / 52)
+            let picture = SKSpriteNode(texture: first, size: size)
             picture.anchorPoint = CGPoint(x: 0.5, y: 0)
+            if probeFrames.count > 1 {
+                picture.run(SKAction.repeatForever(
+                    SKAction.animate(with: probeFrames, timePerFrame: 0.09,
+                                     resize: false, restore: false)))
+            }
             device.addChild(picture)
             saveDeviceSpan = size.height
-            // The blue lens sits at (54, 155) in the probe's 132x241 pixels.
+            // The blue lens sits in the middle of the probe's round body, a
+            // little left of centre and a third of the way up from its foot.
             addSaveLens(to: device,
-                        at: CGPoint(x: (54.0 / 132.0 - 0.5) * size.width,
-                                     y: (1.0 - 155.0 / 241.0) * size.height),
+                        at: CGPoint(x: (0.412 - 0.5) * size.width,
+                                    y: 0.348 * size.height),
                         side: 34 * tile / 52)
             worldNode.addChild(device)
             saveDeviceNode = device
