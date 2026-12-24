@@ -1341,6 +1341,12 @@ final class GameScene: SKScene {
                        color: UIColor(red: 0.6, green: 0.45, blue: 0.3, alpha: 1), count: 8, speed: 120)
             AudioEngine.shared.play(.land)
         }
+        // Touching down on the rock kicks up a ring of brown dust under the
+        // pod, bigger for a harder landing.
+        if landing > 60 {
+            landingDust(at: CGPoint(x: moved.x, y: moved.y - Tuning.podHalfHeight),
+                        speed: landing)
+        }
 
         flameNode.isHidden = !thrusting || podArtHasFlame
         updateExhaust(dt: dt, thrusting: thrusting, drilling: drilling, heading: heading)
@@ -2299,6 +2305,39 @@ final class GameScene: SKScene {
             let drop = SKAction.moveBy(x: 0, y: isPuff ? 12 : -28, duration: 0.55)
             particle.run(SKAction.sequence([SKAction.group([move, fade, drop]),
                                             SKAction.removeFromParent()]))
+        }
+    }
+
+    /// Touching down on the rock kicks up a small ring of brown dust puffs
+    /// under the pod that drift out and fade within a moment, bigger for a
+    /// harder landing. It stays close to the pod, and since the landing step
+    /// only runs while the mine is live it stays quiet under overlays.
+    private func landingDust(at point: CGPoint, speed: CGFloat) {
+        let strength = max(0.3, min(1, speed / Tuning.fallDamageSpeed))
+        let count = Int((5 * strength).rounded()) + 3
+        let smoke = PixelArtFactory.smoke()
+        let dust = UIColor(red: 0.55, green: 0.43, blue: 0.3, alpha: 1)
+        for index in 0..<count {
+            let side = (9 + 8 * strength) * CGFloat.random(in: 0.85...1.15)
+            let puff = SKSpriteNode(texture: smoke, size: CGSize(width: side, height: side))
+            puff.color = dust
+            puff.colorBlendFactor = 0.65
+            puff.alpha = 0.7
+            puff.position = point
+            puff.zPosition = 18
+            worldNode.addChild(puff)
+
+            // Spread the puffs in a low arc to either side of the pod.
+            let t = (CGFloat(index) + 0.5) / CGFloat(count)
+            let angle = CGFloat.pi * (0.15 + 0.7 * t)
+            let reach = (12 + 22 * strength) * CGFloat.random(in: 0.8...1.15)
+            let move = SKAction.moveBy(x: cos(angle) * reach,
+                                       y: sin(angle) * reach * 0.7 + 6 * strength,
+                                       duration: 0.4)
+            let fade = SKAction.fadeOut(withDuration: 0.4)
+            let grow = SKAction.scale(to: 1.3, duration: 0.4)
+            puff.run(SKAction.sequence([SKAction.group([move, fade, grow]),
+                                        SKAction.removeFromParent()]))
         }
     }
 
