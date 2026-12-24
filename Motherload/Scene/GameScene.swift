@@ -154,6 +154,9 @@ final class GameScene: SKScene {
     /// How long until the next wisp of heat shimmers over a lava pocket.
     private var shimmerTimer: Double = 0
 
+    /// How long until the next tiny ember lifts off a lava pocket near the pod.
+    private var lavaEmberTimer: Double = 0
+
     /// True while the drill is pushed into a solid boulder it cannot cut, so
     /// its thud plays once per blocked attempt and not every frame.
     private var boulderBlocked = false
@@ -831,6 +834,7 @@ final class GameScene: SKScene {
             updateCrickets(dt)
             updateHullCreaks(dt)
             updateLavaShimmer(dt)
+            updateLavaEmbers(dt)
             updateBoss(dt)
             updateTelemetry(dt)
         } else {
@@ -1868,6 +1872,44 @@ final class GameScene: SKScene {
             SKAction.fadeOut(withDuration: 0.57),
         ])
         wisp.run(SKAction.sequence([SKAction.group([rise, sway, fade]),
+                                     SKAction.removeFromParent()]))
+    }
+
+    /// Over unbroken lava pockets close to the pod a few tiny glowing embers
+    /// lift slowly and unevenly off the lava and fade away, so a hot pocket
+    /// reads at a glance. They stay off at the surface and under overlays.
+    private func updateLavaEmbers(_ dt: Double) {
+        lavaEmberTimer -= dt
+        guard lavaEmberTimer <= 0 else { return }
+        lavaEmberTimer = Double.random(in: 0.5...1.3)
+        guard !isAtSurface, let spot = shimmerSpot() else { return }
+        for _ in 0..<Int.random(in: 1...2) {
+            spawnEmber(at: spot)
+        }
+    }
+
+    /// One tiny glowing ember lifting lazily off a lava tile, drifting a
+    /// little as it rises and fading in and out before it goes.
+    private func spawnEmber(at point: CGPoint) {
+        let side = CGFloat.random(in: 1.8...2.8)
+        let ember = SKSpriteNode(texture: PixelArtFactory.particle(),
+                                 size: CGSize(width: side, height: side))
+        ember.color = UIColor(red: 1, green: 0.62, blue: 0.2, alpha: 1)
+        ember.colorBlendFactor = 1
+        ember.blendMode = .add
+        ember.alpha = 0
+        ember.position = CGPoint(x: point.x + CGFloat.random(in: -tile / 2.2...tile / 2.2),
+                                 y: point.y + CGFloat.random(in: -tile / 3...tile / 3))
+        ember.zPosition = 3
+        worldNode.addChild(ember)
+        let duration = Double.random(in: 0.7...1.1)
+        let rise = SKAction.moveBy(x: 0, y: CGFloat.random(in: 20...34), duration: duration)
+        let drift = SKAction.moveBy(x: CGFloat.random(in: -7...7), y: 0, duration: duration)
+        let fade = SKAction.sequence([
+            SKAction.fadeAlpha(to: 0.85, duration: 0.15),
+            SKAction.fadeOut(withDuration: duration - 0.15),
+        ])
+        ember.run(SKAction.sequence([SKAction.group([rise, drift, fade]),
                                      SKAction.removeFromParent()]))
     }
 
