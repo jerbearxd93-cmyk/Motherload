@@ -41,9 +41,12 @@ final class GameScene: SKScene {
     private var moteTime: Double = 0
     private var tileNodes: [Int: SKSpriteNode] = [:]
     private var boss: SKSpriteNode?
-    /// The small warm window and sign glows on the shop buildings, lit as
-    /// night falls over the surface.
-    private var shopGlowNodes: [SKSpriteNode] = []
+    /// The small warm window and sign glows on the shop buildings, grouped by
+    /// building, lit as night falls over the surface.
+    private var shopGlows: [(kind: BuildingKind, nodes: [SKSpriteNode])] = []
+    /// How brightly each shop's glows are raised above the rest while the pod
+    /// rests beside it at night: eased toward 1 for that shop, 0 for others.
+    private var shopFocus: [BuildingKind: CGFloat] = [:]
     private let skyNode = SKSpriteNode()
     private let backdropNode = SKSpriteNode()
     private let sunNode = SKSpriteNode()
@@ -356,6 +359,7 @@ final class GameScene: SKScene {
 
             // Warm glows over the building's door and its sign, lit as night
             // falls over the surface: they stay small on the building itself.
+            var glows: [SKSpriteNode] = []
             for spot in shopGlowSpots(kind) {
                 let glow = SKSpriteNode(texture: PixelArtFactory.lampGlow(),
                                          size: CGSize(width: spot.width, height: spot.height))
@@ -365,11 +369,29 @@ final class GameScene: SKScene {
                                         y: spot.y * size.height)
                 glow.zPosition = 1
                 building.addChild(glow)
-                shopGlowNodes.append(glow)
+                glows.append(glow)
             }
+            shopGlows.append((kind: kind, nodes: glows))
 
             worldNode.addChild(building)
         }
+    }
+
+    /// The shop the pod is resting beside at the surface, if any: that
+    /// building's night glows brighten above the others. None while the menu,
+    /// intro or an overlay covers the mine.
+    private func focusedShop() -> BuildingKind? {
+        let covered = model.showingMenu || model.showingIntro || model.isModalPresented
+        guard !covered, model.hasStarted, isAtSurface else { return nil }
+        let x = podNode.position.x
+        for kind in BuildingKind.allCases {
+            let footprint = PixelArtFactory.buildingTiles(kind)
+            let centre = (kind.column + 0.5) * tile
+            if abs(x - centre) < footprint.width * tile / 2 + tile * 0.8 {
+                return kind
+            }
+        }
+        return nil
     }
 
     /// Where the warm window and sign glows sit on each shop building, as
@@ -967,9 +989,19 @@ final class GameScene: SKScene {
         horizonGlowNode.alpha = warmth
         horizonGlowNode.isHidden = warmth <= 0.001
         // The shop windows and signs light up as night falls and go dark
-        // again at dawn.
-        for glow in shopGlowNodes {
-            glow.alpha = night * 0.55
+        // again at dawn. The building the pod pulls up to at night brightens
+        // above the rest and settles back as it moves away.
+        let focus = focusedShop()
+        for group in shopGlows {
+            let current = shopFocus[group.kind] ?? 0
+            let target: CGFloat = group.kind == focus ? 1 : 0
+            let step = CGFloat(dt) * 2.5
+            let next = current + max(-step, min(step, target - current))
+            shopFocus[group.kind] = next
+            let alpha = night * (0.55 + 0.45 * next)
+            for glow in group.nodes {
+                glow.alpha = alpha
+            }
         }
 
         if cycle < Sky.daylight {
