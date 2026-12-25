@@ -857,6 +857,24 @@ final class GameScene: SKScene {
                 y: World.yTop(forRow: World.surfaceRow) + tile * 2)
     }
 
+    /// A clear landing spot on the ground beside the save probe: the nearest
+    /// surface column to it whose ground tile is still solid, so a pod brought
+    /// home after a breach does not come down over the shaft it dug and fall
+    /// straight back in.
+    private var homeLanding: CGPoint {
+        let ground = World.yTop(forRow: World.surfaceRow)
+        let centre = World.col(forX: saveDevicePark.x)
+        for offset in 0..<World.cols {
+            for col in [centre - offset, centre + offset]
+            where col >= 0 && col < World.cols {
+                if world.isSolid(col: col, row: World.surfaceRow) {
+                    return CGPoint(x: (CGFloat(col) + 0.5) * tile, y: ground + tile * 2)
+                }
+            }
+        }
+        return surfaceSpawn
+    }
+
     private var isAtSurface: Bool {
         podNode.position.y > World.yTop(forRow: World.surfaceRow)
     }
@@ -868,7 +886,7 @@ final class GameScene: SKScene {
         cancelFuse()
         pendingGas.removeAll()
         clearDrillTarget()
-        podNode.position = surfaceSpawn
+        podNode.position = homeLanding
         velocity = .zero
         grounded = false
         cameraNode.position = podNode.position
