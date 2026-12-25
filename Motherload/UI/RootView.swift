@@ -60,7 +60,8 @@ struct RootView: View {
             if let transmission = model.activeTransmission {
                 TransmissionOverlay(message: transmission.message,
                                     speaker: transmission.speaker,
-                                    picture: transmission.picture) {
+                                    picture: transmission.picture,
+                                    interference: model.transmissionInterference) {
                     model.dismissTransmission()
                 }
             }
@@ -1054,7 +1055,7 @@ struct GameOverView: View {
                 .foregroundColor(.red)
             RunSummary(depth: model.maxDepth,
                        earned: model.save.totalEarned,
-                       cargo: model.cargoValue(),
+                       cargo: model.lostCargoValue,
                        cargoLabel: "Cargo lost")
             Text("Your pod was torn open and everything in the cargo bay is lost. A rescue crew patched the hull and dropped you back on the surface.")
                 .font(.subheadline)
@@ -1143,6 +1144,11 @@ struct InventoryView: View {
         .sorted { $0.ore.value > $1.ore.value }
     }
 
+    private func depthHint(for ore: OreKind) -> String {
+        let band = ore.depthBand
+        return "\(Int(band.lowerBound).formatted())–\(Int(band.upperBound).formatted()) ft"
+    }
+
     var body: some View {
         OverlayCard(springsIn: true) {
             HStack {
@@ -1179,9 +1185,16 @@ struct InventoryView: View {
                             .scaledToFit()
                             .frame(width: 24, height: 24)
                     }
-                    Text(line.ore.displayName)
-                        .font(.system(size: 13, weight: .bold, design: .rounded))
-                        .foregroundColor(.white)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(line.ore.displayName)
+                            .font(.system(size: 13, weight: .bold, design: .rounded))
+                            .foregroundColor(.white)
+                        Text(depthHint(for: line.ore))
+                            .font(.system(size: 10, weight: .medium, design: .monospaced))
+                            .foregroundColor(.secondary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                    }
                     Spacer()
                     Text("×\(line.count)")
                         .font(.system(size: 12, weight: .heavy, design: .monospaced))

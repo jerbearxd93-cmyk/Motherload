@@ -92,10 +92,16 @@ final class GameViewModel: ObservableObject {
     /// already passed it and popped its NEW DEPTH line.
     private var recordDepth: Double = 0
     private var recordBroken = false
+    /// The value of the cargo that was in the bay when a breach ended the run,
+    /// kept for the HULL BREACHED card after the bay itself has been emptied.
+    @Published private(set) var lostCargoValue: Int = 0
 
     /// Modal presentation
     @Published var activeBuilding: BuildingKind? = nil
     @Published var activeTransmission: Transmission? = nil
+    /// True while the open transmission came in deep enough near the core for
+    /// the radio to break up, so the overlay garbles it.
+    @Published var transmissionInterference: Bool = false
     @Published var showingVictory: Bool = false
     @Published var showingGameOver: Bool = false
     @Published var showingMenu: Bool = true
@@ -151,6 +157,7 @@ final class GameViewModel: ObservableObject {
         AudioEngine.shared.isSoundMuted = loaded.soundMuted
         AudioEngine.shared.musicVolume = loaded.musicVolume
         AudioEngine.shared.soundVolume = loaded.soundVolume
+        AudioEngine.shared.setDrillTier(tier(.drill))
         // Fuel and hull are restored by the scene on its first frame.
     }
 
@@ -210,6 +217,7 @@ final class GameViewModel: ObservableObject {
         runStartEarned = save.totalEarned
         recordDepth = save.maxDepth
         recordBroken = false
+        lostCargoValue = 0
         SaveStore.save(save)
     }
 
@@ -224,6 +232,7 @@ final class GameViewModel: ObservableObject {
         AudioEngine.shared.isSoundMuted = isSoundMuted
         AudioEngine.shared.musicVolume = musicVolume
         AudioEngine.shared.soundVolume = soundVolume
+        AudioEngine.shared.setDrillTier(0)
         fuel = maxFuel
         hull = maxHull
         depth = 0
@@ -234,10 +243,12 @@ final class GameViewModel: ObservableObject {
         runStartEarned = 0
         recordDepth = 0
         recordBroken = false
+        lostCargoValue = 0
         bossHealth = Boss.health
         bossActive = false
         activeBuilding = nil
         activeTransmission = nil
+        transmissionInterference = false
         showingVictory = false
         showingGameOver = false
         showingMenu = false
@@ -384,7 +395,13 @@ final class GameViewModel: ObservableObject {
         guard !showingGameOver, !podBreaking else { return }
         input.reset()
         AudioEngine.shared.play(.explosion, volume: 1.0)
-        SaveStore.save(save)
+        // A hull breach ends the run at once: the cargo bay is emptied and
+        // the run is written to the log before the save goes to disk, so
+        // quitting on the breach card can never bring the lost cargo back.
+        lostCargoValue = cargoValue()
+        save.cargo.removeAll()
+        recordRun()
+        objectWillChange.send()
         // Let the pod break up on screen before the breach card covers it.
         podBreaking = true
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) { [weak self] in
@@ -403,9 +420,22 @@ final class GameViewModel: ObservableObject {
                 save.seenTransmissions.append(transmission.id)
                 SaveStore.save(save)
                 activeTransmission = transmission
-                // The radio call opens: its soft ping rings as it comes in,
-                // before the letters type out.
-                AudioEngine.shared.play(.radioPing, volume: 0.6)
+                // Down near the core the radio breaks up: the call opens on a
+                // burst of static and only then gives its usual ping, while
+                // the mine's own callers ring as they always do.
+                let garbled = depth >= Transmissions.interferenceDepth
+                transmissionInterference = garbled
+                if garbled {
+                    AudioEngine.shared.play(.radioStatic, volume: 0.55)
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.42) { [weak self] in
+                        guard let self, self.activeTransmission?.id == transmission.id else { return }
+                        AudioEngine.shared.play(.radioPing, volume: 0.6)
+                    }
+                } else {
+                    // The radio call opens: its soft ping rings as it comes in,
+                    // before the letters type out.
+                    AudioEngine.shared.play(.radioPing, volume: 0.6)
+                }
                 AudioEngine.shared.play(.transmission)
                 return
             }
@@ -415,6 +445,7 @@ final class GameViewModel: ObservableObject {
     func dismissTransmission() {
         let bonus = activeTransmission?.bonus ?? 0
         activeTransmission = nil
+        transmissionInterference = false
         guard bonus > 0 else { return }
         // The original's intercom wires the bonus in as it closes: the money
         // lands in the account and the top-left earnings rise with it.
@@ -617,6 +648,7 @@ final class GameViewModel: ObservableObject {
         }
         save.money -= price
         save.tiers[category.rawValue] = target
+        if category == .drill { AudioEngine.shared.setDrillTier(target) }
         AudioEngine.shared.play(.upgrade)
         if category == .fuelTank { fuel = maxFuel }
         if category == .hull { hull = maxHull }
@@ -681,11 +713,11 @@ final class GameViewModel: ObservableObject {
     /// Back to the surface after a breach (cargo lost) or a victory (cargo kept).
     func respawn(loseCargo: Bool) {
         if loseCargo {
-            // A hull breach ends the run; the log keeps its deepest depth
-            // and what it earned.
-            recordRun()
+            // The breach already emptied the cargo bay and logged the run as
+            // it happened; clearing again only keeps the return idempotent.
             save.cargo.removeAll()
         }
+        lostCargoValue = 0
         runDepth = 0
         runStartEarned = save.totalEarned
         depthTier = 0
@@ -698,6 +730,7 @@ final class GameViewModel: ObservableObject {
         podBreaking = false
         activeBuilding = nil
         activeTransmission = nil
+        transmissionInterference = false
         input.reset()
         input.push(.respawn)
         SaveStore.save(save)
