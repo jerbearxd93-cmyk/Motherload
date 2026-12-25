@@ -64,6 +64,13 @@ final class GameScene: SKScene {
     /// The soft dark vignette around the screen edge deep in the mine: it
     /// deepens with depth and leaves the pod and its lamp clear in the middle.
     private let depthVignetteNode = SKSpriteNode()
+    /// The soft red rim around the screen edge as the pod's hull is hit: it
+    /// flashes in at once and fades away within half a second, strongest for
+    /// a heavy hit, and stays clear of the pod in the middle.
+    private let damageRimNode = SKSpriteNode()
+    private let damageRimLength: Double = 0.5
+    private var damageRimTime: Double = 0
+    private var damageRimStrength: CGFloat = 0
     /// The pale sheet of lightning across the whole screen at night: it
     /// flashes on for a fraction of a second and fades straight back.
     private let lightningFlashNode = SKSpriteNode()
@@ -851,6 +858,7 @@ final class GameScene: SKScene {
         updateLampGlow(dt)
         updateDustMotes(dt)
         updateDepthVignette()
+        updateDamageRim(dt)
         updateBossBar()
 
         refreshTiles()
@@ -950,6 +958,15 @@ final class GameScene: SKScene {
         depthVignetteNode.alpha = 0
         depthVignetteNode.isHidden = true
         cameraNode.addChild(depthVignetteNode)
+
+        // The red hit rim sits over the world and the night shade, below the
+        // lightning sheet and the HUD, and never darkens the pod in the middle.
+        damageRimNode.texture = PixelArtFactory.hitRim()
+        damageRimNode.size = CGSize(width: size.width * 2, height: size.height * 2)
+        damageRimNode.zPosition = 40.2
+        damageRimNode.alpha = 0
+        damageRimNode.isHidden = true
+        cameraNode.addChild(damageRimNode)
 
         // The lightning sheet covers the whole view: pale and additive, so it
         // brightens the night sky and the town alike as it flashes on.
@@ -1345,7 +1362,7 @@ final class GameScene: SKScene {
 
         if landing > Tuning.fallDamageSpeed {
             // A hard landing costs half the fall speed, counted in tiles a second.
-            model.damageHull(Double(landing / tile) * 0.5)
+            hurtHull(Double(landing / tile) * 0.5)
             spawnBurst(at: CGPoint(x: moved.x, y: moved.y - Tuning.podHalfHeight),
                        color: UIColor(red: 0.6, green: 0.45, blue: 0.3, alpha: 1), count: 8, speed: 120)
             AudioEngine.shared.play(.land)
@@ -1657,13 +1674,13 @@ final class GameScene: SKScene {
             AudioEngine.shared.play(.gasBurst)
             spawnDustBurst(at: center, color: particleColor(for: .gas), count: 16, speed: 160)
             if distanceToPod(center) < tile * 1.6 {
-                model.damageHull(8)
+                hurtHull(8)
             }
         case .lava:
             AudioEngine.shared.play(.lavaHiss, volume: 0.6)
             spawnDustBurst(at: center, color: particleColor(for: .lava), count: 16, speed: 150)
             // The original's lava damage: 45 points, cut back by the radiator.
-            model.damageHull(45 * (1 - model.heatTolerance))
+            hurtHull(45 * (1 - model.heatTolerance))
             // The radiator takes the heat back: it hisses softly as it cools
             // the pod, while the stock fan with no guard stays quiet.
             if model.heatTolerance > 0 {
@@ -2053,7 +2070,7 @@ final class GameScene: SKScene {
         model.runTap(.blast)
         velocity.dy = max(velocity.dy, 200)
         grounded = false
-        model.damageHull(selfDamage)
+        hurtHull(selfDamage)
 
         if let node = boss, hypot(node.position.x - center.x, node.position.y - center.y) < 110 {
             damageBoss(bossDamage)
@@ -2742,6 +2759,37 @@ final class GameScene: SKScene {
         depthVignetteNode.isHidden = strength <= 0.005
     }
 
+    /// The red rim around the screen when the pod's hull is hit: it flashes
+    /// in at once, strongest for a heavier hit, and fades away within half a
+    /// second. It stays quiet at the surface and under overlays.
+    private func updateDamageRim(_ dt: Double) {
+        let covered = model.showingMenu || model.showingIntro || model.isModalPresented
+        guard !covered, model.hasStarted, !isAtSurface, damageRimTime > 0 else {
+            damageRimTime = 0
+            damageRimNode.alpha = 0
+            damageRimNode.isHidden = true
+            return
+        }
+        damageRimTime = max(0, damageRimTime - dt)
+        let remaining = CGFloat(damageRimTime / damageRimLength)
+        // It snaps in over a blink and then ebbs away.
+        let attack = min(1, (1 - remaining) * 18)
+        let fade = pow(remaining, 1.7)
+        damageRimNode.alpha = damageRimStrength * attack * fade
+        damageRimNode.isHidden = damageRimTime <= 0
+    }
+
+    /// Damages the hull and, down in the mine, pulses the red rim around the
+    /// screen so the hit reads at the edges as well as on the HUD.
+    private func hurtHull(_ amount: Double) {
+        model.damageHull(amount)
+        let covered = model.showingMenu || model.showingIntro || model.isModalPresented
+        guard amount > 0, !isAtSurface, !covered, !introRunning else { return }
+        let strength = CGFloat(min(1, max(0.35, amount / 40))) * 0.8
+        damageRimStrength = damageRimTime > 0 ? max(damageRimStrength, strength) : strength
+        damageRimTime = damageRimLength
+    }
+
     /// Deep in the mine a few tiny pale specks of rock dust drift slowly and
     /// unevenly inside the pod's lamp glow, each fading in and out as it
     /// wanders a short way before disappearing. They hide at the surface and
@@ -2969,7 +3017,7 @@ final class GameScene: SKScene {
 
         if bossStrikeCooldown <= 0 {
             bossStrikeCooldown = 1.2
-            model.damageHull(Boss.contactDamage)
+            hurtHull(Boss.contactDamage)
             let away: CGFloat = podPosition.x < current.position.x ? -1 : 1
             velocity = CGVector(dx: away * 320, dy: 160)
             AudioEngine.shared.play(.bossHit, volume: 0.6)
@@ -3131,7 +3179,7 @@ final class GameScene: SKScene {
 
     /// A blow has landed: the pod takes the damage and is knocked away.
     private func bossStrike(_ node: SKSpriteNode, pod: CGPoint, damage: Double) {
-        model.damageHull(damage)
+        hurtHull(damage)
         let away: CGFloat = pod.x < node.position.x ? -1 : 1
         velocity = CGVector(dx: away * 300, dy: 140)
         spawnBurst(at: pod, color: UIColor(red: 0.8, green: 0.5, blue: 1, alpha: 1),
@@ -3247,7 +3295,7 @@ final class GameScene: SKScene {
                 && abs(fireball.node.position.y - podPosition.y) < 24
             let hitRock = collides(fireball.node.position)
             if hitPod {
-                model.damageHull(BossClip.shotDamage)
+                hurtHull(BossClip.shotDamage)
                 spawnBurst(at: fireball.node.position,
                            color: UIColor(red: 1, green: 0.6, blue: 0.2, alpha: 1),
                            count: 10, speed: 160)

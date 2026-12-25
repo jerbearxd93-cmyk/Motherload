@@ -1294,6 +1294,41 @@ enum PixelArtFactory {
         return texture
     }
 
+    /// The soft red rim of light around the screen as the pod's hull is hit:
+    /// clear across the middle and deepening toward the corners, so the pod
+    /// and the rock around it stay readable.
+    static func hitRim() -> SKTexture {
+        if let cached = cache["hitRim"] { return cached }
+        let side = 128
+        let format = UIGraphicsImageRendererFormat.default()
+        format.scale = 1
+        format.opaque = false
+        let renderer = UIGraphicsImageRenderer(size: CGSize(width: side, height: side),
+                                               format: format)
+        let image = renderer.image { context in
+            let cg = context.cgContext
+            let colours = [
+                UIColor(red: 0.92, green: 0.1, blue: 0.1, alpha: 0).cgColor,
+                UIColor(red: 0.92, green: 0.1, blue: 0.1, alpha: 0.16).cgColor,
+                UIColor(red: 0.92, green: 0.1, blue: 0.1, alpha: 1).cgColor,
+            ] as CFArray
+            let locations: [CGFloat] = [0, 0.55, 1]
+            guard let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(),
+                                             colors: colours, locations: locations) else { return }
+            let centre = CGPoint(x: CGFloat(side) / 2, y: CGFloat(side) / 2)
+            // The node is drawn twice the screen's size to cover the camera's
+            // shake, so the visible screen reaches a little over a third of
+            // the way out from the middle of the texture.
+            cg.drawRadialGradient(gradient, startCenter: centre, startRadius: 0,
+                                  endCenter: centre, endRadius: CGFloat(side) * 0.35,
+                                  options: [.drawsAfterEndLocation])
+        }
+        let texture = SKTexture(image: image)
+        texture.filteringMode = .linear
+        cache["hitRim"] = texture
+        return texture
+    }
+
     /// The soft dark vignette over the screen deep in the mine: clear across
     /// the middle and deepening smoothly toward the corners, so the far rock
     /// reads as darker and closer.
