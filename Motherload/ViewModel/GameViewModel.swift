@@ -456,8 +456,6 @@ final class GameViewModel: ObservableObject {
               Date().timeIntervalSinceReferenceDate >= transmissionsAllowedAt else { return }
         for transmission in Transmissions.all where depth >= transmission.depth {
             if !save.seenTransmissions.contains(transmission.id) {
-                save.seenTransmissions.append(transmission.id)
-                SaveStore.save(save)
                 activeTransmission = transmission
                 // Down near the core the radio breaks up: the call opens on a
                 // burst of static and only then gives its usual ping, while
@@ -482,20 +480,28 @@ final class GameViewModel: ObservableObject {
     }
 
     func dismissTransmission() {
-        let bonus = activeTransmission?.bonus ?? 0
+        guard let transmission = activeTransmission else { return }
         activeTransmission = nil
         transmissionInterference = false
-        guard bonus > 0 else { return }
-        // The original's intercom wires the bonus in as it closes: the money
-        // lands in the account and the top-left earnings rise with it.
-        save.money += bonus
-        save.totalEarned += bonus
-        bonusPulse &+= 1
-        objectWillChange.send()
+        // The call is only marked as seen as it closes, saved together with
+        // whatever bonus it carries, so closing the app while the radio panel
+        // is open cannot swallow the payout: the call reopens and pays once.
+        if !save.seenTransmissions.contains(transmission.id) {
+            save.seenTransmissions.append(transmission.id)
+        }
+        let bonus = transmission.bonus
+        if bonus > 0 {
+            // The original's intercom wires the bonus in as it closes: the money
+            // lands in the account and the top-left earnings rise with it.
+            save.money += bonus
+            save.totalEarned += bonus
+            bonusPulse &+= 1
+            objectWillChange.send()
+            AudioEngine.shared.play(.purchase)
+            // The popup rises at the pod in the mine as the original's does.
+            input.push(.bonus(bonus))
+        }
         SaveStore.save(save)
-        AudioEngine.shared.play(.purchase)
-        // The popup rises at the pod in the mine as the original's does.
-        input.push(.bonus(bonus))
     }
 
     // MARK: Consumables
