@@ -720,6 +720,15 @@ enum Tuning {
     /// the single-tile tunnels it digs and never jams on their walls.
     static let podHalfWidth: CGFloat = 13
     static let podHalfHeight: CGFloat = 13
+    /// How hard the stick has to push sideways, and how level it must stay,
+    /// before the pod cuts sideways into rock: a gentle sideways nudge just
+    /// flies the pod, so moving along a tunnel does not turn into digging. A
+    /// steady push past the threshold cuts, and the touch stick turns amber to
+    /// show the drill will bite. Pushing down harder than `sideDrillDown` digs
+    /// downward instead, which always keeps priority.
+    static let sideDrillPush: CGFloat = 0.65
+    static let sideDrillLevel: CGFloat = 0.55
+    static let sideDrillDown: CGFloat = 0.35
     /// The depth in feet below which the core's vibrations can shake the mine.
     static let quakeDepth: Double = 1_500
 }

@@ -453,16 +453,30 @@ struct VirtualStick: View {
 
     private var radius: CGFloat { side / 2 }
 
+    /// True while the stick is pushed hard enough sideways, and level enough,
+    /// that the pod's drill will bite the rock beside it instead of just
+    /// flying along the tunnel. The stick turns amber to show the cut.
+    private var sideCutActive: Bool {
+        let limit = radius - 29
+        let vector = CGVector(dx: knob.width / limit, dy: -knob.height / limit)
+        return abs(vector.dx) >= Tuning.sideDrillPush
+            && abs(vector.dy) < Tuning.sideDrillLevel
+            && vector.dy >= -Tuning.sideDrillDown
+    }
+
     var body: some View {
+        let cutTint = Color(red: 1, green: 0.78, blue: 0.3)
         ZStack {
-            Circle().fill(Color.white.opacity(0.08))
-            Circle().strokeBorder(Color.white.opacity(0.25), lineWidth: 2)
+            Circle().fill(sideCutActive ? cutTint.opacity(0.16) : Color.white.opacity(0.08))
+            Circle().strokeBorder(sideCutActive ? cutTint.opacity(0.85) : Color.white.opacity(0.25),
+                                  lineWidth: 2)
             Circle()
-                .fill(Color.white.opacity(0.38))
+                .fill(sideCutActive ? cutTint.opacity(0.75) : Color.white.opacity(0.38))
                 .frame(width: 58, height: 58)
                 .offset(knob)
         }
         .frame(width: side, height: side)
+        .animation(.easeOut(duration: 0.12), value: sideCutActive)
         .contentShape(Circle())
         .gesture(
             DragGesture(minimumDistance: 0, coordinateSpace: .local)

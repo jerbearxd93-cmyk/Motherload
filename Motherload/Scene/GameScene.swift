@@ -105,14 +105,13 @@ final class GameScene: SKScene {
     /// fifteen tiles across, so the pod, the buildings and the rock fill the
     /// screen instead of the whole town fitting on it at once.
     private let cameraZoom: CGFloat = 0.85
-    /// How hard the stick has to push sideways, and how level it must stay,
-    /// before the pod cuts sideways into rock: a gentle sideways nudge just
-    /// flies the pod, so moving along a tunnel does not turn into digging.
-    private let sideDrillPush: CGFloat = 0.65
-    private let sideDrillLevel: CGFloat = 0.3
     private var velocity = CGVector.zero
     private var grounded = false
     private var drillTarget: Int?
+    /// The warm outline over the tile the drill is about to bite, and how long
+    /// it has been on screen so its pulse can follow it.
+    private var drillHintNode: SKShapeNode?
+    private var drillHintTime: Double = 0
     private var drillProgress: Double = 0
     /// Where the pod was along its drilling axis when it started cutting the
     /// current tile, and the way it is cutting, so it can work its way through.
@@ -683,6 +682,19 @@ final class GameScene: SKScene {
         lampGlowNode.isHidden = true
         worldNode.addChild(lampGlowNode)
 
+        // The warm outline that marks the tile the drill is about to bite: it
+        // sits over the tiles and the lamp glow, below the pod's shadow and
+        // the pod itself, and hides whenever no tile is in the drill's reach.
+        let hint = SKShapeNode(rectOf: CGSize(width: tile - 4, height: tile - 4),
+                               cornerRadius: 3)
+        hint.fillColor = UIColor(red: 1, green: 0.86, blue: 0.35, alpha: 0.14)
+        hint.strokeColor = UIColor(red: 1, green: 0.86, blue: 0.35, alpha: 1)
+        hint.lineWidth = 2.5
+        hint.zPosition = 4
+        hint.isHidden = true
+        worldNode.addChild(hint)
+        drillHintNode = hint
+
         // The pod's shadow on the floor below it sits above the tiles and the
         // lamp glow and below the pod itself.
         podShadowNode.texture = PixelArtFactory.podShadow()
@@ -962,6 +974,7 @@ final class GameScene: SKScene {
         }
         updatePodShadow()
         updatePodUpgrades()
+        updateDrillHint(dt)
         updateBossBar()
 
         refreshTiles()
@@ -1465,7 +1478,14 @@ final class GameScene: SKScene {
 
         let input = model.input.direction
         let step = CGFloat(dt)
-        let thrusting = input.dy > 0.25 && model.fuel > 0.01
+        // A deliberate sideways push into rock cuts it instead of lifting the
+        // pod: sideways intent wins over the thrust while a tile is in reach.
+        var cuttingSide = false
+        if model.fuel > 0.01, let side = sideCutDirection(input) {
+            cuttingSide = world.isDrillable(col: World.col(forX: podNode.position.x + side * tile),
+                                            row: World.row(forY: podNode.position.y))
+        }
+        let thrusting = input.dy > 0.25 && model.fuel > 0.01 && !cuttingSide
         let atSurface = isAtSurface
 
         // Holding down while standing on rock locks the pod over the tile it
@@ -1705,22 +1725,50 @@ final class GameScene: SKScene {
         return (col: index % World.cols, row: index / World.cols, dir: drillDir)
     }
 
+    /// The direction the stick is deliberately pushing sideways into rock:
+    /// +1 right, -1 left, or nil while the push is gentle enough to just fly
+    /// or steep enough that digging down takes priority. The touch stick reads
+    /// the same thresholds to turn amber while the drill will bite.
+    private func sideCutDirection(_ input: CGVector) -> CGFloat? {
+        guard abs(input.dx) > Tuning.sideDrillPush,
+              abs(input.dy) < Tuning.sideDrillLevel,
+              input.dy >= -Tuning.sideDrillDown else { return nil }
+        return input.dx > 0 ? 1 : -1
+    }
+
+    /// Shows the warm outline over the tile the drill is about to bite: the
+    /// tile already being cut, or the rock the stick is pushing the pod into.
+    /// It pulses gently and stays hidden under overlays, during the intro and
+    /// warp, and on an empty tank.
+    private func updateDrillHint(_ dt: Double) {
+        let covered = model.showingMenu || model.showingIntro || model.isModalPresented
+        guard let hint = drillHintNode,
+              !covered, model.hasStarted, !introRunning, !warpRunning,
+              model.fuel > 0.01,
+              let target = activeTarget() ?? drillCandidate(model.input.direction) else {
+            drillHintNode?.isHidden = true
+            drillHintTime = 0
+            return
+        }
+        hint.position = tileCenter(col: target.col, row: target.row)
+        hint.isHidden = false
+        drillHintTime += dt
+        hint.alpha = 0.72 + 0.28 * CGFloat(sin(drillHintTime * 5.2))
+    }
+
     /// The drillable tile the pod is pushing into, and the way it cuts it.
     /// Sideways and downward only; never upward.
     private func drillCandidate(_ input: CGVector) -> (col: Int, row: Int, dir: CGVector)? {
         let position = podNode.position
         let hw = Tuning.podHalfWidth
-        let hh = Tuning.podHalfHeight
         var candidates: [(col: Int, row: Int, dir: CGVector)] = []
 
-        // Sideways: only while travelling level, and only against rock the pod can cut.
-        if abs(input.dx) > sideDrillPush && abs(input.dy) < sideDrillLevel {
-            let side: CGFloat = input.dx > 0 ? 1 : -1
+        // Sideways: only along the row the pod's centre is in, and only while
+        // pushing level and hard enough, so gentle nudges just fly the pod.
+        if let side = sideCutDirection(input) {
             let col = World.col(forX: position.x + side * tile)
-            for y in [position.y, position.y + hh - 3, position.y - hh + 3] {
-                candidates.append((col: col, row: World.row(forY: y),
-                                   dir: CGVector(dx: side, dy: 0)))
-            }
+            candidates.append((col: col, row: World.row(forY: position.y),
+                               dir: CGVector(dx: side, dy: 0)))
         }
         // Downward works from any height, including the surface layer.
         if input.dy < -0.35 {
@@ -1749,15 +1797,11 @@ final class GameScene: SKScene {
     private func boulderBlocksDrill(_ input: CGVector) -> Bool {
         let position = podNode.position
         let hw = Tuning.podHalfWidth
-        let hh = Tuning.podHalfHeight
         var candidates: [(col: Int, row: Int)] = []
 
-        if abs(input.dx) > sideDrillPush && abs(input.dy) < sideDrillLevel {
-            let side: CGFloat = input.dx > 0 ? 1 : -1
+        if let side = sideCutDirection(input) {
             let col = World.col(forX: position.x + side * tile)
-            for y in [position.y, position.y + hh - 3, position.y - hh + 3] {
-                candidates.append((col: col, row: World.row(forY: y)))
-            }
+            candidates.append((col: col, row: World.row(forY: position.y)))
         }
         if input.dy < -0.35 {
             let row = World.row(forY: position.y - tile)
@@ -1781,8 +1825,6 @@ final class GameScene: SKScene {
         }
 
         let position = podNode.position
-        let hw = Tuning.podHalfWidth
-        let hh = Tuning.podHalfHeight
 
         // Straight down: centre the pod on the column beneath it.
         if input.dy < -0.35 {
@@ -1795,8 +1837,7 @@ final class GameScene: SKScene {
         }
 
         // Sideways: line up with the centre of the row being cut.
-        if abs(input.dx) > sideDrillPush && abs(input.dy) < sideDrillLevel {
-            let side: CGFloat = input.dx > 0 ? 1 : -1
+        if let side = sideCutDirection(input) {
             let col = World.col(forX: position.x + side * tile)
             let row = World.row(forY: position.y)
             if world.isDrillable(col: col, row: row) {
