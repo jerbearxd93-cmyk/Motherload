@@ -315,15 +315,32 @@ final class GameViewModel: ObservableObject {
     }
 
     func saveProgress() {
+        refreshWorld()
         SaveStore.save(save)
     }
 
     /// The floating save device at the surface saves the run when the pod
     /// comes alongside it.
     func saveAtDevice() {
+        refreshWorld()
         SaveStore.save(save)
         AudioEngine.shared.play(.purchase)
         flash("Save device: progress saved")
+    }
+
+    /// The scene's live mine state while a run is in progress, so a save taken
+    /// mid-dive from the options card or as the app backgrounds keeps every
+    /// tunnel cleared so far instead of the last surface snapshot.
+    var liveWorld: (() -> (seed: UInt64, mined: [Int])?)?
+
+    /// Copies the live mine into the save before it is written to disk, leaving
+    /// it alone when no scene is attached.
+    private func refreshWorld() {
+        guard let state = liveWorld?() else { return }
+        if save.worldSeed != state.seed || save.minedTiles != state.mined {
+            save.worldSeed = state.seed
+            save.minedTiles = state.mined
+        }
     }
 
     // MARK: Telemetry from the scene

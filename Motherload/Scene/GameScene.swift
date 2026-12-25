@@ -876,6 +876,13 @@ final class GameScene: SKScene {
         suppressSurfaceChime = true
     }
 
+    /// The live mine's seed and every tile cleared so far, so a save taken
+    /// mid-dive from the options card or as the app backgrounds keeps the
+    /// tunnels exactly as they are, with dug ore, burst gas and lava still gone.
+    var liveWorldState: (seed: UInt64, mined: [Int]) {
+        (world.seed, world.minedList)
+    }
+
     private func rebuildWorld() {
         for node in tileNodes.values {
             node.removeFromParent()

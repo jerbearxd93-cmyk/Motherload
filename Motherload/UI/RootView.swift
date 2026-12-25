@@ -20,6 +20,9 @@ struct RootView: View {
         let scene = GameScene(model: model, size: CGSize(width: 390, height: 844))
         scene.scaleMode = .resizeFill
         self.scene = scene
+        // Any save taken while a run is live records the mine as it stands,
+        // so a mid-dive save or backgrounding keeps every tunnel dug.
+        model.liveWorld = { [weak scene] in scene?.liveWorldState }
     }
 
     var body: some View {
