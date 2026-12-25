@@ -533,6 +533,23 @@ final class GameViewModel: ObservableObject {
 
     // MARK: Surface services
 
+    /// Fuel is sold at one dollar a litre and the full price is charged:
+    /// a part-litre rounds up to the whole dollar, the same on every button,
+    /// so no purchase can sell the fraction for free.
+    private func fuelPrice(for litres: Double) -> Int {
+        max(1, Int(litres.rounded(.up)))
+    }
+
+    /// The litres written on the status line: whole litres as they are and a
+    /// part-litre to one decimal place, matching the amount pumped and paid for.
+    private func litreText(_ litres: Double) -> String {
+        let rounded = (litres * 10).rounded() / 10
+        if abs(rounded - rounded.rounded()) < 0.001 {
+            return String(Int(rounded.rounded()))
+        }
+        return String(format: "%.1f", rounded)
+    }
+
     @discardableResult
     func buyFuel(fraction: Double = 1.0) -> Bool {
         let missing = maxFuel - fuel
@@ -541,8 +558,7 @@ final class GameViewModel: ObservableObject {
             return false
         }
         let litres = min(missing, maxFuel * fraction)
-        // The original fuel station sells its fuel at one dollar per litre.
-        let price = max(1, Int(litres))
+        let price = fuelPrice(for: litres)
         guard save.money >= price else {
             flash("Not enough cash to refuel")
             return false
@@ -551,7 +567,7 @@ final class GameViewModel: ObservableObject {
         fuel += litres
         AudioEngine.shared.play(.refuel)
         SaveStore.save(save)
-        flash("Refuelled \(Int(litres)) L for $\(price)")
+        flash("Refuelled \(litreText(litres)) L for $\(price)")
         return true
     }
 
@@ -564,7 +580,7 @@ final class GameViewModel: ObservableObject {
             return false
         }
         let litres = min(missing, Double(dollars))
-        let price = max(1, Int(litres))
+        let price = fuelPrice(for: litres)
         guard save.money >= price else {
             flash("Not enough cash to refuel")
             return false
@@ -573,7 +589,7 @@ final class GameViewModel: ObservableObject {
         fuel += litres
         AudioEngine.shared.play(.refuel)
         SaveStore.save(save)
-        flash("Refuelled \(Int(litres)) L for $\(price)")
+        flash("Refuelled \(litreText(litres)) L for $\(price)")
         return true
     }
 
@@ -585,7 +601,7 @@ final class GameViewModel: ObservableObject {
             flash("Tank is already full")
             return false
         }
-        let price = max(1, Int(missing.rounded(.up)))
+        let price = fuelPrice(for: missing)
         guard save.money >= price else {
             flash("Not enough cash to refuel")
             return false
@@ -594,7 +610,7 @@ final class GameViewModel: ObservableObject {
         fuel = maxFuel
         AudioEngine.shared.play(.refuel)
         SaveStore.save(save)
-        flash("Refuelled for $\(price)")
+        flash("Refuelled \(litreText(missing)) L for $\(price)")
         return true
     }
 

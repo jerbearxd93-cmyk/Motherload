@@ -73,8 +73,9 @@ struct BuildingSheet: View {
 
     private func fuelCost(fraction: Double) -> Int {
         let litres = min(max(0, model.maxFuel - model.fuel), model.maxFuel * fraction)
-        // The original fuel station sells its fuel at one dollar per litre.
-        return max(1, Int(litres))
+        // The original fuel station sells its fuel at one dollar per litre,
+        // a part-litre rounding up to the whole dollar, as the purchase charges.
+        return max(1, Int(litres.rounded(.up)))
     }
 
     // MARK: - Mineral Processor
