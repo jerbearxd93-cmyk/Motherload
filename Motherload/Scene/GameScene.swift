@@ -77,10 +77,15 @@ final class GameScene: SKScene {
     private var dayTime: Double = 0
 
     private let tile = World.tile
-    /// How far the camera zooms into the mine: at 0.65 the phone shows about
-    /// twenty tiles across, as the newer gameplay video does, so the whole
-    /// surface with its buildings fits on the screen.
-    private let cameraZoom: CGFloat = 0.65
+    /// How far the camera zooms into the mine: at 0.85 the phone shows about
+    /// fifteen tiles across, so the pod, the buildings and the rock fill the
+    /// screen instead of the whole town fitting on it at once.
+    private let cameraZoom: CGFloat = 0.85
+    /// How hard the stick has to push sideways, and how level it must stay,
+    /// before the pod cuts sideways into rock: a gentle sideways nudge just
+    /// flies the pod, so moving along a tunnel does not turn into digging.
+    private let sideDrillPush: CGFloat = 0.65
+    private let sideDrillLevel: CGFloat = 0.3
     private var velocity = CGVector.zero
     private var grounded = false
     private var drillTarget: Int?
@@ -271,7 +276,7 @@ final class GameScene: SKScene {
         addChild(cameraNode)
         camera = cameraNode
         // SpriteKit applies the camera's scale inverted, so the smaller scale
-        // is what draws the scene zoomed out to show about twenty tiles.
+        // is what draws the scene zoomed out to show about fifteen tiles.
         cameraNode.setScale(1 / cameraZoom)
         buildBackdrop()
         buildSurface()
@@ -1462,7 +1467,7 @@ final class GameScene: SKScene {
         var candidates: [(col: Int, row: Int, dir: CGVector)] = []
 
         // Sideways: only while travelling level, and only against rock the pod can cut.
-        if abs(input.dx) > 0.35 && abs(input.dy) < 0.45 {
+        if abs(input.dx) > sideDrillPush && abs(input.dy) < sideDrillLevel {
             let side: CGFloat = input.dx > 0 ? 1 : -1
             let col = World.col(forX: position.x + side * tile)
             for y in [position.y, position.y + hh - 3, position.y - hh + 3] {
@@ -1500,7 +1505,7 @@ final class GameScene: SKScene {
         let hh = Tuning.podHalfHeight
         var candidates: [(col: Int, row: Int)] = []
 
-        if abs(input.dx) > 0.35 && abs(input.dy) < 0.45 {
+        if abs(input.dx) > sideDrillPush && abs(input.dy) < sideDrillLevel {
             let side: CGFloat = input.dx > 0 ? 1 : -1
             let col = World.col(forX: position.x + side * tile)
             for y in [position.y, position.y + hh - 3, position.y - hh + 3] {
@@ -1543,7 +1548,7 @@ final class GameScene: SKScene {
         }
 
         // Sideways: line up with the centre of the row being cut.
-        if abs(input.dx) > 0.35 && abs(input.dy) < 0.45 {
+        if abs(input.dx) > sideDrillPush && abs(input.dy) < sideDrillLevel {
             let side: CGFloat = input.dx > 0 ? 1 : -1
             let col = World.col(forX: position.x + side * tile)
             let row = World.row(forY: position.y)
