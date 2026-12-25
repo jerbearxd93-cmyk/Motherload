@@ -25,11 +25,13 @@ enum Sound: Hashable {
     case land
     case bossHit
     case gasBurst
+    case gasSeep
     case lavaHiss
     case lavaBubble
     case radiatorHiss
     case surfaceChime
     case radioPing
+    case radioStatic
     case caveDrip
     case guardianAlert
     case boulderThud
@@ -38,6 +40,7 @@ enum Sound: Hashable {
     case thunder
     case cricketChirp
     case saveChime
+    case quakeRumble
     case drillHit
     case type
 }
@@ -86,6 +89,8 @@ final class AudioEngine: ObservableObject {
     private let sampleRate: Double = 44_100
     private var loopPlayers: [LoopSound: AVAudioPlayerNode] = [:]
     private var loopBuffers: [LoopSound: AVAudioPCMBuffer] = [:]
+    /// Vary only the drill's playback speed, raising its pitch along with it.
+    private let drillSpeed = AVAudioUnitVarispeed()
     private var activeLoops: Set<LoopSound> = []
     /// The low rumble that rolls under the boss music as the guardian wakes:
     /// its own looping player, rendered buffer and how loudly it plays.
@@ -131,7 +136,14 @@ final class AudioEngine: ObservableObject {
         for loop in [LoopSound.drill, LoopSound.thruster] {
             let player = AVAudioPlayerNode()
             engine.attach(player)
-            engine.connect(player, to: engine.mainMixerNode, format: format)
+            if loop == .drill {
+                let drillFormat = loopBuffers[.drill]?.format ?? format
+                engine.attach(drillSpeed)
+                engine.connect(player, to: drillSpeed, format: drillFormat)
+                engine.connect(drillSpeed, to: engine.mainMixerNode, format: drillFormat)
+            } else {
+                engine.connect(player, to: engine.mainMixerNode, format: format)
+            }
             player.volume = 0
             loopPlayers[loop] = player
         }
@@ -176,6 +188,12 @@ final class AudioEngine: ObservableObject {
         guard let loop = loopPlayers.first(where: { $0.value === player })?.key,
               let buffer = loopBuffers[loop] else { return }
         player.scheduleBuffer(buffer, at: nil, options: .loops, completionHandler: nil)
+    }
+
+    /// Change speed in place without interrupting or rescheduling the loop.
+    func setDrillTier(_ tier: Int) {
+        let fitted = min(max(0, tier), UpgradeCategory.drill.maxTier)
+        drillSpeed.rate = 1 + 0.05 * Float(fitted)
     }
 
     private func applyMusicMute() {
@@ -344,11 +362,13 @@ final class AudioEngine: ObservableObject {
         case .land: return "sfx_crash"
         case .bossHit: return "sfx_bosshit"
         case .gasBurst: return nil
+        case .gasSeep: return nil
         case .lavaHiss: return "sfx_lava"
         case .lavaBubble: return nil
         case .radiatorHiss: return nil
         case .surfaceChime: return nil
         case .radioPing: return nil
+        case .radioStatic: return nil
         case .caveDrip: return nil
         case .guardianAlert: return nil
         case .boulderThud: return nil
@@ -357,17 +377,20 @@ final class AudioEngine: ObservableObject {
         case .thunder: return nil
         case .cricketChirp: return nil
         case .saveChime: return nil
+        case .quakeRumble: return nil
         case .drillHit: return "sfx_clink"
         case .type: return "sfx_type"
         }
     }
 
-    /// The original game's loop file for the drill and the pod's rotor.
-    private static func loopFile(_ loop: LoopSound) -> String? {
-        switch loop {
-        case .drill: return "loop_drill"
-        case .thruster: return "loop_rotor"
-        }
+    /// Play the bundled drill through the same varispeed node as its fallback.
+    private func bundledDrill() -> AVAudioPCMBuffer? {
+        guard let url = AudioEngine.fileURL("loop_drill"),
+              let file = try? AVAudioFile(forReading: url), file.length > 0,
+              let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat,
+                                            frameCapacity: AVAudioFrameCount(file.length)),
+              (try? file.read(into: buffer)) != nil, buffer.frameLength > 0 else { return nil }
+        return buffer
     }
 
     private func playFile(_ name: String, volume: Float) -> Bool {
@@ -396,7 +419,7 @@ final class AudioEngine: ObservableObject {
 
     private func loopFilePlayer(_ loop: LoopSound) -> AVAudioPlayer? {
         if let player = loopFilePlayers[loop] { return player }
-        guard let name = AudioEngine.loopFile(loop), let url = AudioEngine.fileURL(name),
+        guard loop == .thruster, let url = AudioEngine.fileURL("loop_rotor"),
               let player = try? AVAudioPlayer(contentsOf: url) else { return nil }
         player.numberOfLoops = -1
         player.prepareToPlay()
@@ -408,7 +431,7 @@ final class AudioEngine: ObservableObject {
 
     private func buildBuffers() {
         let drillDuration: Double = 0.5
-        loopBuffers[.drill] = makeBuffer(duration: drillDuration) { t in
+        loopBuffers[.drill] = bundledDrill() ?? makeBuffer(duration: drillDuration) { t in
             let chug: Double = 0.55 + 0.45 * sin(2.0 * Double.pi * 8.0 * t)
             let tone: Double = sin(2.0 * Double.pi * 84.0 * t) * 0.45
             let growl: Double = sin(2.0 * Double.pi * 168.0 * t) * 0.18
@@ -556,6 +579,18 @@ final class AudioEngine: ObservableObject {
             return Float(hiss * envelope)
         }
 
+        // A gas pocket seeping beside the pod: a soft breathy hiss that wells
+        // up and slips away, so a pocket reads by ear before the drill hits it.
+        let gasSeepDuration: Double = 0.55
+        fxBuffers[.gasSeep] = makeBuffer(duration: gasSeepDuration) { t in
+            let progress: Double = t / gasSeepDuration
+            let swell: Double = sin(.pi * pow(progress, 0.8))
+            let air: Double = AudioEngine.noise(t * 1.6, seed: 6.18) * 0.4
+            let leak: Double = AudioEngine.noise(t * 0.45, seed: 3.42) * 0.22
+            let whistle: Double = sin(2.0 * Double.pi * (1_640.0 + 260.0 * progress) * t) * 0.06
+            return Float((air + leak + whistle) * swell * 0.7)
+        }
+
         let lavaHissDuration: Double = 0.9
         fxBuffers[.lavaHiss] = makeBuffer(duration: lavaHissDuration) { t in
             let progress: Double = t / lavaHissDuration
@@ -610,6 +645,21 @@ final class AudioEngine: ObservableObject {
             let first: Double = sin(2.0 * Double.pi * 880.0 * t) * firstWindow
             let second: Double = sin(2.0 * Double.pi * 1_174.66 * t) * secondWindow
             return Float((first + second * 0.9) * attack * 0.3)
+        }
+
+        // Static bursting out of the radio as a garbled call comes in near the
+        // core: a rough hiss of crackling noise that breaks up and stutters as
+        // it fades, before the usual ping.
+        let radioStaticDuration: Double = 0.4
+        fxBuffers[.radioStatic] = makeBuffer(duration: radioStaticDuration) { t in
+            let progress: Double = t / radioStaticDuration
+            let crackle: Double = 0.55 + 0.45 * sin(2.0 * Double.pi * 31.0 * t + 0.6)
+            let hiss: Double = AudioEngine.noise(t * 2.3, seed: 4.92) * 0.5
+            let buzz: Double = AudioEngine.noise(t * 0.7, seed: 9.37) * 0.35
+            let stutter: Double = sin(2.0 * Double.pi * 7.0 * t) > -0.35 ? 1.0 : 0.25
+            let attack: Double = min(1.0, progress * 30.0)
+            let envelope: Double = attack * pow(1.0 - progress, 1.2)
+            return Float((hiss + buzz) * crackle * stutter * envelope * 0.8)
         }
 
         // The pod breaks the surface after a dive: a soft low two-note chime
@@ -720,6 +770,23 @@ final class AudioEngine: ObservableObject {
             let first: Double = sin(2.0 * Double.pi * 659.25 * t) * firstWindow
             let second: Double = sin(2.0 * Double.pi * 987.77 * t) * secondWindow
             return Float((first + second * 0.9) * attack * 0.32)
+        }
+
+        // A tremor rolling through the deep mine: a low heavy rumble of two
+        // deep tones grinding together under a rough wash of rock, swelling
+        // in quickly and trailing away as the quake settles.
+        let quakeRumbleDuration: Double = 2.0
+        fxBuffers[.quakeRumble] = makeBuffer(duration: quakeRumbleDuration) { t in
+            let progress: Double = t / quakeRumbleDuration
+            let shake: Double = 0.6 + 0.4 * sin(2.0 * Double.pi * 6.5 * t + 0.4)
+            let deep: Double = sin(2.0 * Double.pi * (42.0 - 8.0 * progress) * t) * 0.55
+                + sin(2.0 * Double.pi * 63.0 * t) * 0.25
+            let grind: Double = sin(2.0 * Double.pi * 118.0 * t)
+                * sin(2.0 * Double.pi * 37.0 * t) * 0.18
+            let rock: Double = AudioEngine.noise(t * 0.35, seed: 5.17) * 0.3 * shake
+            let attack: Double = min(1.0, progress * 10.0)
+            let envelope: Double = attack * pow(1.0 - progress, 1.3)
+            return Float((deep + grind + rock) * shake * envelope * 0.9)
         }
 
         // A lava pocket's bubbling tick: a soft low plop that slides up and

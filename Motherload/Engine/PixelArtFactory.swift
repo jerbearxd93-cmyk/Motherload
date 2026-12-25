@@ -502,6 +502,113 @@ enum PixelArtFactory {
         return Array(frames.reversed())
     }
 
+    // MARK: - Fitted upgrades on the pod
+
+    /// The metal of the original shop's drill tiers, stock drill first: the
+    /// silvide, goldium, emerald, ruby, diamond and amazonite drills each cut
+    /// in their own ore's colour.
+    private static func drillTierMetal(_ tier: Int) -> UIColor {
+        switch tier {
+        case 1: return rgb(188, 204, 226)
+        case 2: return rgb(252, 208, 62)
+        case 3: return rgb(44, 218, 118)
+        case 4: return rgb(232, 48, 74)
+        case 5: return rgb(190, 238, 255)
+        default: return rgb(62, 214, 232)
+        }
+    }
+
+    /// The metal of the original shop's hull tiers, stock hull first: ironium,
+    /// bronzium, steel, platinium and einsteinium, then the pale energy of the
+    /// shielded top hull.
+    private static func hullTierMetal(_ tier: Int) -> UIColor {
+        switch tier {
+        case 1: return rgb(122, 106, 94)
+        case 2: return rgb(198, 134, 72)
+        case 3: return rgb(150, 160, 172)
+        case 4: return rgb(216, 228, 242)
+        case 5: return rgb(104, 232, 130)
+        default: return rgb(176, 232, 255)
+        }
+    }
+
+    /// The tip of the fitted drill, coloured in its tier's metal and drawn on
+    /// the pod art's own 70-pixel grid so it sits on the drill's point in
+    /// every pod frame. The stock drill shows the pod art's own tip.
+    static func podDrillTip(tier: Int) -> SKTexture {
+        let clamped = min(max(tier, 1), 6)
+        return texture("pod_drill_tip_\(clamped)", pixels: 70) { ctx, _ in
+            let metal = drillTierMetal(clamped)
+            let light = metal.lighter(by: 0.32)
+            let dark = metal.darker(by: 0.42)
+            // The blade tapers down to its point as the original drill frames do.
+            let rows: [(y: Int, x0: Int, x1: Int)] = [
+                (63, 34, 55), (64, 35, 54), (65, 37, 53),
+                (66, 39, 51), (67, 42, 48), (68, 44, 47),
+            ]
+            for (index, row) in rows.enumerated() {
+                let width = row.x1 - row.x0 + 1
+                fill(ctx, row.x0, row.y, width, 1, metal)
+                // Light down the left of the blade, shadow on its right edge
+                // and across the shoulders where it meets the pod.
+                fill(ctx, row.x0, row.y, max(2, width / 3), 1, light)
+                fill(ctx, row.x1 - 1, row.y, 2, 1, dark)
+                if index == 0 {
+                    fill(ctx, row.x0, row.y, width, 1, dark)
+                }
+            }
+            fill(ctx, 45, 67, 2, 1, .white.withAlphaComponent(0.8))
+        }
+    }
+
+    /// The heavier plating of the fitted hull: riveted slabs on the pod's
+    /// flanks that grow broader tier by tier, a belt across the hull on the
+    /// middle tiers and armoured skirts over the treads on the top ones.
+    /// Drawn on the pod art's own 70-pixel grid so it hugs the pod in every
+    /// frame.
+    static func podPlating(tier: Int) -> SKTexture {
+        let clamped = min(max(tier, 1), 6)
+        return texture("pod_plating_\(clamped)", pixels: 70) { ctx, _ in
+            let metal = hullTierMetal(clamped)
+            let light = metal.lighter(by: 0.32)
+            let dark = metal.darker(by: 0.4)
+            let width: Int = [0, 4, 5, 6, 7, 7, 7][clamped]
+
+            func slab(_ x0: Int, _ y0: Int, _ x1: Int, _ y1: Int) {
+                guard x1 >= x0, y1 >= y0 else { return }
+                let w = x1 - x0 + 1
+                let h = y1 - y0 + 1
+                fill(ctx, x0, y0, w, h, metal)
+                fill(ctx, x0, y0, w, 1, light)
+                fill(ctx, x0, y1, w, 1, dark)
+                fill(ctx, x1, y0, 1, h, dark)
+                fill(ctx, x0, y0, 1, h, light.withAlphaComponent(0.55))
+                // Rivets along the slab on the fuller tiers.
+                if clamped >= 3, h >= 5 {
+                    for y in [y0 + 2, y1 - 2] {
+                        for x in stride(from: x0 + 2,
+                                        through: max(x0 + 2, x1 - 2), by: 3) {
+                            fill(ctx, x, y, 1, 1, dark)
+                        }
+                    }
+                }
+            }
+
+            // The flank plates on either side of the hull.
+            slab(25, 38, 25 + width - 1, 45)
+            slab(65 - width + 1, 38, 65, 45)
+            // A belt across the hull on the middle tiers and up.
+            if clamped >= 3 {
+                slab(25 + width, 40, 65 - width, 42)
+            }
+            // Armoured skirts over the treads on the top tiers.
+            if clamped >= 5 {
+                slab(23, 49, 23 + width - 1, 58)
+                slab(67 - width + 1, 49, 67, 58)
+            }
+        }
+    }
+
     /// The original's three animated explosions: 0 is the dynamite blast, 1 the
     /// bigger C4 blast, 2 the blast that clears the boss hall.
     static func explosionFrames(_ set: Int) -> [SKTexture] {
