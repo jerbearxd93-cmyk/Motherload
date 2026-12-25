@@ -520,26 +520,9 @@ struct ConsumableBar: View {
     }
 
     private func consumableButton(_ kind: ConsumableKind) -> some View {
-        let owned = model.count(kind)
-        return Button {
+        ConsumableButton(kind: kind, owned: model.count(kind)) {
             model.input.push(inputAction(for: kind))
-        } label: {
-            VStack(spacing: 2) {
-                Image(systemName: kind.symbolName)
-                    .font(.system(size: 15, weight: .bold))
-                Text(kind.shortLabel)
-                    .font(GameFont.font(.hud, size: 9))
-                Text("\(owned)")
-                    .font(GameFont.font(.hud, size: 10, weight: .bold))
-            }
-            .foregroundColor(.white)
-            .frame(width: 60, height: 60)
-            .background(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(Color(uiColor: kind.tint).opacity(owned > 0 ? 0.85 : 0.3))
-            )
         }
-        .buttonStyle(.plain)
     }
 
     private func inputAction(for kind: ConsumableKind) -> InputState.Action {
@@ -551,6 +534,97 @@ struct ConsumableBar: View {
         case .teleporter: return .teleporter
         case .quantumTeleporter: return .quantumTeleporter
         }
+    }
+}
+
+/// One HUD consumable button. An empty button is dimmed and inert. The
+/// explosives and teleporters ask for a short hold, filling a small bar at the
+/// bottom of the button, so a stray brush while steering cannot set one off;
+/// the fuel and repair buttons still fire on a single tap.
+private struct ConsumableButton: View {
+    let kind: ConsumableKind
+    let owned: Int
+    let action: () -> Void
+
+    /// How long the explosive and teleport buttons must be held to fire.
+    private let holdDuration: Double = 0.45
+    @State private var holdProgress: CGFloat = 0
+
+    private var empty: Bool { owned <= 0 }
+
+    private var holdsToFire: Bool {
+        switch kind {
+        case .dynamite, .plasticExplosive, .teleporter, .quantumTeleporter: return true
+        case .reserveFuel, .hullRepair: return false
+        }
+    }
+
+    var body: some View {
+        if holdsToFire {
+            face
+                .onLongPressGesture(minimumDuration: holdDuration, maximumDistance: 30,
+                                    pressing: { pressing in
+                                        guard !empty else { return }
+                                        if pressing {
+                                            withAnimation(.linear(duration: holdDuration)) {
+                                                holdProgress = 1
+                                            }
+                                        } else {
+                                            withAnimation(.easeOut(duration: 0.12)) {
+                                                holdProgress = 0
+                                            }
+                                        }
+                                    }, perform: {
+                                        guard !empty else { return }
+                                        holdProgress = 0
+                                        action()
+                                    })
+                .disabled(empty)
+        } else {
+            Button {
+                action()
+            } label: {
+                face
+            }
+            .buttonStyle(.plain)
+            .disabled(empty)
+        }
+    }
+
+    private var face: some View {
+        VStack(spacing: 2) {
+            Image(systemName: kind.symbolName)
+                .font(.system(size: 15, weight: .bold))
+            Text(kind.shortLabel)
+                .font(GameFont.font(.hud, size: 9))
+            Text("\(owned)")
+                .font(GameFont.font(.hud, size: 10, weight: .bold))
+        }
+        .foregroundColor(.white.opacity(empty ? 0.45 : 1))
+        .frame(width: 60, height: 60)
+        .background(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(Color(uiColor: kind.tint).opacity(empty ? 0.16 : 0.85))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(Color.white.opacity(empty ? 0.15 : (holdProgress > 0 ? 0.85 : 0.45)),
+                              lineWidth: holdsToFire ? 1.5 : 0)
+        )
+        .overlay(alignment: .bottom) {
+            if holdsToFire {
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Color.white.opacity(empty ? 0.08 : 0.18))
+                    Capsule().fill(Color.white.opacity(0.9))
+                        .frame(width: 40 * holdProgress)
+                }
+                .frame(width: 40, height: 3)
+                .padding(.bottom, 6)
+            }
+        }
+        .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .accessibilityLabel("\(kind.displayName), \(owned) left")
+        .accessibilityHint(empty ? "None left" : (holdsToFire ? "Hold to use" : "Tap to use"))
     }
 }
 
@@ -1327,13 +1401,13 @@ struct HelpView: View {
         Section(title: "Use Nanobots",
                 text: "Tap REP and the hull repair nanobots patch up to 30 points of hull, anywhere you are."),
         Section(title: "Use Dynamite",
-                text: "Tap DYN to set off a stick of dynamite: it clears a small pocket of rock, and the pod takes a knock if it is close."),
+                text: "Hold DYN for a moment to set off a stick of dynamite: it clears a small pocket of rock, and the pod takes a knock if it is close."),
         Section(title: "Use Plastic Explosives",
-                text: "Tap C4 to set off the plastic explosives: a much bigger blast that clears a wide area around the pod."),
+                text: "Hold C4 for a moment to set off the plastic explosives: a much bigger blast that clears a wide area around the pod."),
         Section(title: "Use Quantum Teleporter",
-                text: "Tap QTM and the teleporter sends the pod up somewhere above the surface. Where it lands is anyone's guess."),
+                text: "Hold QTM for a moment and the teleporter sends the pod up somewhere above the surface. Where it lands is anyone's guess."),
         Section(title: "Use Matter Transmitter",
-                text: "Tap MAT and the transmitter beams the pod straight back to the surface."),
+                text: "Hold MAT for a moment and the transmitter beams the pod straight back to the surface."),
     ]
 
     var body: some View {
