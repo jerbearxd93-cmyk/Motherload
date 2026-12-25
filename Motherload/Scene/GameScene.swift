@@ -661,17 +661,18 @@ final class GameScene: SKScene {
         }
 
         podNode.texture = PixelArtFactory.pod()
-        // The pod reads at the newer video's size against the large sculpted
-        // buildings: two tiles across, with its rig sized to match.
-        podNode.size = CGSize(width: 60, height: 60)
+        // The pod sits nicely in the single-tile shafts it digs: a tile and a
+        // half across, so its rim only slips a little over the dirt at the
+        // sides of the hole while it cuts, with its rig sized to match.
+        podNode.size = CGSize(width: 44, height: 44)
         podNode.zPosition = 20
         worldNode.addChild(podNode)
 
         flameNode.texture = PixelArtFactory.glow()
-        flameNode.size = CGSize(width: 28, height: 28)
+        flameNode.size = CGSize(width: 22, height: 22)
         flameNode.color = UIColor(red: 1, green: 0.6, blue: 0.2, alpha: 1)
         flameNode.colorBlendFactor = 1
-        flameNode.position = CGPoint(x: 0, y: -30)
+        flameNode.position = CGPoint(x: 0, y: -24)
         flameNode.zPosition = -1
         flameNode.isHidden = true
 
