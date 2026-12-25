@@ -587,12 +587,17 @@ struct Transmission: Identifiable, Equatable {
 }
 
 enum Transmissions {
+    /// Below this depth in feet the core's vibrations garble the radio: the
+    /// call opens on a burst of static, the speaker and portrait break up and
+    /// the print-out skips a beat now and then.
+    static let interferenceDepth: Double = 6_000
+
     /// The transmissions of the original game, in order, at depths scaled from
     /// its 10,000 foot mine to this mine's 7,000 feet. Mr. Natas owns the mine;
     /// the other two come from miners who did not make it out.
     static let all: [Transmission] = [
         Transmission(id: 0, depth: 0, speaker: "Mr. Natas", picture: "dialog_natas", message: """
-        We forgot to refuel you on the way over!  Drive over to the fuel station (Left) and fill 'er up!
+        Your pod is fuelled up and ready to go!  The fuel station is over to the left whenever you need to top up the tank.
 
         It's been almost impossible to hire decent miners on Mars since all the strange activity started happening around here.  That's why we're willing to pay you at a premium for your services!
 
@@ -600,7 +605,7 @@ enum Transmissions {
 
         Remember - your job is to collect minerals and bring them back to the surface for processing.  The deeper you dig, the more valuable the minerals you'll encounter.
 
-        Don't forget to refuel - Good Luck!
+        Keep an eye on your fuel - Good Luck!
         """),
         Transmission(id: 1, depth: 500, speaker: "Mr. Natas", picture: "dialog_natas", message: """
         Good!  I see you're adapting well to the Martian soil!
@@ -715,4 +720,6 @@ enum Tuning {
     /// the single-tile tunnels it digs and never jams on their walls.
     static let podHalfWidth: CGFloat = 13
     static let podHalfHeight: CGFloat = 13
+    /// The depth in feet below which the core's vibrations can shake the mine.
+    static let quakeDepth: Double = 1_500
 }
