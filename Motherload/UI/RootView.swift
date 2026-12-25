@@ -779,15 +779,18 @@ private struct HomeArt: View {
                 }
 
                 if model.hasSavedGame {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("BEST: \(Int(model.save.maxDepth).formatted()) FT · $\(model.save.totalEarned.formatted())")
-                            .font(GameFont.font(.terminal, size: 11))
-                            .foregroundColor(Color(red: 0.42, green: 1.0, blue: 0.55))
-                        RunLogRows(runs: model.save.recentRuns,
-                                    green: Color(red: 0.42, green: 1.0, blue: 0.55))
-                    }
-                    .padding(.top, 12)
-                    .padding(.leading, 12)
+                    // The BEST line and the last runs sit on a small dark plate
+                    // in the clear strip between the pod and the menu panel,
+                    // fitted to the picture so they never cover the logo, the
+                    // pod or any of the menu buttons.
+                    RecordPlate(maxDepth: model.save.maxDepth,
+                                totalEarned: model.save.totalEarned,
+                                runs: model.save.recentRuns,
+                                green: Color(red: 0.42, green: 1.0, blue: 0.55),
+                                scale: scale)
+                        .frame(width: min(470 * scale, size.width - 24))
+                        .position(x: originX + 380 * scale,
+                                  y: originY + 842 * scale)
                 }
             }
         }
@@ -804,20 +807,60 @@ private struct HomeArt: View {
     }
 }
 
+/// The title's BEST line and last runs on a small dark plate: it sits in the
+/// strip of rock between the pod and the menu panel, staying with the picture
+/// as it scales so it never covers the logo or a button. The text grows a
+/// little on wider screens so it keeps the same weight as the art.
+private struct RecordPlate: View {
+    let maxDepth: Double
+    let totalEarned: Int
+    let runs: [RunRecord]
+    let green: Color
+    let scale: CGFloat
+
+    private var labelSize: CGFloat { min(16, max(10, 10.5 * scale / 0.52)) }
+    private var rowSize: CGFloat { max(8, labelSize * 0.82) }
+
+    var body: some View {
+        VStack(spacing: 1) {
+            Text("BEST: \(Int(maxDepth).formatted()) FT · $\(totalEarned.formatted())")
+                .font(GameFont.font(.terminal, size: labelSize))
+                .foregroundColor(green.opacity(0.95))
+                .lineLimit(1)
+                .minimumScaleFactor(0.55)
+            RunLogRows(runs: runs, green: green, fontSize: rowSize)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 3)
+        .background(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(Color(red: 0.06, green: 0.07, blue: 0.06).opacity(0.86))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .stroke(Color(red: 0.45, green: 0.38, blue: 0.27).opacity(0.9), lineWidth: 1.5)
+        )
+    }
+}
+
 /// The last runs under the title's BEST line: small green rows, newest first,
 /// each the deepest depth the run reached and what it earned. Hidden while the
 /// log is empty.
 private struct RunLogRows: View {
     let runs: [RunRecord]
     let green: Color
+    var fontSize: CGFloat = 9
 
     var body: some View {
         if !runs.isEmpty {
             VStack(spacing: 2) {
                 ForEach(Array(runs.enumerated()), id: \.offset) { _, run in
                     Text("\(Int(run.depth).formatted()) FT · $\(run.earned.formatted())")
-                        .font(GameFont.font(.terminal, size: 9))
+                        .font(GameFont.font(.terminal, size: fontSize))
                         .foregroundColor(green.opacity(0.72))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
                 }
             }
         }
