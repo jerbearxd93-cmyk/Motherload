@@ -200,6 +200,28 @@ final class GameViewModel: ObservableObject {
     var fuelFraction: Double { max(0, min(1, fuel / max(1, maxFuel))) }
     var hullFraction: Double { max(0, min(1, hull / max(1, maxHull))) }
 
+    /// The fuel needed to climb straight back to the surface from a depth in
+    /// feet, burning thrust and idle fuel at the engine currently fitted,
+    /// plus a margin that grows with the climb and leaves room to turn round
+    /// and finish the tile being cut.
+    func fuelToClimb(toSurfaceFrom depth: Double) -> Double {
+        let depthTiles = max(0, depth) / Double(World.feetPerTile)
+        let engine = UpgradeCategory.engine.value(forTier: tier(.engine))
+        guard engine > 0 else { return 0 }
+        let climbSeconds = depthTiles / engine
+        let climbFuel = (Tuning.thrustFuelPerSecond + Tuning.idleFuelPerSecond) * climbSeconds
+        return climbFuel + 0.75 + 0.25 * climbFuel
+    }
+
+    /// True when the fuel left no longer covers the climb home plus its
+    /// margin: blinks the fuel tank and sounds the low-fuel beep.
+    func lowOnFuel(depth: Double, atSurface: Bool) -> Bool {
+        guard !atSurface else { return false }
+        return fuel <= fuelToClimb(toSurfaceFrom: depth)
+    }
+
+    var isLowOnFuel: Bool { lowOnFuel(depth: depth, atSurface: isAtSurface) }
+
     var isModalPresented: Bool {
         activeBuilding != nil || activeTransmission != nil || showingVictory || showingGameOver
             || showingInventory || showingHelp || showingOptions || showingPause

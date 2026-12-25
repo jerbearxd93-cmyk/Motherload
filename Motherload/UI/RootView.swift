@@ -162,7 +162,7 @@ struct HUDView: View {
                                   value: Int(model.fuel),
                                   tint: Color(red: 0.86, green: 0.66, blue: 0.22),
                                   levelMarks: true,
-                                  blinking: model.fuelFraction < 0.15 && !model.isAtSurface)
+                                  blinking: model.isLowOnFuel)
                         Text(model.save.totalEarned.formatted())
                             .font(GameFont.font(.hud, size: 14))
                             .foregroundColor(.yellow)

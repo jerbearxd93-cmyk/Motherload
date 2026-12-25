@@ -18,6 +18,20 @@ final class GameScene: SKScene {
     private let worldNode = SKNode()
     private let podNode = SKSpriteNode()
     private let flameNode = SKSpriteNode()
+    /// The fitted shop parts worn on the pod: the drill tip in its tier's
+    /// metal, the hull plating of the fitted hull and the faint rim of the
+    /// top energy-shielded hull.
+    private let drillTipNode = SKSpriteNode()
+    private let hullPlateNode = SKSpriteNode()
+    private let hullRimNode = SKSpriteNode()
+    private let nanobotSwarm = SKNode()
+    /// The upgrade tiers the pod's look was last dressed for.
+    private var shownDrillTier = -1
+    private var shownHullTier = -1
+    private var shownEngineTier = -1
+    /// True while the pod plays a clip of its own — its break-up or a warp —
+    /// so the fitted parts step out of the way of those frames.
+    private var podPartsHidden = false
     /// The pod's lamp glow on the rock around it deep in the mine.
     private let lampGlowNode = SKSpriteNode()
     /// The soft oval shadow the pod casts on the floor beneath it: it follows
@@ -154,6 +168,11 @@ final class GameScene: SKScene {
     /// How long until the next bubbling tick from a lava pocket near the pod.
     private var lavaTickTimer: Double = 0
 
+    /// How long until the next puff of gas seeps from a pocket near the pod,
+    /// and how long until the next soft hiss from one right beside it.
+    private var gasSeepTimer: Double = Double.random(in: 0.6...1.4)
+    private var gasHissTimer: Double = Double.random(in: 1.2...2.4)
+
     /// How long until the next faint cave drip falls deep in the mine.
     private var caveDripTimer: Double = 0
 
@@ -171,6 +190,17 @@ final class GameScene: SKScene {
 
     /// How long until the next tiny ember lifts off a lava pocket near the pod.
     private var lavaEmberTimer: Double = 0
+
+    /// How long until the next tremor rolls through the deep mine, how long
+    /// the one running still lasts, and how long until it next sheds dust and
+    /// pebbles from the roof of the tunnel.
+    private var quakeTimer: Double = Double.random(in: 14...30)
+    private var quakeTime: Double = 0
+    private var quakeLength: Double = 0
+    private var quakeDustTimer: Double = 0
+
+    /// Only the running mine advances the delay on each pocket.
+    private var pendingGas: [(index: Int, delay: Double)] = []
 
     /// True while the drill is pushed into a solid boulder it cannot cut, so
     /// its thud plays once per blocked attempt and not every frame.
@@ -691,7 +721,11 @@ final class GameScene: SKScene {
         flameNode.size = CGSize(width: 22, height: 22)
         flameNode.color = UIColor(red: 1, green: 0.6, blue: 0.2, alpha: 1)
         flameNode.colorBlendFactor = 1
-        flameNode.position = CGPoint(x: 0, y: -24)
+        // True when the original pod frames stand in for the procedural pod.
+        podArtHasFlame = PixelArtFactory.podFrames().count > 1
+        // The pod art sits a little right of its sprite's centre: the flame
+        // stays under the pod's own thruster wherever the pod is drawn.
+        flameNode.position = CGPoint(x: podArtHasFlame ? 6.6 : 0, y: -24)
         flameNode.zPosition = -1
         flameNode.isHidden = true
 
@@ -700,19 +734,35 @@ final class GameScene: SKScene {
                                                frames: 3,
                                                fallback: PixelArtFactory.glow())
         if frames.count > 1 {
+            flameUsesArt = true
             flameNode.colorBlendFactor = 0
             flameNode.run(SKAction.repeatForever(SKAction.animate(with: frames,
                                                                     timePerFrame: 0.08,
                                                                     resize: false,
                                                                     restore: true)))
         }
-        // The original pod frames already draw the thruster flame, so the
-        // procedural glow only stands in when those frames are missing.
-        podArtHasFlame = PixelArtFactory.podFrames().count > 1
-        if podArtHasFlame {
-            flameNode.isHidden = true
-        }
         podNode.addChild(flameNode)
+
+        // The fitted shop parts ride on the pod: the faint rim of the top
+        // energy-shielded hull sits behind the pod art, while the plating and
+        // the drill tip are drawn over it in the pod art's own grid.
+        hullRimNode.texture = PixelArtFactory.glow()
+        hullRimNode.size = CGSize(width: 54, height: 54)
+        hullRimNode.color = UIColor(red: 0.7, green: 0.92, blue: 1, alpha: 1)
+        hullRimNode.colorBlendFactor = 1
+        hullRimNode.blendMode = .add
+        hullRimNode.alpha = 0.28
+        hullRimNode.position = CGPoint(x: podArtHasFlame ? 6.6 : 0, y: -5.3)
+        hullRimNode.zPosition = -2
+        hullRimNode.isHidden = true
+        podNode.addChild(hullRimNode)
+        for part in [hullPlateNode, drillTipNode] {
+            part.size = CGSize(width: 44, height: 44)
+            part.zPosition = 1
+            part.isHidden = true
+            podNode.addChild(part)
+        }
+        drillTipNode.zPosition = 2
         setPodAnimation(.flying)
     }
 
@@ -724,8 +774,10 @@ final class GameScene: SKScene {
     }
 
     private var podAnimation: PodAnimation?
-    /// True when the bundled pod frames already draw the thruster flame.
+    /// True when the bundled pod frames are in use in place of the procedural pod.
     private var podArtHasFlame = false
+    /// True when the flame is a bundled thruster strip rather than the glow.
+    private var flameUsesArt = false
     private var podBreaking = false
     /// The angle the pod sprite has turned to, in radians.
     private var podFacing: CGFloat = 0
@@ -814,6 +866,7 @@ final class GameScene: SKScene {
 
     private func placePodAtSurface() {
         cancelFuse()
+        pendingGas.removeAll()
         clearDrillTarget()
         podNode.position = surfaceSpawn
         velocity = .zero
@@ -852,17 +905,24 @@ final class GameScene: SKScene {
         if running {
             stepPhysics(dt)
             updateFuse(dt)
+            updateGasChain(dt)
             updateOreGlints(dt)
             updateLavaTicks(dt)
+            updateGasSeeps(dt)
+            updateGasHisses(dt)
             updateCaveDrips(dt)
             updateNightWind(dt)
             updateCrickets(dt)
             updateHullCreaks(dt)
+            updateEarthquakes(dt)
             updateLavaShimmer(dt)
             updateLavaEmbers(dt)
             updateBoss(dt)
             updateTelemetry(dt)
         } else {
+            if model.showingMenu || model.showingGameOver || model.showingVictory {
+                pendingGas.removeAll()
+            }
             model.input.direction = .zero
             stopLoops()
         }
@@ -871,7 +931,12 @@ final class GameScene: SKScene {
         updateDustMotes(dt)
         updateDepthVignette()
         updateDamageRim(dt)
+        if nanobotSwarm.parent != nil && !canShowNanobots {
+            nanobotSwarm.removeFromParent()
+            nanobotSwarm.removeAllChildren()
+        }
         updatePodShadow()
+        updatePodUpgrades()
         updateBossBar()
 
         refreshTiles()
@@ -1142,6 +1207,7 @@ final class GameScene: SKScene {
         if podBreaking {
             let frames = PixelArtFactory.deathFrames()
             guard frames.count > 1 else { return }
+            setPodPartsHidden(true)
             podNode.removeAction(forKey: "pod")
             podNode.run(SKAction.repeatForever(SKAction.animate(with: frames,
                                                                  timePerFrame: 0.05,
@@ -1149,9 +1215,76 @@ final class GameScene: SKScene {
                                                                  restore: false)),
                         withKey: "pod")
         } else {
+            setPodPartsHidden(false)
             podAnimation = nil
             setPodAnimation(.flying)
         }
+    }
+
+    // MARK: - Fitted upgrades
+
+    /// Dresses the pod in the parts fitted at the Upgrade Shop: the drill tip
+    /// in the metal of the fitted drill, the heavier plating and shield rim of
+    /// the fitted hull, and the engine flame the fitted engine burns. It runs
+    /// every frame, so a part bought at the shop shows at once and a loaded
+    /// save or a new pod comes out dressed as it was.
+    private func updatePodUpgrades() {
+        let drillTier = model.tier(.drill)
+        let hullTier = model.tier(.hull)
+        let engineTier = model.tier(.engine)
+        guard drillTier != shownDrillTier || hullTier != shownHullTier
+            || engineTier != shownEngineTier else { return }
+        if drillTier != shownDrillTier {
+            shownDrillTier = drillTier
+            if drillTier > 0 {
+                drillTipNode.texture = PixelArtFactory.podDrillTip(tier: drillTier)
+            }
+        }
+        if hullTier != shownHullTier {
+            shownHullTier = hullTier
+            if hullTier > 0 {
+                hullPlateNode.texture = PixelArtFactory.podPlating(tier: hullTier)
+            }
+        }
+        if engineTier != shownEngineTier {
+            shownEngineTier = engineTier
+            dressPodEngine(engineTier)
+        }
+        refreshPodParts()
+    }
+
+    /// The engine's flame sits dim and orange on the stock engine, then grows
+    /// brighter and shifts toward blue as the engine climbs its tiers.
+    private func dressPodEngine(_ tier: Int) {
+        let top = CGFloat(max(1, UpgradeCategory.engine.maxTier))
+        let climb = min(1, max(0, CGFloat(tier) / top))
+        if !flameUsesArt {
+            let color = UIColor(red: 1.0 + (0.35 - 1.0) * climb,
+                                green: 0.6 + (0.68 - 0.6) * climb,
+                                blue: 0.2 + (1.0 - 0.2) * climb,
+                                alpha: 1)
+            let side = 14 + 12 * climb
+            flameNode.color = color
+            flameNode.colorBlendFactor = 1
+            flameNode.size = CGSize(width: side, height: side)
+        }
+        flameNode.alpha = 0.35 + 0.55 * climb
+    }
+
+    /// Shows the fitted parts the current tiers call for, unless the pod is
+    /// playing the original's own break-up or teleporter frames.
+    private func refreshPodParts() {
+        drillTipNode.isHidden = podPartsHidden || shownDrillTier <= 0
+        hullPlateNode.isHidden = podPartsHidden || shownHullTier <= 0
+        hullRimNode.isHidden = podPartsHidden
+            || shownHullTier < UpgradeCategory.hull.maxTier
+    }
+
+    /// Steps the fitted parts out of the way while the pod plays its own clips.
+    private func setPodPartsHidden(_ hidden: Bool) {
+        guard hidden != podPartsHidden else { return }
+        podPartsHidden = hidden
+        refreshPodParts()
     }
 
     /// 0 in full daylight, rising to 1 once the sun has set.
@@ -1198,8 +1331,12 @@ final class GameScene: SKScene {
             case .hullRepair:
                 if model.useConsumable(.hullRepair) {
                     // The nanobots patch 30 points of hull.
+                    let previousHull = model.hull
                     model.heal(30)
                     AudioEngine.shared.play(.repair)
+                    if model.hull > previousHull && canShowNanobots {
+                        swarmNanobots()
+                    }
                 }
             case .teleporter:
                 if !warpRunning, model.useConsumable(.teleporter) {
@@ -1218,6 +1355,57 @@ final class GameScene: SKScene {
                 bonusPopup(amount)
             }
         }
+    }
+
+    private var canShowNanobots: Bool {
+        model.hasStarted && !isAtSurface && !model.showingMenu && !model.showingIntro
+            && !introRunning && !model.isModalPresented && !model.podBreaking && !warpRunning
+    }
+
+    /// Orbit the hull in pod-local coordinates, then leave a few glints on
+    /// the plating as the bundled repair sound trails off.
+    private func swarmNanobots() {
+        nanobotSwarm.removeAllActions()
+        nanobotSwarm.removeAllChildren()
+        nanobotSwarm.position = hullRimNode.position
+        nanobotSwarm.zPosition = 3
+        if nanobotSwarm.parent == nil { podNode.addChild(nanobotSwarm) }
+
+        let duration = 2.7
+        let count = 14
+        for i in 0..<count {
+            let side: CGFloat = i.isMultiple(of: 3) ? 5 : 3
+            let spark = SKSpriteNode(texture: PixelArtFactory.star(),
+                                     size: CGSize(width: side, height: side))
+            spark.color = UIColor(red: 0.2, green: 1, blue: 0.45, alpha: 1)
+            spark.colorBlendFactor = 1
+            spark.blendMode = .add
+            spark.alpha = 0
+            nanobotSwarm.addChild(spark)
+
+            let phase = Double(i) * 2 * .pi / Double(count)
+            let orbit = Double.random(in: 19...24)
+            let contact = Double.random(in: 6...12)
+            let turn = Double.random(in: 6...9)
+            spark.run(.customAction(withDuration: duration) { [weak self] node, elapsed in
+                guard let self else { return }
+                let t = Double(elapsed)
+                let inward = self.smoothStep((t - 0.14) / 0.75)
+                let radius = orbit + (contact - orbit) * inward
+                let angle = phase + turn * (1 - exp(-2.6 * t)) + t
+                node.position = CGPoint(x: cos(angle) * radius, y: sin(angle) * radius * 0.85)
+                let twinkle = 0.76 + 0.24 * sin(phase + t * 21)
+                let fade = self.smoothStep(t / 0.07) * (1 - self.smoothStep((t - 0.85) / (duration - 0.85)))
+                node.alpha = CGFloat(twinkle * fade)
+            })
+        }
+        nanobotSwarm.run(.sequence([
+            .wait(forDuration: duration),
+            .run { [weak self] in
+                self?.nanobotSwarm.removeAllChildren()
+                self?.nanobotSwarm.removeFromParent()
+            },
+        ]))
     }
 
     /// Mr. Natas's bonus rises from the pod as the original's popup does:
@@ -1387,7 +1575,7 @@ final class GameScene: SKScene {
                         speed: landing)
         }
 
-        flameNode.isHidden = !thrusting || podArtHasFlame
+        flameNode.isHidden = !thrusting
         updateExhaust(dt: dt, thrusting: thrusting, drilling: drilling, heading: heading)
         setDrillLoop(drilling)
         setThrustLoop(thrusting)
@@ -1410,12 +1598,15 @@ final class GameScene: SKScene {
             setPodAnimation(.opening)
         }
 
-        if model.fuelFraction < 0.15 && !atSurface {
+        if model.lowOnFuel(depth: World.feet(forY: podNode.position.y),
+                           atSurface: atSurface) {
             lowFuelTimer -= dt
             if lowFuelTimer <= 0 {
                 lowFuelTimer = 1.4
                 AudioEngine.shared.play(.lowFuel, volume: 0.5)
             }
+        } else {
+            lowFuelTimer = 0
         }
 
         // The original ends the run when the tank runs dry.
@@ -1651,6 +1842,9 @@ final class GameScene: SKScene {
     private func breakTile(col: Int, row: Int) {
         guard let cell = world.drill(col: col, row: row) else { return }
         handleCleared(cell, col: col, row: row)
+        if cell.kind == .gas {
+            startGasChain(from: [MineWorld.index(col: col, row: row)])
+        }
     }
 
     private func handleCleared(_ cell: Tile, col: Int, row: Int) {
@@ -1789,6 +1983,60 @@ final class GameScene: SKScene {
         fuseSpark = nil
     }
 
+    /// Plan one bounded wave per drill hit or charge. Start with every gas
+    /// tile the hit cleared, then follow shared edges, nearest pockets first.
+    private func startGasChain(from sources: [Int]) {
+        guard !sources.isEmpty, model.hasStarted, !model.podBreaking, !model.showingMenu,
+              !model.showingIntro, !introRunning, !model.isModalPresented else { return }
+        var frontier = sources
+        var remaining = 5
+        var delay = 0.18
+        while !frontier.isEmpty {
+            var next: [Int] = []
+            for source in frontier {
+                for (dx, dy) in [(-1, 0), (1, 0), (0, -1), (0, 1)] {
+                    let col = source % World.cols + dx
+                    let row = source / World.cols + dy
+                    guard world.kind(col: col, row: row) == .gas else { continue }
+                    let index = MineWorld.index(col: col, row: row)
+                    guard !pendingGas.contains(where: { $0.index == index }) else { continue }
+                    pendingGas.append((index, delay + Double(next.count) * 0.035))
+                    next.append(index)
+                    remaining -= 1
+                    if remaining == 0 { return }
+                }
+            }
+            frontier = next
+            delay += 0.18
+        }
+    }
+
+    private func updateGasChain(_ dt: Double) {
+        guard !pendingGas.isEmpty else { return }
+        if model.podBreaking {
+            pendingGas.removeAll()
+            return
+        }
+        for i in pendingGas.indices { pendingGas[i].delay -= dt }
+        while let i = pendingGas.firstIndex(where: { $0.delay <= 0 }) {
+            let index = pendingGas.remove(at: i).index
+            let col = index % World.cols
+            let row = index / World.cols
+            // A later charge or the drill may have reached this pocket first.
+            guard world.kind(col: col, row: row) == .gas,
+                  var cell = world.clear(col: col, row: row) else { continue }
+            if drillTarget == index { clearDrillTarget() }
+            // Generated gas has no embedded mineral. Only a chain burst
+            // releases a unit of Ironium from an otherwise bare pocket.
+            if cell.ore == nil { cell.ore = .ironium }
+            handleCleared(cell, col: col, row: row)
+            if model.podBreaking {
+                pendingGas.removeAll()
+                return
+            }
+        }
+    }
+
     /// Now and then a rare ore near the pod catches the light: a small pale
     /// glint on the gem that fades out, so the rarer finds read as valuable
     /// in the rock. Nothing glints while the pod is above ground.
@@ -1850,6 +2098,75 @@ final class GameScene: SKScene {
         lavaTickTimer = Double.random(in: 0.5...1.1)
         guard !isAtSurface, lavaNearPod() else { return }
         AudioEngine.shared.play(.lavaBubble, volume: 0.4)
+    }
+
+    /// Unbroken gas pockets close to the pod give themselves away before the
+    /// drill touches them: now and then a small puff of pale gas bubbles up
+    /// out of the pocket's edge, drifts a short way and fades. It stays off
+    /// at the surface and while a shop or other overlay covers the mine.
+    private func updateGasSeeps(_ dt: Double) {
+        gasSeepTimer -= dt
+        guard gasSeepTimer <= 0 else { return }
+        gasSeepTimer = Double.random(in: 0.7...1.6)
+        guard !isAtSurface, let spot = gasSpot(within: tile * 3.5) else { return }
+        spawnGasSeep(at: spot)
+    }
+
+    /// A soft hiss from an unbroken gas pocket right beside the pod, so a
+    /// pocket reads by ear before the drill breaks into it.
+    private func updateGasHisses(_ dt: Double) {
+        gasHissTimer -= dt
+        guard gasHissTimer <= 0 else { return }
+        gasHissTimer = Double.random(in: 1.4...3.0)
+        guard !isAtSurface, gasSpot(within: tile * 2.2) != nil else { return }
+        AudioEngine.shared.play(.gasSeep, volume: 0.35)
+    }
+
+    /// A tile of unbroken gas close to the pod within that reach, or nil when
+    /// no pocket sits near it.
+    private func gasSpot(within reach: CGFloat) -> CGPoint? {
+        let position = podNode.position
+        let podCol = World.col(forX: position.x)
+        let podRow = World.row(forY: position.y)
+        var spots: [CGPoint] = []
+        for row in (podRow - 3)...(podRow + 3) {
+            for col in (podCol - 3)...(podCol + 3) {
+                guard col >= 0, col < World.cols,
+                      row >= 0, row < World.rows else { continue }
+                guard world.kind(col: col, row: row) == .gas else { continue }
+                let centre = tileCenter(col: col, row: row)
+                if hypot(centre.x - position.x, centre.y - position.y) < reach {
+                    spots.append(centre)
+                }
+            }
+        }
+        return spots.randomElement()
+    }
+
+    /// One small puff of pale gas seeping out of a pocket's edge: it wells up
+    /// at the rim of the tile, drifts a short way off and fades away.
+    private func spawnGasSeep(at point: CGPoint) {
+        let puff = SKSpriteNode(texture: PixelArtFactory.smoke(),
+                                size: CGSize(width: 13, height: 13))
+        puff.color = UIColor(red: 0.72, green: 0.95, blue: 0.74, alpha: 1)
+        puff.colorBlendFactor = 0.6
+        puff.alpha = 0
+        // It slips out at the edge of the pocket rather than its middle.
+        let angle = CGFloat.random(in: 0..<(2 * CGFloat.pi))
+        puff.position = CGPoint(x: point.x + cos(angle) * tile * 0.46,
+                                y: point.y + sin(angle) * tile * 0.46)
+        puff.zPosition = 3
+        worldNode.addChild(puff)
+        let duration = Double.random(in: 0.8...1.2)
+        let drift = SKAction.moveBy(x: CGFloat.random(in: -10...10),
+                                    y: CGFloat.random(in: 12...22), duration: duration)
+        let grow = SKAction.scale(to: 1.3, duration: duration)
+        let fade = SKAction.sequence([
+            SKAction.fadeAlpha(to: 0.55, duration: duration * 0.3),
+            SKAction.fadeOut(withDuration: duration * 0.7),
+        ])
+        puff.run(SKAction.sequence([SKAction.group([drift, grow, fade]),
+                                    SKAction.removeFromParent()]))
     }
 
     /// A faint warm shimmer of rising wavy heat rises now and then over an
@@ -1998,6 +2315,86 @@ final class GameScene: SKScene {
         AudioEngine.shared.play(.hullCreak, volume: 0.5)
     }
 
+    /// Below about 1,500 ft the core's vibrations now and then roll through
+    /// the mine as a tremor: a low rumble, a short shake of the camera and a
+    /// rain of dust and pebbles from the roof of the tunnel around the pod.
+    /// Tremors never bite the hull, and never start at the surface, under an
+    /// overlay or during the guardian fight.
+    private func updateEarthquakes(_ dt: Double) {
+        if quakeTime > 0 {
+            quakeTime = max(0, quakeTime - dt)
+            quakeDustTimer -= dt
+            if quakeDustTimer <= 0 {
+                quakeDustTimer = Double.random(in: 0.08...0.2)
+                shedQuakeDust()
+            }
+        }
+        quakeTimer -= dt
+        guard quakeTimer <= 0 else { return }
+        quakeTimer = Double.random(in: 22...48)
+        startQuake()
+    }
+
+    /// Starts one tremor if the pod is deep enough for the core to shake it.
+    private func startQuake() {
+        guard quakeTime <= 0, !isAtSurface, boss == nil,
+              World.feet(forY: podNode.position.y) > Tuning.quakeDepth else { return }
+        quakeLength = Double.random(in: 1.4...2.2)
+        quakeTime = quakeLength
+        quakeDustTimer = 0
+        startShake(seconds: quakeLength, strength: 6)
+        AudioEngine.shared.play(.quakeRumble, volume: 0.6)
+        model.flash("Tremor — hold steady")
+        // The first dust and pebbles shake loose at once as it starts.
+        for _ in 0..<6 {
+            shedQuakeDust()
+        }
+    }
+
+    /// Drops a puff of dust, and now and then a small pebble, from the roof of
+    /// the tunnel above the pod so the tremor reads in the rock around it.
+    private func shedQuakeDust() {
+        let position = podNode.position
+        let podCol = World.col(forX: position.x)
+        let podRow = World.row(forY: position.y)
+        let col = min(max(podCol + Int.random(in: -4...4), 0), World.cols - 1)
+        // Climb the open tunnel to the solid tile that roofs it.
+        var roofRow = podRow - 1
+        var climb = 0
+        while roofRow > 0, climb < 6, !world.kind(col: col, row: roofRow).isSolid {
+            roofRow -= 1
+            climb += 1
+        }
+        guard roofRow > 0, world.kind(col: col, row: roofRow).isSolid else { return }
+        let roofY = World.yTop(forRow: roofRow) - tile
+        let x = (CGFloat(col) + 0.5) * tile + CGFloat.random(in: -tile * 0.35...tile * 0.35)
+
+        let dust = SKSpriteNode(texture: PixelArtFactory.smoke(),
+                                size: CGSize(width: 12, height: 12))
+        dust.color = UIColor(red: 0.58, green: 0.5, blue: 0.42, alpha: 1)
+        dust.colorBlendFactor = 0.6
+        dust.alpha = 0.7
+        dust.position = CGPoint(x: x, y: roofY)
+        dust.zPosition = 18
+        worldNode.addChild(dust)
+        let fall = SKAction.moveBy(x: CGFloat.random(in: -5...5),
+                                   y: -CGFloat.random(in: 22...38), duration: 0.55)
+        dust.run(SKAction.sequence([SKAction.group([fall, SKAction.fadeOut(withDuration: 0.55)]),
+                                    SKAction.removeFromParent()]))
+
+        // Pebbles come down less often than the dust.
+        guard Int.random(in: 0..<3) == 0 else { return }
+        let pebble = SKSpriteNode(texture: PixelArtFactory.chunkFrames().randomElement(),
+                                  size: CGSize(width: 5, height: 5))
+        pebble.position = CGPoint(x: x + CGFloat.random(in: -5...5), y: roofY)
+        pebble.zPosition = 29
+        worldNode.addChild(pebble)
+        let drop = SKAction.moveBy(x: CGFloat.random(in: -6...6),
+                                   y: -CGFloat.random(in: 40...70), duration: 0.42)
+        pebble.run(SKAction.sequence([SKAction.group([drop, SKAction.fadeOut(withDuration: 0.42)]),
+                                      SKAction.removeFromParent()]))
+    }
+
     /// Now and then on a night over the surface, a quick pale sheet of
     /// lightning flashes across the whole sky and fades back, then a soft low
     /// thunder roll follows a moment later. Both stay quiet in the daylight,
@@ -2064,6 +2461,7 @@ final class GameScene: SKScene {
         let originCol = World.col(forX: center.x)
         let originRow = World.row(forY: center.y)
         let reach = Int(ceil(radius))
+        var gasSources: [Int] = []
 
         for dRow in -reach...reach {
             for dCol in -reach...reach where hypot(CGFloat(dCol), CGFloat(dRow)) <= radius {
@@ -2071,11 +2469,16 @@ final class GameScene: SKScene {
                 let row = originRow + dRow
                 if let cell = world.clear(col: col, row: row) {
                     handleCleared(cell, col: col, row: row)
+                    if cell.kind == .gas {
+                        gasSources.append(MineWorld.index(col: col, row: row))
+                    }
                 }
             }
         }
+        startGasChain(from: gasSources)
 
         spawnExplosion(at: center, radius: radius)
+        flashBlast(at: center, radius: radius)
         // The blast jolts the camera for a moment, harder for the bigger charge.
         startShake(seconds: radius > 2.2 ? 0.4 : 0.28,
                    strength: radius > 2.2 ? 9 : 5)
@@ -2111,6 +2514,40 @@ final class GameScene: SKScene {
         ]))
     }
 
+    /// The brief warm flash of light a charge throws over the rock around it:
+    /// brightest at the blast and fading out toward the edges in a blink, so
+    /// the tunnel lights up before the dust settles. It sits over the tiles
+    /// and behind the pod, spreads wider for the bigger charge, and stays
+    /// quiet at the surface and while a shop or other overlay covers the mine.
+    private func flashBlast(at point: CGPoint, radius: CGFloat) {
+        let covered = model.showingMenu || model.showingIntro || model.isModalPresented
+        guard !covered, model.hasStarted, !isAtSurface, !introRunning else { return }
+        let span = radius * tile * 3.4 + tile * 2
+        let flash = SKSpriteNode(texture: PixelArtFactory.glow(),
+                                 size: CGSize(width: span, height: span))
+        flash.color = UIColor(red: 1.0, green: 0.62, blue: 0.24, alpha: 1)
+        flash.colorBlendFactor = 1
+        flash.blendMode = .add
+        flash.alpha = 0
+        flash.position = point
+        flash.zPosition = 4
+        flash.setScale(0.72)
+        worldNode.addChild(flash)
+
+        let peak = CGFloat(min(0.9, 0.6 + 0.12 * radius))
+        flash.run(SKAction.sequence([
+            SKAction.group([
+                SKAction.fadeAlpha(to: peak, duration: 0.03),
+                SKAction.scale(to: 1.0, duration: 0.05),
+            ]),
+            SKAction.group([
+                SKAction.fadeOut(withDuration: 0.22),
+                SKAction.scale(to: 1.12, duration: 0.22),
+            ]),
+            SKAction.removeFromParent(),
+        ]))
+    }
+
     /// The original's Matter Transmitter and Quantum Teleporter warps: the
     /// pod is beamed up in the original's frames, moved where it arrives at
     /// the halfway point, and brought back down in the end frames, with its
@@ -2125,6 +2562,7 @@ final class GameScene: SKScene {
         warpTime = 0
         warpArrived = false
         flameNode.isHidden = true
+        setPodPartsHidden(true)
         podFacing = 0
         podNode.zRotation = 0
 
@@ -2182,6 +2620,7 @@ final class GameScene: SKScene {
 
         if warpArrived, warpTime >= half * 2 {
             warpRunning = false
+            setPodPartsHidden(false)
             podAnimation = nil
             setPodAnimation(.flying)
         }
