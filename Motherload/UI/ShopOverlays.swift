@@ -24,6 +24,47 @@ private func terminal(_ text: String, size: CGFloat, weight: Font.Weight = .bold
         .lineLimit(1)
 }
 
+/// The shared fit for the four full-screen panels, so each one sits cleanly
+/// on every iPhone from the smallest (320–375 point) screens to the largest
+/// (430 point) ones.
+private struct ShopFit {
+    let width: CGFloat
+    let height: CGFloat
+    /// Type and spacing scale: 1 on the 390 point design, kept between 0.85
+    /// and 1.08 and eased down on short screens so text stays readable and
+    /// never swells and clips on the biggest phones.
+    let s: CGFloat
+
+    init(_ size: CGSize) {
+        width = size.width
+        height = size.height
+        let byWidth = size.width / 390
+        let byHeight = size.height / 700
+        s = min(1.08, max(0.85, min(byWidth, byHeight)))
+    }
+
+    /// One plate pixel in points. The art fills the width at its own
+    /// proportions, but is never scaled so large that the plate would run off
+    /// a short screen.
+    func artScale(artSize: CGSize) -> CGFloat {
+        min(width / artSize.width, height / artSize.height)
+    }
+}
+
+/// The closest a shop button gets to the finger: 44 points, Apple's smallest
+/// comfortable tap target, on every phone.
+private let shopTap: CGFloat = 44
+
+/// Centres the close box on the panel's corner while keeping its whole tap
+/// area inside the panel, however narrow the phone is.
+private func closePosition(_ centre: CGPoint, px: CGFloat, size: CGFloat,
+                           in bounds: CGSize) -> CGPoint {
+    let half = max(shopTap, size) / 2
+    let x = min(max(centre.x * px, half), max(half, bounds.width - half))
+    let y = min(max(centre.y * px, half), max(half, bounds.height - half))
+    return CGPoint(x: x, y: y)
+}
+
 // MARK: - The original's panel art
 
 /// The original's scratched iron plate, drawn once for each screen size so
@@ -135,12 +176,15 @@ private struct BundledPicture: View {
     }
 }
 
-/// The original's small red close box at the top right of every panel.
+/// The original's small red close box at the top right of every panel. The box
+/// is drawn at the panel's own scale, inside a full 44 point tap area so it
+/// stays easy to hit on the smallest phones.
 private struct CloseBox: View {
     let size: CGFloat
     let action: () -> Void
 
     var body: some View {
+        let tap = max(shopTap, size)
         Button(action: action) {
             ZStack {
                 RoundedRectangle(cornerRadius: size * 0.18, style: .continuous)
@@ -152,6 +196,7 @@ private struct CloseBox: View {
                     .foregroundColor(Color(red: 0.22, green: 0.03, blue: 0.03))
             }
             .frame(width: size, height: size)
+            .frame(width: tap, height: tap)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -209,10 +254,11 @@ struct FuelShopPanel: View {
         ZStack {
             ShopMetalBackground()
             GeometryReader { geo in
-                let s = geo.size.width / 390
-                let width = geo.size.width
-                let px = width / Self.artSize.width
-                let bandHeight = width * Self.band.height / Self.band.width
+                let fit = ShopFit(geo.size)
+                let s = fit.s
+                let px = fit.artScale(artSize: Self.artSize)
+                let width = Self.artSize.width * px
+                let bandHeight = Self.band.height * px
 
                 VStack(spacing: 0) {
                     // The Propellant Vendor 12000 band across the top.
@@ -223,7 +269,8 @@ struct FuelShopPanel: View {
                                 .frame(width: width, height: bandHeight)
                         }
                         CloseBox(size: 34 * s, action: onClose)
-                            .position(x: Self.closeCentre.x * px, y: Self.closeCentre.y * px)
+                            .position(closePosition(Self.closeCentre, px: px, size: 34 * s,
+                                                    in: CGSize(width: width, height: bandHeight)))
                     }
                     .frame(width: width, height: bandHeight)
 
@@ -247,6 +294,8 @@ struct FuelShopPanel: View {
                             .padding(.bottom, 10 * s)
                     }
                 }
+                .frame(width: width)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             }
         }
         .scaleEffect(shown ? 1 : 0.92)
@@ -343,6 +392,7 @@ struct FuelShopPanel: View {
                     Color.clear.frame(width: width, height: height)
                 }
             }
+            .frame(width: max(width, shopTap), height: max(height, shopTap))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -434,10 +484,11 @@ struct SellShopPanel: View {
         ZStack {
             ShopMetalBackground()
             GeometryReader { geo in
-                let s = geo.size.width / 390
-                let width = geo.size.width
+                let fit = ShopFit(geo.size)
+                let s = fit.s
+                let px = fit.artScale(artSize: Self.artSize)
+                let width = Self.artSize.width * px
                 let height = geo.size.height
-                let px = width / Self.artSize.width
                 let topHeight = Self.topBand.height * px
                 let bottomHeight = Self.bottomBand.height * px
                 let middleHeight = max(0, height - topHeight - bottomHeight)
@@ -470,7 +521,7 @@ struct SellShopPanel: View {
                     // The ore table in the tall screen, with the sold dialog
                     // over it.
                     ZStack {
-                        oreTable(s: s)
+                        oreTable(s: s, width: tableWidth)
                         if let total = sold {
                             soldDialog(total: total, s: s)
                         }
@@ -480,9 +531,11 @@ struct SellShopPanel: View {
                               y: tableTop + tableHeight / 2)
 
                     CloseBox(size: 34 * s, action: onClose)
-                        .position(x: Self.closeCentre.x * px, y: Self.closeCentre.y * px)
+                        .position(closePosition(Self.closeCentre, px: px, size: 34 * s,
+                                                in: CGSize(width: width, height: height)))
                 }
                 .frame(width: width, height: height)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             }
         }
         .scaleEffect(shown ? 1 : 0.92)
@@ -497,11 +550,11 @@ struct SellShopPanel: View {
     /// The ore table the original lays out in the screen: a header row of
     /// Cargo Bay, Qty., Value and Total Value, a row for each ore, and the
     /// cargo total under Total Value beside the tappable [SELL ALL].
-    private func oreTable(s: CGFloat) -> some View {
+    private func oreTable(s: CGFloat, width tableWidth: CGFloat) -> some View {
         let gap = 6 * s
-        let qtyWidth = 28 * s
-        let valueWidth = 46 * s
-        let totalWidth = 86 * s
+        let qtyWidth = max(24 * s, tableWidth * 0.10)
+        let valueWidth = max(38 * s, tableWidth * 0.15)
+        let totalWidth = max(64 * s, tableWidth * 0.25)
 
         return VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: gap) {
@@ -555,6 +608,8 @@ struct SellShopPanel: View {
                     if total > 0 { sold = total }
                 } label: {
                     terminal("[SELL ALL]", size: 17 * s)
+                        .padding(.vertical, 8 * s)
+                        .frame(minHeight: shopTap, alignment: .leading)
                         .opacity(model.cargoValue() > 0 ? 1 : 0.4)
                         .contentShape(Rectangle())
                 }
@@ -579,7 +634,7 @@ struct SellShopPanel: View {
                 Text("OK")
                     .font(GameFont.font(.terminal, size: 19 * s))
                     .foregroundColor(terminalAmber)
-                    .frame(width: 100 * s, height: 42 * s)
+                    .frame(width: max(100 * s, 88), height: max(42 * s, shopTap))
                     .background(RoundedRectangle(cornerRadius: 5, style: .continuous)
                         .fill(Color(red: 0.16, green: 0.42, blue: 0.20)))
                     .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous)
@@ -625,10 +680,11 @@ struct JunkShopPanel: View {
         ZStack {
             ShopMetalBackground()
             GeometryReader { geo in
-                let s = geo.size.width / 390
-                let width = geo.size.width
-                let px = width / Self.artSize.width
-                let bandHeight = width * Self.band.height / Self.band.width
+                let fit = ShopFit(geo.size)
+                let s = fit.s
+                let px = fit.artScale(artSize: Self.artSize)
+                let width = Self.artSize.width * px
+                let bandHeight = Self.band.height * px
 
                 VStack(spacing: 0) {
                     // The Emendation Station 3500 band across the top.
@@ -639,7 +695,8 @@ struct JunkShopPanel: View {
                                 .frame(width: width, height: bandHeight)
                         }
                         CloseBox(size: 34 * s, action: onClose)
-                            .position(x: Self.closeCentre.x * px, y: Self.closeCentre.y * px)
+                            .position(closePosition(Self.closeCentre, px: px, size: 34 * s,
+                                                    in: CGSize(width: width, height: bandHeight)))
                     }
                     .frame(width: width, height: bandHeight)
 
@@ -660,6 +717,8 @@ struct JunkShopPanel: View {
                             .padding(.bottom, 10 * s)
                     }
                 }
+                .frame(width: width)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             }
         }
         .scaleEffect(shown ? 1 : 0.92)
@@ -692,7 +751,7 @@ struct JunkShopPanel: View {
                                 terminal("$\(item.price.formatted())", size: 14 * s)
                             }
                             .padding(.vertical, 4 * s)
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .frame(maxWidth: .infinity, minHeight: shopTap, alignment: .leading)
                             .background(RoundedRectangle(cornerRadius: 4, style: .continuous)
                                 .fill(selected == item ? terminalGreen.opacity(0.26) : Color.clear))
                             .contentShape(Rectangle())
@@ -782,6 +841,7 @@ struct JunkShopPanel: View {
                     Color.clear.frame(width: width, height: height)
                 }
             }
+            .frame(width: max(width, shopTap), height: max(height, shopTap))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -833,10 +893,15 @@ struct UpgradeShopPanel: View {
     private static let art = "shop_upgrades"
     /// The plate's own size, in its pixels.
     private static let artSize = CGSize(width: 492, height: 390)
-    /// The plate filling the screen: the band, the logo, the frame and the
-    /// window's rounded corners keep their pixels while the dark window
-    /// between them gives way to fill the height.
-    private static let capInsets = EdgeInsets(top: 150, leading: 62, bottom: 58, trailing: 60)
+    /// The plate filling the screen: the band, logo, icon row and top frame,
+    /// the dark window between them that gives way to fill the height, and the
+    /// bottom rail with the window's rounded corners. The top and bottom bands
+    /// keep their own proportions like the other panels' art.
+    private static let topBand = CGRect(x: 0, y: 0, width: 492, height: 150)
+    private static let middleBand = CGRect(x: 0, y: 150, width: 492, height: 182)
+    private static let bottomBand = CGRect(x: 0, y: 332, width: 492, height: 58)
+    /// The margins the window keeps inside the plate's frame, in plate pixels.
+    private static let insets = EdgeInsets(top: 150, leading: 62, bottom: 58, trailing: 60)
     /// The plate's LCD window where the browsed category is written.
     private static let lcdWindow = CGRect(x: 65, y: 22, width: 121, height: 22)
     /// The plate's seven category icons, left to right.
@@ -856,22 +921,38 @@ struct UpgradeShopPanel: View {
         ZStack {
             ShopMetalBackground()
             GeometryReader { geo in
-                let s = geo.size.width / 390
-                let plateWidth = geo.size.width
+                let fit = ShopFit(geo.size)
+                let s = fit.s
+                let px = fit.artScale(artSize: Self.artSize)
+                let plateWidth = Self.artSize.width * px
                 let plateHeight = geo.size.height
-                let px = plateWidth / Self.artSize.width
-                let insetTop = Self.capInsets.top * px
-                let insetBottom = Self.capInsets.bottom * px
-                let insetLeading = Self.capInsets.leading * px
-                let insetTrailing = Self.capInsets.trailing * px
+                let topHeight = Self.topBand.height * px
+                let bottomHeight = Self.bottomBand.height * px
+                let middleHeight = max(0, plateHeight - topHeight - bottomHeight)
+                let insetTop = Self.insets.top * px
+                let insetBottom = Self.insets.bottom * px
+                let insetLeading = Self.insets.leading * px
+                let insetTrailing = Self.insets.trailing * px
                 let contentWidth = plateWidth - insetLeading - insetTrailing
-                let contentHeight = plateHeight - insetTop - insetBottom
+                let contentHeight = max(0, plateHeight - insetTop - insetBottom)
 
                 ZStack(alignment: .topLeading) {
-                    if let plate = PixelArtFactory.bundledImage(Self.art) {
-                        Image(uiImage: plate)
-                            .resizable(capInsets: Self.capInsets, resizingMode: .stretch)
-                            .frame(width: plateWidth, height: plateHeight)
+                    if let top = PixelArtFactory.croppedImage(Self.art, Self.topBand) {
+                        Image(uiImage: top)
+                            .resizable()
+                            .frame(width: plateWidth, height: topHeight)
+                    }
+                    if let middle = PixelArtFactory.croppedImage(Self.art, Self.middleBand) {
+                        Image(uiImage: middle)
+                            .resizable()
+                            .frame(width: plateWidth, height: middleHeight)
+                            .offset(y: topHeight)
+                    }
+                    if let bottom = PixelArtFactory.croppedImage(Self.art, Self.bottomBand) {
+                        Image(uiImage: bottom)
+                            .resizable()
+                            .frame(width: plateWidth, height: bottomHeight)
+                            .offset(y: topHeight + middleHeight)
                     }
                     // The LCD shows the category being browsed.
                     terminal(category?.displayName.uppercased() ?? " ", size: 13 * s)
@@ -907,6 +988,8 @@ struct UpgradeShopPanel: View {
                                         .stroke(terminalGreen.opacity(category == item ? 0.95 : 0.001),
                                                 lineWidth: 2.5 * s)
                                 )
+                                .frame(width: crop.width * px,
+                                       height: max(crop.height * px, shopTap))
                                 .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
@@ -914,9 +997,11 @@ struct UpgradeShopPanel: View {
                     }
 
                     CloseBox(size: 34 * s, action: onClose)
-                        .position(x: Self.closeCentre.x * px, y: Self.closeCentre.y * px)
+                        .position(closePosition(Self.closeCentre, px: px, size: 34 * s,
+                                                in: CGSize(width: plateWidth, height: plateHeight)))
                 }
                 .frame(width: plateWidth, height: plateHeight)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             }
         }
         .scaleEffect(shown ? 1 : 0.92)
@@ -1007,7 +1092,7 @@ struct UpgradeShopPanel: View {
                         Text("PURCHASE")
                             .font(GameFont.font(.terminal, size: 19 * s))
                             .foregroundColor(terminalAmber)
-                            .frame(width: 140 * s, height: 50 * s)
+                            .frame(width: max(140 * s, 104), height: max(50 * s, shopTap))
                             .background(RoundedRectangle(cornerRadius: 6, style: .continuous)
                                 .fill(Color(red: 0.34, green: 0.12, blue: 0.10)))
                             .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous)
