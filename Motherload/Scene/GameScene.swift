@@ -20,6 +20,9 @@ final class GameScene: SKScene {
     private let flameNode = SKSpriteNode()
     /// The pod's lamp glow on the rock around it deep in the mine.
     private let lampGlowNode = SKSpriteNode()
+    /// The soft oval shadow the pod casts on the floor beneath it: it follows
+    /// the pod, shrinking and fading as the pod rises away from the floor.
+    private let podShadowNode = SKSpriteNode()
     /// The lamp's uneven flicker while the hull is under its warning level:
     /// how long until its brightness changes again and how brightly it burns.
     private var lampFlickerTimer: Double = 0
@@ -650,6 +653,15 @@ final class GameScene: SKScene {
         lampGlowNode.isHidden = true
         worldNode.addChild(lampGlowNode)
 
+        // The pod's shadow on the floor below it sits above the tiles and the
+        // lamp glow and below the pod itself.
+        podShadowNode.texture = PixelArtFactory.podShadow()
+        podShadowNode.size = CGSize(width: 34, height: 13)
+        podShadowNode.zPosition = 19
+        podShadowNode.alpha = 0
+        podShadowNode.isHidden = true
+        worldNode.addChild(podShadowNode)
+
         // A few pale specks of rock dust drift slowly in the lamp's glow
         // around the pod, each fading in and out as it wanders.
         for _ in 0..<8 {
@@ -859,6 +871,7 @@ final class GameScene: SKScene {
         updateDustMotes(dt)
         updateDepthVignette()
         updateDamageRim(dt)
+        updatePodShadow()
         updateBossBar()
 
         refreshTiles()
@@ -2757,6 +2770,59 @@ final class GameScene: SKScene {
         let strength = CGFloat(smoothStep(ramp)) * 0.7
         depthVignetteNode.alpha = strength
         depthVignetteNode.isHidden = strength <= 0.005
+    }
+
+    /// The pod's soft oval shadow on the floor beneath it: it lies on the
+    /// nearest rock or ground below the pod, shrinking and fading as the pod
+    /// rises away from it, and stays inside the open tunnel around the pod.
+    /// It hides while a shop or other overlay covers the mine.
+    private func updatePodShadow() {
+        let covered = model.showingMenu || model.showingIntro || model.isModalPresented
+        guard !covered, model.hasStarted else {
+            podShadowNode.isHidden = true
+            return
+        }
+        let position = podNode.position
+        let col = World.col(forX: position.x)
+        let podRow = World.row(forY: position.y)
+        // The first solid tile below the pod's cell is the floor it floats
+        // over; nothing past a few tiles down is close enough to shadow.
+        let maxDrop = 3
+        var floorRow: Int?
+        for row in (podRow + 1)...(podRow + maxDrop) where row < World.rows {
+            if world.isSolid(col: col, row: row) {
+                floorRow = row
+                break
+            }
+        }
+        guard let floor = floorRow else {
+            podShadowNode.isHidden = true
+            return
+        }
+        let floorTop = World.yTop(forRow: floor)
+        let gap = (position.y - Tuning.podHalfHeight) - floorTop
+        let reach = tile * 2.4
+        let near = max(0, min(1, 1 - gap / reach))
+        guard near > 0.01 else {
+            podShadowNode.isHidden = true
+            return
+        }
+        let strength = CGFloat(smoothStep(Double(near)))
+        // Stay inside the open air of the tunnel just above the floor.
+        let airRow = floor - 1
+        var left = col
+        var right = col
+        while left - 1 >= 0, !world.isSolid(col: left - 1, row: airRow) { left -= 1 }
+        while right + 1 < World.cols, !world.isSolid(col: right + 1, row: airRow) { right += 1 }
+        let minX = CGFloat(left) * tile
+        let maxX = CGFloat(right + 1) * tile
+        let scale = 0.55 + 0.45 * strength
+        let halfWidth = min(tile * 0.57 * scale, (maxX - minX) / 2)
+        let centreX = min(max(position.x, minX + halfWidth), maxX - halfWidth)
+        podShadowNode.position = CGPoint(x: centreX, y: floorTop + 1)
+        podShadowNode.size = CGSize(width: halfWidth * 2, height: 13 * scale)
+        podShadowNode.alpha = 0.55 * strength
+        podShadowNode.isHidden = false
     }
 
     /// The red rim around the screen when the pod's hull is hit: it flashes
