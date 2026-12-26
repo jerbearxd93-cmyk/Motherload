@@ -6,6 +6,9 @@
 //
 
 import Foundation
+#if canImport(UIKit)
+import UIKit
+#endif
 
 /// One run in the title screen's log of the last runs: the deepest depth it
 /// reached and what it earned.
@@ -41,6 +44,13 @@ struct SaveData: Codable {
     var worldSeed: UInt64 = 0
     var minedTiles: [Int] = []
 
+    private enum CodingKeys: String, CodingKey {
+        case version, money, tiers, consumables, cargo, maxDepth, recentRuns
+        case seenTransmissions, defeatedBoss, totalEarned, runs
+        case musicMuted, soundMuted, musicVolume, soundVolume, muted
+        case worldSeed, minedTiles, minedBits
+    }
+
     init() {}
 
     init(from decoder: Decoder) throws {
@@ -62,7 +72,13 @@ struct SaveData: Codable {
         musicVolume = try c.decodeIfPresent(Double.self, forKey: .musicVolume) ?? 1
         soundVolume = try c.decodeIfPresent(Double.self, forKey: .soundVolume) ?? 1
         worldSeed = try c.decodeIfPresent(UInt64.self, forKey: .worldSeed) ?? 0
-        minedTiles = try c.decodeIfPresent([Int].self, forKey: .minedTiles) ?? []
+        // New saves pack the cleared tiles into a base64 bitset; older saves
+        // still carry the plain list of cleared tiles.
+        if let packed = try c.decodeIfPresent(String.self, forKey: .minedBits) {
+            minedTiles = SaveData.unpackMinedTiles(packed)
+        } else {
+            minedTiles = try c.decodeIfPresent([Int].self, forKey: .minedTiles) ?? []
+        }
 
         if version < 2 {
             // The mine grew to the original's 36 x 600 rows to 10,000 feet and
@@ -76,6 +92,58 @@ struct SaveData: Codable {
             defeatedBoss = false
         }
     }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(version, forKey: .version)
+        try c.encode(money, forKey: .money)
+        try c.encode(tiers, forKey: .tiers)
+        try c.encode(consumables, forKey: .consumables)
+        try c.encode(cargo, forKey: .cargo)
+        try c.encode(maxDepth, forKey: .maxDepth)
+        try c.encode(recentRuns, forKey: .recentRuns)
+        try c.encode(seenTransmissions, forKey: .seenTransmissions)
+        try c.encode(defeatedBoss, forKey: .defeatedBoss)
+        try c.encode(totalEarned, forKey: .totalEarned)
+        try c.encode(runs, forKey: .runs)
+        try c.encode(musicMuted, forKey: .musicMuted)
+        try c.encode(soundMuted, forKey: .soundMuted)
+        try c.encode(musicVolume, forKey: .musicVolume)
+        try c.encode(soundVolume, forKey: .soundVolume)
+        try c.encode(muted, forKey: .muted)
+        try c.encode(worldSeed, forKey: .worldSeed)
+        if !minedTiles.isEmpty {
+            try c.encode(SaveData.packMinedTiles(minedTiles), forKey: .minedBits)
+        }
+    }
+
+    /// The mine's cleared tiles as one bit per grid cell, base64 encoded: the
+    /// whole 36 x 600 mine is 2.7 KB however many tunnels have been dug, so a
+    /// save never grows with the mine.
+    private static var minedTileCount: Int { World.cols * World.rows }
+
+    private static func packMinedTiles(_ indices: [Int]) -> String {
+        let count = minedTileCount
+        var bytes = [UInt8](repeating: 0, count: (count + 7) / 8)
+        for index in indices where index >= 0 && index < count {
+            bytes[index >> 3] |= UInt8(1 << (index & 7))
+        }
+        return Data(bytes).base64EncodedString()
+    }
+
+    private static func unpackMinedTiles(_ packed: String) -> [Int] {
+        guard let data = Data(base64Encoded: packed) else { return [] }
+        let bytes = [UInt8](data)
+        let count = min(bytes.count * 8, minedTileCount)
+        var result: [Int] = []
+        result.reserveCapacity(bytes.count * 2)
+        for index in 0..<count {
+            if bytes[index >> 3] & UInt8(1 << (index & 7)) != 0 {
+                result.append(index)
+            }
+        }
+        return result
+    }
 }
 
 enum SaveStore {
@@ -86,25 +154,63 @@ enum SaveStore {
         return dir.appendingPathComponent("motherload_save.json")
     }()
 
+    /// Every disk operation runs one at a time on this background queue, so a
+    /// save never sits on the frame path and later saves always land in order.
+    private static let queue = DispatchQueue(label: "Motherload.SaveStore", qos: .utility)
+
     static func load() -> SaveData? {
+        // Let any queued save finish first so a reload sees what was written.
+        queue.sync {}
         guard let data = try? Data(contentsOf: fileURL) else { return nil }
         return try? JSONDecoder().decode(SaveData.self, from: data)
     }
 
     static func save(_ data: SaveData) {
-        do {
-            let encoder = JSONEncoder()
-            encoder.outputFormatting = .prettyPrinted
-            let encoded = try encoder.encode(data)
-            try encoded.write(to: fileURL, options: .atomic)
-        } catch {
-            #if DEBUG
-            print("Motherload: save failed — \(error)")
-            #endif
+        let url = fileURL
+        let token = beginBackgroundTask()
+        queue.async {
+            defer { endBackgroundTask(token) }
+            do {
+                let encoded = try JSONEncoder().encode(data)
+                try encoded.write(to: url, options: .atomic)
+            } catch {
+                #if DEBUG
+                print("Motherload: save failed — \(error)")
+                #endif
+            }
         }
     }
 
-    static func clear() {
-        try? FileManager.default.removeItem(at: fileURL)
+    /// Waits for the queued saves to reach the file, for callers that need to
+    /// read the save straight back.
+    static func flush() {
+        queue.sync {}
     }
+
+    static func clear() {
+        let url = fileURL
+        queue.async {
+            try? FileManager.default.removeItem(at: url)
+        }
+    }
+
+    #if canImport(UIKit)
+    private typealias BackgroundToken = UIBackgroundTaskIdentifier
+
+    /// Keeps the app awake long enough for a queued save to finish when the
+    /// write starts as the app goes to the background.
+    private static func beginBackgroundTask() -> BackgroundToken {
+        guard Thread.isMainThread else { return .invalid }
+        return UIApplication.shared.beginBackgroundTask(withName: "Motherload save") {}
+    }
+
+    private static func endBackgroundTask(_ token: BackgroundToken) {
+        guard token != .invalid else { return }
+        DispatchQueue.main.async { UIApplication.shared.endBackgroundTask(token) }
+    }
+    #else
+    private typealias BackgroundToken = Int
+    private static func beginBackgroundTask() -> BackgroundToken { 0 }
+    private static func endBackgroundTask(_ token: BackgroundToken) {}
+    #endif
 }

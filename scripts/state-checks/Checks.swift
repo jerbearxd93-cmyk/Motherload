@@ -59,6 +59,7 @@ func runStateChecks() -> Bool {
     checkBreach(r)
     checkBonuses(r)
     checkReloading(r)
+    checkSaveFormat(r)
 
     if r.failures > 0 {
         print("\(r.failures) state check(s) failed")
@@ -414,4 +415,40 @@ private func checkReloading(_ r: Reporter) {
     r.expect(abs(model.fuel - model.maxFuel) < 0.001, "new game starts with a full tank")
     r.expect(counter.count == 1, "new game publishes its fresh state once")
     r.expect(SaveStore.load()?.tiers.isEmpty == true, "new game writes the fresh save to disk")
+}
+
+// MARK: - Save format
+
+private func checkSaveFormat(_ r: Reporter) {
+    // A save from before the packed mine record still loads its listed tiles.
+    SaveStore.fileURL = tempSaveURL()
+    SaveStore.flush()
+    let legacy = #"{"version":2,"money":42,"worldSeed":321,"minedTiles":[1,2,3]}"#
+    try? Data(legacy.utf8).write(to: SaveStore.fileURL, options: .atomic)
+    let loaded = SaveStore.load()
+    r.expect(loaded?.money == 42, "legacy save keeps its money")
+    r.expect(loaded?.worldSeed == 321, "legacy save keeps its mine seed")
+    r.expect(loaded?.minedTiles == [1, 2, 3], "legacy save keeps its listed tunnels")
+
+    // A heavily dug mine writes a small, single-line file with a packed mine
+    // record, and reloads each of its cleared tiles exactly.
+    SaveStore.fileURL = tempSaveURL()
+    SaveStore.clear()
+    var save = SaveData()
+    save.money = 1_234
+    save.worldSeed = 456
+    save.minedTiles = Array(0..<(World.cols * World.rows)).filter { $0 % 3 != 0 }
+    SaveStore.save(save)
+    SaveStore.flush()
+    let reloaded = SaveStore.load()
+    r.expect(reloaded?.minedTiles == save.minedTiles, "packed mine round-trips every cleared tile")
+    if let data = try? Data(contentsOf: SaveStore.fileURL),
+       let text = String(data: data, encoding: .utf8) {
+        r.expect(data.count < 8_192, "saving a fully dug mine stays under 8 KB")
+        r.expect(text.contains("\"minedBits\""), "the save stores the packed mine record")
+        r.expect(!text.contains("\"minedTiles\""), "the save leaves out the long tile list")
+        r.expect(!text.contains("\n"), "the save is written compactly on one line")
+    } else {
+        r.expect(false, "the save file can be read back")
+    }
 }
