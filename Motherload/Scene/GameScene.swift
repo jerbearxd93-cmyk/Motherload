@@ -722,6 +722,12 @@ final class GameScene: SKScene {
         }
 
         podNode.texture = PixelArtFactory.pod()
+        // True when the original pod frames stand in for the procedural pod.
+        podArtHasFlame = PixelArtFactory.podFrames().count > 1
+        // The pod art sits a little right of its frame's centre: anchoring
+        // the sprite on the body's own middle lines the craft up with its
+        // collision box and centres it in the single-tile shafts it cuts.
+        podNode.anchorPoint = CGPoint(x: podArtHasFlame ? 45.0 / 70.0 : 0.5, y: 0.5)
         // The pod sits nicely in the single-tile shafts it digs: a tile and a
         // half across, so its rim only slips a little over the dirt at the
         // sides of the hole while it cuts, with its rig sized to match.
@@ -733,11 +739,8 @@ final class GameScene: SKScene {
         flameNode.size = CGSize(width: 22, height: 22)
         flameNode.color = UIColor(red: 1, green: 0.6, blue: 0.2, alpha: 1)
         flameNode.colorBlendFactor = 1
-        // True when the original pod frames stand in for the procedural pod.
-        podArtHasFlame = PixelArtFactory.podFrames().count > 1
-        // The pod art sits a little right of its sprite's centre: the flame
-        // stays under the pod's own thruster wherever the pod is drawn.
-        flameNode.position = CGPoint(x: podArtHasFlame ? 6.6 : 0, y: -24)
+        // The flame stays under the pod's own thruster in the centred art.
+        flameNode.position = CGPoint(x: podArtHasFlame ? 0.3 : 0, y: -24)
         flameNode.zPosition = -1
         flameNode.isHidden = true
 
@@ -764,12 +767,16 @@ final class GameScene: SKScene {
         hullRimNode.colorBlendFactor = 1
         hullRimNode.blendMode = .add
         hullRimNode.alpha = 0.28
-        hullRimNode.position = CGPoint(x: podArtHasFlame ? 6.6 : 0, y: -5.3)
+        hullRimNode.position = CGPoint(x: podArtHasFlame ? 0.3 : 0, y: -5.3)
         hullRimNode.zPosition = -2
         hullRimNode.isHidden = true
         podNode.addChild(hullRimNode)
+        // The fitted parts are drawn on the art's own 70-pixel grid, so they
+        // shift with the art's centred anchor.
+        let partShift: CGFloat = podArtHasFlame ? -44 * (45.0 / 70.0 - 0.5) : 0
         for part in [hullPlateNode, drillTipNode] {
             part.size = CGSize(width: 44, height: 44)
+            part.position = CGPoint(x: partShift, y: 0)
             part.zPosition = 1
             part.isHidden = true
             podNode.addChild(part)
@@ -1481,7 +1488,7 @@ final class GameScene: SKScene {
         // A deliberate sideways push into rock cuts it instead of lifting the
         // pod: sideways intent wins over the thrust while a tile is in reach.
         var cuttingSide = false
-        if model.fuel > 0.01, let side = sideCutDirection(input) {
+        if model.fuel > 0.01, let side = sideCutDirection(input), alignedForSideCut() {
             cuttingSide = world.isDrillable(col: World.col(forX: podNode.position.x + side * tile),
                                             row: World.row(forY: podNode.position.y))
         }
@@ -1490,7 +1497,7 @@ final class GameScene: SKScene {
 
         // Holding down while standing on rock locks the pod over the tile it
         // is cutting, so drilling lines up instead of sliding the pod away.
-        let aligned = alignForDrilling(input, step)
+        let aligned = alignForDrilling(input)
 
         // Vertical: thrust, gravity, or resting on the ground.
         if thrusting {
@@ -1530,6 +1537,7 @@ final class GameScene: SKScene {
             } else {
                 facing = 0
             }
+            if let aligned { podNode.position = aligned }
             if drillTarget == nil {
                 drillTarget = index
                 drillStart = podNode.position
@@ -1542,9 +1550,6 @@ final class GameScene: SKScene {
             let depthModifier = 0.1 + 0.9 * (1 - depthFraction)
             let breakTime = max(0.05, 1 / (0.4 * model.drillPower * depthModifier))
             drillProgress += dt / breakTime
-            if let aligned {
-                podNode.position = aligned
-            }
             // The original's pod works its way through the tile it is cutting:
             // the drill rocks it in and out while it drifts deeper into the hole,
             // down or sideways, and it rests in the hole the tile leaves.
@@ -1730,10 +1735,19 @@ final class GameScene: SKScene {
     /// or steep enough that digging down takes priority. The touch stick reads
     /// the same thresholds to turn amber while the drill will bite.
     private func sideCutDirection(_ input: CGVector) -> CGFloat? {
-        guard abs(input.dx) > Tuning.sideDrillPush,
+        guard abs(input.dx) >= Tuning.sideDrillPush,
               abs(input.dy) < Tuning.sideDrillLevel,
               input.dy >= -Tuning.sideDrillDown else { return nil }
         return input.dx > 0 ? 1 : -1
+    }
+
+    /// True when the pod sits level with the middle of the row it is in: a
+    /// sideways push then meets a flat wall face straight on instead of
+    /// biting an uneven ledge the pod happens to be flying past.
+    private func alignedForSideCut() -> Bool {
+        let row = World.row(forY: podNode.position.y)
+        let centreY = -CGFloat(row) * tile - tile / 2
+        return abs(podNode.position.y - centreY) <= Tuning.sideDrillAlign
     }
 
     /// Shows the warm outline over the tile the drill is about to bite: the
@@ -1763,9 +1777,10 @@ final class GameScene: SKScene {
         let hw = Tuning.podHalfWidth
         var candidates: [(col: Int, row: Int, dir: CGVector)] = []
 
-        // Sideways: only along the row the pod's centre is in, and only while
-        // pushing level and hard enough, so gentle nudges just fly the pod.
-        if let side = sideCutDirection(input) {
+        // Sideways: only along the row the pod's centre is in, only while
+        // pushing level and hard enough, and only when lined up with a flat
+        // face, so gentle nudges just fly the pod.
+        if let side = sideCutDirection(input), alignedForSideCut() {
             let col = World.col(forX: position.x + side * tile)
             candidates.append((col: col, row: World.row(forY: position.y),
                                dir: CGVector(dx: side, dy: 0)))
@@ -1799,7 +1814,7 @@ final class GameScene: SKScene {
         let hw = Tuning.podHalfWidth
         var candidates: [(col: Int, row: Int)] = []
 
-        if let side = sideCutDirection(input) {
+        if let side = sideCutDirection(input), alignedForSideCut() {
             let col = World.col(forX: position.x + side * tile)
             candidates.append((col: col, row: World.row(forY: position.y)))
         }
@@ -1813,60 +1828,30 @@ final class GameScene: SKScene {
     }
 
     /// Where the pod should sit so its drill is centred on the tile it is cutting.
-    /// Sliding happens over a few frames so the pod eases into line instead of
-    /// teleporting, and the returned point is used in place of the collision sweep
-    /// while drilling so clamping can never shove the pod off its tile.
-    private func alignForDrilling(_ input: CGVector, _ step: CGFloat) -> CGPoint? {
+    /// The pod snaps onto the tile's lane at once so its body sits centred in
+    /// the hole it makes instead of overhanging the rock beside it, and the
+    /// returned point is used in place of the collision sweep while drilling so
+    /// clamping can never shove the pod off its tile.
+    private func alignForDrilling(_ input: CGVector) -> CGPoint? {
         // A tile already being cut keeps the pod lined up with it until it
         // breaks, whether the stick is still held or not.
         if let index = drillTarget {
             return alignAxis(to: tileCenter(col: index % World.cols, row: index / World.cols),
-                              dir: drillDir, step: step)
+                              dir: drillDir)
         }
-
-        let position = podNode.position
-
-        // Straight down: centre the pod on the column beneath it.
-        if input.dy < -0.35 {
-            let row = World.row(forY: position.y - tile)
-            let col = World.col(forX: position.x)
-            if world.isDrillable(col: col, row: row) {
-                return alignAxis(to: tileCenter(col: col, row: row),
-                                 dir: CGVector(dx: 0, dy: -1), step: step)
-            }
-        }
-
-        // Sideways: line up with the centre of the row being cut.
-        if let side = sideCutDirection(input) {
-            let col = World.col(forX: position.x + side * tile)
-            let row = World.row(forY: position.y)
-            if world.isDrillable(col: col, row: row) {
-                return alignAxis(to: tileCenter(col: col, row: row),
-                                 dir: CGVector(dx: side, dy: 0), step: step)
-            }
-        }
-        return nil
+        // A new tile lines the pod up with the exact tile the drill will bite.
+        guard let target = drillCandidate(input) else { return nil }
+        return alignAxis(to: tileCenter(col: target.col, row: target.row), dir: target.dir)
     }
 
-    /// Slides the pod across the axis it is cutting along until it is centred
-    /// on the tile's lane, easing in over a few frames instead of snapping.
-    private func alignAxis(to centre: CGPoint, dir: CGVector, step: CGFloat) -> CGPoint {
-        let alignSpeed: CGFloat = 420
+    /// Puts the pod on the tile's lane across the axis it is cutting so its
+    /// body sits centred in the hole it makes, not over the ground beside it.
+    private func alignAxis(to centre: CGPoint, dir: CGVector) -> CGPoint {
         var position = podNode.position
         if dir.dx != 0 {
-            let delta = centre.y - position.y
-            if abs(delta) <= alignSpeed * step {
-                position.y = centre.y
-            } else {
-                position.y += delta > 0 ? alignSpeed * step : -alignSpeed * step
-            }
+            position.y = centre.y
         } else {
-            let delta = centre.x - position.x
-            if abs(delta) <= alignSpeed * step {
-                position.x = centre.x
-            } else {
-                position.x += delta > 0 ? alignSpeed * step : -alignSpeed * step
-            }
+            position.x = centre.x
         }
         return position
     }
