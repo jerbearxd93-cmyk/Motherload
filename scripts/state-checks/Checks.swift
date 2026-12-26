@@ -60,6 +60,7 @@ func runStateChecks() -> Bool {
     checkBonuses(r)
     checkReloading(r)
     checkSaveFormat(r)
+    checkRunLive(r)
 
     if r.failures > 0 {
         print("\(r.failures) state check(s) failed")
@@ -271,6 +272,7 @@ private func checkBonuses(_ r: Reporter) {
     let reopened = GameViewModel()
     r.expect(reopened.money == 1_000, "reopened game keeps the unpaid balance")
     r.expect(reopened.save.seenTransmissions == [0], "reopened game keeps the call pending")
+    reopened.beginGame()
     reopened.checkTransmission(depth: 500)
     r.expect(reopened.activeTransmission?.id == 1, "the pending bonus call reopens")
 
@@ -300,6 +302,7 @@ private func checkBonuses(_ r: Reporter) {
 
     // Reloading cannot pay the same call again.
     let reloaded = GameViewModel()
+    reloaded.beginGame()
     reloaded.checkTransmission(depth: 500)
     r.expect(reloaded.activeTransmission == nil, "a paid call does not reopen after reload")
     r.expect(reloaded.money == 2_000, "reload keeps the paid bonus once")
@@ -451,4 +454,55 @@ private func checkSaveFormat(_ r: Reporter) {
     } else {
         r.expect(false, "the save file can be read back")
     }
+}
+
+// MARK: - Live run
+
+private func checkRunLive(_ r: Reporter) {
+    let model = makeModel { seed in
+        seed.seenTransmissions = [0]
+    }
+    r.expect(!model.isRunLive, "the run is not live behind the menu")
+    model.beginGame()
+    r.expect(model.isRunLive, "the run is live once the game begins")
+
+    // Every screen that can cover the mine stops the run.
+    let overlays: [(String, () -> Void)] = [
+        ("the intro", { model.showingIntro = true }),
+        ("the menu", { model.showingMenu = true }),
+        ("a shop", { model.activeBuilding = .fuelStation }),
+        ("a radio call", { model.activeTransmission = Transmissions.all[1] }),
+        ("the inventory", { model.showingInventory = true }),
+        ("the help screen", { model.showingHelp = true }),
+        ("the options screen", { model.showingOptions = true }),
+        ("the pause card", { model.showingPause = true }),
+        ("the victory card", { model.showingVictory = true }),
+        ("the game over card", { model.showingGameOver = true }),
+        ("the pod breaking", { model.podBreaking = true }),
+    ]
+    for (name, cover) in overlays {
+        cover()
+        r.expect(!model.isRunLive, "\(name) stops the run being live")
+        model.showingIntro = false
+        model.showingMenu = false
+        model.activeBuilding = nil
+        model.activeTransmission = nil
+        model.showingInventory = false
+        model.showingHelp = false
+        model.showingOptions = false
+        model.showingPause = false
+        model.showingVictory = false
+        model.showingGameOver = false
+        model.podBreaking = false
+    }
+    r.expect(model.isRunLive, "the run is live again once every screen closes")
+
+    // A radio call cannot open while another screen covers the mine.
+    model.showingInventory = true
+    model.checkTransmission(depth: 500)
+    r.expect(model.activeTransmission == nil, "no radio call opens under an overlay")
+    model.showingInventory = false
+    model.checkTransmission(depth: 500)
+    r.expect(model.activeTransmission?.id == 1, "the radio call opens once the mine is live")
+    r.expect(!model.isRunLive, "the open radio call stops the run being live")
 }

@@ -240,6 +240,14 @@ final class GameViewModel: ObservableObject {
             || showingInventory || showingHelp || showingOptions || showingPause
     }
 
+    /// The one definition of whether the run is live: the menu, the opening
+    /// intro, a shop, the radio call, the inventory, help, options, the pause
+    /// card and both end-of-run cards all stop the world until they close.
+    /// Attacks, hazards, payouts, chimes and timers ask this before running.
+    var isRunLive: Bool {
+        hasStarted && !showingMenu && !showingIntro && !isModalPresented && !podBreaking
+    }
+
     // MARK: Transactional state path
 
     /// Runs one transactional update of the state. Every money, cargo, upgrade,
@@ -350,9 +358,7 @@ final class GameViewModel: ObservableObject {
     /// The player comes back to a run they left: the scene waits on the pause
     /// card until they pick RESUME or go back to the title.
     func pauseRun() {
-        guard hasStarted, !showingMenu, !showingIntro, !isModalPresented, !podBreaking else {
-            return
-        }
+        guard isRunLive else { return }
         showingPause = true
         input.reset()
         objectWillChange.send()
@@ -431,7 +437,7 @@ final class GameViewModel: ObservableObject {
     /// Plays one of the run's taps unless the sound is muted or a shop or any
     /// other overlay is covering the mine.
     func runTap(_ kind: RunHaptic) {
-        guard hasStarted, !isSoundMuted, !showingMenu, !showingIntro, !isModalPresented else { return }
+        guard isRunLive, !isSoundMuted else { return }
         Haptics.tap(kind)
     }
 
@@ -540,7 +546,7 @@ final class GameViewModel: ObservableObject {
     // MARK: Transmissions
 
     func checkTransmission(depth: Double) {
-        guard activeTransmission == nil, activeBuilding == nil, !showingIntro,
+        guard isRunLive,
               Date().timeIntervalSinceReferenceDate >= transmissionsAllowedAt else { return }
         for transmission in Transmissions.all where depth >= transmission.depth {
             if !save.seenTransmissions.contains(transmission.id) {

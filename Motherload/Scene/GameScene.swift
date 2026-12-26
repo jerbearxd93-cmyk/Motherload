@@ -428,8 +428,7 @@ final class GameScene: SKScene {
     /// building's night glows brighten above the others. None while the menu,
     /// intro or an overlay covers the mine.
     private func focusedShop() -> BuildingKind? {
-        let covered = model.showingMenu || model.showingIntro || model.isModalPresented
-        guard !covered, model.hasStarted, isAtSurface else { return nil }
+        guard model.isRunLive, isAtSurface else { return nil }
         let x = podNode.position.x
         for kind in BuildingKind.allCases {
             let footprint = PixelArtFactory.buildingTiles(kind)
@@ -646,6 +645,9 @@ final class GameScene: SKScene {
     /// lens bright for a moment when it writes the save.
     private func updateSaveDevice(_ dt: Double) {
         guard let device = saveDeviceNode else { return }
+        // The probe's bobbing, flash and confirmation chime belong to the live
+        // run: any menu or overlay pauses them where they stand.
+        guard model.isRunLive else { return }
         saveDeviceTime += dt
         device.position.y = saveDevicePark.y + CGFloat(sin(saveDeviceTime * 2.0)) * 3
         if let glow = device.childNode(withName: "saveGlow") {
@@ -662,16 +664,12 @@ final class GameScene: SKScene {
                 lens.setScale(1)
             }
         }
-        // The confirmation chime follows the lens flash a moment later, and
-        // stays quiet if an overlay has come over the mine by then.
+        // The confirmation chime follows the lens flash a moment later.
         if saveChimeDelay > 0 {
             saveChimeDelay -= dt
             if saveChimeDelay <= 0 {
                 saveChimeDelay = 0
-                let covered = model.showingMenu || model.showingIntro || model.isModalPresented
-                if !covered {
-                    AudioEngine.shared.play(.saveChime, volume: 0.5)
-                }
+                AudioEngine.shared.play(.saveChime, volume: 0.5)
             }
         }
     }
@@ -910,6 +908,8 @@ final class GameScene: SKScene {
         cancelFuse()
         pendingGas.removeAll()
         clearDrillTarget()
+        saveFlashTime = 0
+        saveChimeDelay = 0
         podNode.position = homeLanding
         velocity = .zero
         grounded = false
@@ -949,8 +949,7 @@ final class GameScene: SKScene {
         updateIntro(dt)
         updateSaveDevice(dt)
 
-        let running = model.hasStarted && !model.showingMenu && !model.isModalPresented
-            && !introRunning
+        let running = model.isRunLive
         if running {
             stepPhysics(dt)
             updateFuse(dt)
@@ -969,8 +968,10 @@ final class GameScene: SKScene {
             updateBoss(dt)
             updateTelemetry(dt)
         } else {
-            if model.showingMenu || model.showingGameOver || model.showingVictory {
+            if model.showingMenu || model.showingGameOver || model.showingVictory
+                || model.podBreaking {
                 pendingGas.removeAll()
+                cancelFuse()
             }
             model.input.direction = .zero
             stopLoops()
@@ -1111,7 +1112,12 @@ final class GameScene: SKScene {
     /// surface; the moon takes its place at night and the light fades down and
     /// back up through the day.
     private func updateSky(_ dt: Double) {
-        dayTime = (dayTime + dt).truncatingRemainder(dividingBy: Sky.dayLength)
+        // The days, the twinkling stars and the shop glows only move while
+        // the run is live; a menu or overlay holds them where they are.
+        let live = model.isRunLive
+        if live {
+            dayTime = (dayTime + dt).truncatingRemainder(dividingBy: Sky.dayLength)
+        }
         let cycle = dayTime / Sky.dayLength
         let horizon = World.yTop(forRow: World.surfaceRow)
         let travel = World.widthPoints + 260
@@ -1126,7 +1132,9 @@ final class GameScene: SKScene {
         starsNode.isHidden = night <= 0
         // A few stars twinkle gently with uneven timing while the night sky
         // shows, settling back to steady points as dawn comes.
-        twinkleTime += dt
+        if live {
+            twinkleTime += dt
+        }
         if night > 0.001 {
             for star in twinkleStars {
                 let wave = CGFloat(0.5 + 0.5 * sin(twinkleTime * star.speed + star.phase))
@@ -1148,11 +1156,14 @@ final class GameScene: SKScene {
         let focus = focusedShop()
         for group in shopGlows {
             let current = shopFocus[group.kind] ?? 0
-            let target: CGFloat = group.kind == focus ? 1 : 0
-            let step = CGFloat(dt) * 2.5
-            let next = current + max(-step, min(step, target - current))
-            shopFocus[group.kind] = next
-            let alpha = night * (0.55 + 0.45 * next)
+            if live {
+                let target: CGFloat = group.kind == focus ? 1 : 0
+                let step = CGFloat(dt) * 2.5
+                let next = current + max(-step, min(step, target - current))
+                shopFocus[group.kind] = next
+            }
+            let shown = shopFocus[group.kind] ?? 0
+            let alpha = night * (0.55 + 0.45 * shown)
             for glow in group.nodes {
                 glow.alpha = alpha
             }
@@ -1362,24 +1373,25 @@ final class GameScene: SKScene {
     }
 
     private func processCommands() {
+        let live = model.isRunLive
         for action in model.input.drain() {
             switch action {
             case .dynamite:
-                if fuseTime <= 0, model.useConsumable(.dynamite) {
+                if live, fuseTime <= 0, model.useConsumable(.dynamite) {
                     lightFuse(radius: 1.6, selfDamage: 6, bossDamage: 40)
                 }
             case .plasticExplosive:
-                if fuseTime <= 0, model.useConsumable(.plasticExplosive) {
+                if live, fuseTime <= 0, model.useConsumable(.plasticExplosive) {
                     lightFuse(radius: 2.6, selfDamage: 12, bossDamage: 80)
                 }
             case .reserveFuel:
-                if model.useConsumable(.reserveFuel) {
+                if live, model.useConsumable(.reserveFuel) {
                     // The original's reserve tank pours 25 litres into the tank.
                     model.addFuel(25)
                     AudioEngine.shared.play(.refuel)
                 }
             case .hullRepair:
-                if model.useConsumable(.hullRepair) {
+                if live, model.useConsumable(.hullRepair) {
                     // The nanobots patch 30 points of hull.
                     let previousHull = model.hull
                     model.heal(30)
@@ -1389,11 +1401,11 @@ final class GameScene: SKScene {
                     }
                 }
             case .teleporter:
-                if !warpRunning, model.useConsumable(.teleporter) {
+                if live, !warpRunning, model.useConsumable(.teleporter) {
                     startWarp(risky: false)
                 }
             case .quantumTeleporter:
-                if !warpRunning, model.useConsumable(.quantumTeleporter) {
+                if live, !warpRunning, model.useConsumable(.quantumTeleporter) {
                     startWarp(risky: true)
                 }
             case .respawn:
@@ -1408,8 +1420,7 @@ final class GameScene: SKScene {
     }
 
     private var canShowNanobots: Bool {
-        model.hasStarted && !isAtSurface && !model.showingMenu && !model.showingIntro
-            && !introRunning && !model.isModalPresented && !model.podBreaking && !warpRunning
+        model.isRunLive && !isAtSurface && !warpRunning
     }
 
     /// Orbit the hull in pod-local coordinates, then leave a few glints on
@@ -1760,9 +1771,8 @@ final class GameScene: SKScene {
     /// It pulses gently and stays hidden under overlays, during the intro and
     /// warp, and on an empty tank.
     private func updateDrillHint(_ dt: Double) {
-        let covered = model.showingMenu || model.showingIntro || model.isModalPresented
         guard let hint = drillHintNode,
-              !covered, model.hasStarted, !introRunning, !warpRunning,
+              model.isRunLive, !warpRunning,
               model.fuel > 0.01,
               let target = activeTarget() ?? drillCandidate(model.input.direction) else {
             drillHintNode?.isHidden = true
@@ -1990,10 +2000,12 @@ final class GameScene: SKScene {
     private func updateFuse(_ dt: Double) {
         guard fuseTime > 0 else { return }
         if model.podBreaking || model.showingGameOver || model.showingVictory
-            || !model.hasStarted {
+            || model.showingMenu || !model.hasStarted {
             cancelFuse()
             return
         }
+        // A shop, radio or other overlay pauses the burning fuse where it is.
+        guard model.isRunLive else { return }
         fuseTime -= dt
         guard fuseTime > 0 else {
             let radius = fuseRadius
@@ -2042,8 +2054,7 @@ final class GameScene: SKScene {
     /// Plan one bounded wave per drill hit or charge. Start with every gas
     /// tile the hit cleared, then follow shared edges, nearest pockets first.
     private func startGasChain(from sources: [Int]) {
-        guard !sources.isEmpty, model.hasStarted, !model.podBreaking, !model.showingMenu,
-              !model.showingIntro, !introRunning, !model.isModalPresented else { return }
+        guard !sources.isEmpty, model.isRunLive else { return }
         var frontier = sources
         var remaining = 5
         var delay = 0.18
@@ -2068,7 +2079,7 @@ final class GameScene: SKScene {
     }
 
     private func updateGasChain(_ dt: Double) {
-        guard !pendingGas.isEmpty else { return }
+        guard !pendingGas.isEmpty, model.isRunLive else { return }
         if model.podBreaking {
             pendingGas.removeAll()
             return
@@ -2377,6 +2388,7 @@ final class GameScene: SKScene {
     /// Tremors never bite the hull, and never start at the surface, under an
     /// overlay or during the guardian fight.
     private func updateEarthquakes(_ dt: Double) {
+        guard model.isRunLive else { return }
         if quakeTime > 0 {
             quakeTime = max(0, quakeTime - dt)
             quakeDustTimer -= dt
@@ -2393,7 +2405,7 @@ final class GameScene: SKScene {
 
     /// Starts one tremor if the pod is deep enough for the core to shake it.
     private func startQuake() {
-        guard quakeTime <= 0, !isAtSurface, boss == nil,
+        guard model.isRunLive, quakeTime <= 0, !isAtSurface, boss == nil,
               World.feet(forY: podNode.position.y) > Tuning.quakeDepth else { return }
         quakeLength = Double.random(in: 1.4...2.2)
         quakeTime = quakeLength
@@ -2456,8 +2468,7 @@ final class GameScene: SKScene {
     /// thunder roll follows a moment later. Both stay quiet in the daylight,
     /// underground, during the intro and while an overlay covers the mine.
     private func updateLightning(_ dt: Double) {
-        let covered = model.showingMenu || model.showingIntro || model.isModalPresented
-        guard !covered, model.hasStarted, !introRunning else {
+        guard model.isRunLive else {
             lightningFlashTime = 0
             thunderDelay = 0
             lightningFlashNode.alpha = 0
@@ -2576,8 +2587,7 @@ final class GameScene: SKScene {
     /// and behind the pod, spreads wider for the bigger charge, and stays
     /// quiet at the surface and while a shop or other overlay covers the mine.
     private func flashBlast(at point: CGPoint, radius: CGFloat) {
-        let covered = model.showingMenu || model.showingIntro || model.isModalPresented
-        guard !covered, model.hasStarted, !isAtSurface, !introRunning else { return }
+        guard model.isRunLive, !isAtSurface else { return }
         let span = radius * tile * 3.4 + tile * 2
         let flash = SKSpriteNode(texture: PixelArtFactory.glow(),
                                  size: CGSize(width: span, height: span))
@@ -3105,10 +3115,9 @@ final class GameScene: SKScene {
         }
         position.y = min(max(position.y, -(World.heightPoints - halfH)), halfH)
 
-        // The blast's jolt decays back to the camera's resting spot; while a
-        // shop or other overlay covers the scene it does not run.
-        let covered = model.showingMenu || model.showingIntro || model.isModalPresented
-        if covered {
+        // The blast's jolt decays back to the camera's resting spot; a menu or
+        // overlay covering the mine stops it.
+        if !model.isRunLive {
             shakeTime = 0
         } else if shakeTime > 0 {
             shakeTime = max(0, shakeTime - dt)
@@ -3130,6 +3139,7 @@ final class GameScene: SKScene {
     // MARK: - Telemetry and surface
 
     private func updateTelemetry(_ dt: Double) {
+        guard model.isRunLive else { return }
         telemetryTimer -= dt
         guard telemetryTimer <= 0 else { return }
         telemetryTimer = 0.1
@@ -3184,7 +3194,7 @@ final class GameScene: SKScene {
                 // The save device transaction folds in the live mine snapshot.
                 model.saveAtDevice()
                 // The probe's lens flashes bright as it records the run.
-                if !model.isModalPresented {
+                if model.isRunLive {
                     saveFlashTime = saveFlashLength
                     saveChimeDelay = 0.35
                 }
@@ -3219,21 +3229,21 @@ final class GameScene: SKScene {
     /// surface, staying off while a shop or other overlay covers the scene.
     /// Under the low-hull warning level it dims and flickers unevenly.
     private func updateLampGlow(_ dt: Double) {
-        let covered = model.showingMenu || model.showingIntro || model.isModalPresented
+        let live = model.isRunLive
         // A damaged hull makes the lamp sputter: its brightness changes
         // unevenly every moment until the hull is repaired.
         let lowHull = model.hullFraction < 0.25
-        if lowHull {
+        if !lowHull {
+            lampFlickerTimer = 0
+            lampFlickerLevel = 1
+        } else if live {
             lampFlickerTimer -= dt
             if lampFlickerTimer <= 0 {
                 lampFlickerTimer = Double.random(in: 0.05...0.16)
                 lampFlickerLevel = CGFloat.random(in: 0.35...1.0)
             }
-        } else {
-            lampFlickerTimer = 0
-            lampFlickerLevel = 1
         }
-        guard !covered, model.hasStarted, !isAtSurface else {
+        guard live, !isAtSurface else {
             lampGlowLevel = 0
             lampGlowNode.alpha = 0
             lampGlowNode.isHidden = true
@@ -3254,8 +3264,7 @@ final class GameScene: SKScene {
     /// reads as darker and closer. It fades away on the climb back up, hides
     /// at the surface and stays off while an overlay covers the mine.
     private func updateDepthVignette() {
-        let covered = model.showingMenu || model.showingIntro || model.isModalPresented
-        guard !covered, model.hasStarted, !isAtSurface else {
+        guard model.isRunLive, !isAtSurface else {
             depthVignetteNode.alpha = 0
             depthVignetteNode.isHidden = true
             return
@@ -3272,8 +3281,7 @@ final class GameScene: SKScene {
     /// rises away from it, and stays inside the open tunnel around the pod.
     /// It hides while a shop or other overlay covers the mine.
     private func updatePodShadow() {
-        let covered = model.showingMenu || model.showingIntro || model.isModalPresented
-        guard !covered, model.hasStarted else {
+        guard model.isRunLive else {
             podShadowNode.isHidden = true
             return
         }
@@ -3324,8 +3332,7 @@ final class GameScene: SKScene {
     /// in at once, strongest for a heavier hit, and fades away within half a
     /// second. It stays quiet at the surface and under overlays.
     private func updateDamageRim(_ dt: Double) {
-        let covered = model.showingMenu || model.showingIntro || model.isModalPresented
-        guard !covered, model.hasStarted, !isAtSurface, damageRimTime > 0 else {
+        guard model.isRunLive, !isAtSurface, damageRimTime > 0 else {
             damageRimTime = 0
             damageRimNode.alpha = 0
             damageRimNode.isHidden = true
@@ -3344,8 +3351,7 @@ final class GameScene: SKScene {
     /// screen so the hit reads at the edges as well as on the HUD.
     private func hurtHull(_ amount: Double) {
         model.damageHull(amount)
-        let covered = model.showingMenu || model.showingIntro || model.isModalPresented
-        guard amount > 0, !isAtSurface, !covered, !introRunning else { return }
+        guard amount > 0, !isAtSurface, model.isRunLive else { return }
         let strength = CGFloat(min(1, max(0.35, amount / 40))) * 0.8
         damageRimStrength = damageRimTime > 0 ? max(damageRimStrength, strength) : strength
         damageRimTime = damageRimLength
@@ -3356,8 +3362,7 @@ final class GameScene: SKScene {
     /// wanders a short way before disappearing. They hide at the surface and
     /// while a shop or other overlay covers the mine.
     private func updateDustMotes(_ dt: Double) {
-        let covered = model.showingMenu || model.showingIntro || model.isModalPresented
-        guard !covered, model.hasStarted, !isAtSurface, lampGlowLevel > 0.02 else {
+        guard model.isRunLive, !isAtSurface, lampGlowLevel > 0.02 else {
             for mote in dustMotes where !mote.node.isHidden {
                 mote.node.alpha = 0
                 mote.node.isHidden = true
@@ -3418,8 +3423,7 @@ final class GameScene: SKScene {
     /// The guardian's wake rumble rolls through its intro and dies away as
     /// the fight begins; it falls silent when an overlay covers the hall.
     private func updateBossWake() {
-        let covered = model.showingMenu || model.showingIntro || model.isModalPresented
-        guard !covered, boss != nil, bossAction == .intro else {
+        guard model.isRunLive, boss != nil, bossAction == .intro else {
             AudioEngine.shared.setBossWake(0)
             return
         }
@@ -3457,8 +3461,7 @@ final class GameScene: SKScene {
     /// fills again for its true form. The bar hides once the fight ends or an
     /// overlay covers the scene.
     private func updateBossBar() {
-        let covered = model.showingMenu || model.showingIntro || model.isModalPresented
-        guard let node = boss, !covered, model.hasStarted else {
+        guard let node = boss, model.isRunLive else {
             bossBarNode.isHidden = true
             return
         }
@@ -3476,6 +3479,10 @@ final class GameScene: SKScene {
     }
 
     private func updateBoss(_ dt: Double) {
+        // The guardian's clips hold wherever they are while a menu or overlay
+        // covers the hall, matching its frozen attack clock.
+        boss?.isPaused = !model.isRunLive
+        guard model.isRunLive else { return }
         let podRow = World.row(forY: podNode.position.y)
 
         if boss != nil, podRow < Boss.chamberRow - 4 {
