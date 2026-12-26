@@ -3181,7 +3181,7 @@ final class GameScene: SKScene {
            deviceLift > -tile * 1.0, deviceLift < saveDeviceSpan + tile * 1.0 {
             if saveDeviceReady {
                 saveDeviceReady = false
-                model.storeWorld(seed: world.seed, mined: world.minedList)
+                // The save device transaction folds in the live mine snapshot.
                 model.saveAtDevice()
                 // The probe's lens flashes bright as it records the run.
                 if !model.isModalPresented {

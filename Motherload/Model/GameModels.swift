@@ -7,7 +7,10 @@
 //
 
 import Foundation
+import CoreGraphics
+#if canImport(UIKit)
 import UIKit
+#endif
 
 // MARK: - World geometry
 
@@ -234,6 +237,7 @@ enum OreKind: String, Codable, CaseIterable, Identifiable {
         depthBand.lowerBound >= 1_400 && spawnWeight <= 20
     }
 
+#if canImport(UIKit)
     var color: UIColor {
         switch self {
         case .ironium: return UIColor(red: 0.62, green: 0.55, blue: 0.48, alpha: 1)
@@ -252,6 +256,7 @@ enum OreKind: String, Codable, CaseIterable, Identifiable {
         case .martianSkeleton: return UIColor(red: 0.58, green: 0.87, blue: 0.96, alpha: 1)
         }
     }
+#endif
 
     /// Picks an ore for a dirt tile at the given depth, or nil for plain dirt.
     static func roll(depth: Double, generator: inout SeededGenerator) -> OreKind? {
@@ -499,6 +504,7 @@ enum ConsumableKind: String, Codable, CaseIterable, Identifiable {
         }
     }
 
+#if canImport(UIKit)
     var tint: UIColor {
         switch self {
         case .dynamite: return UIColor(red: 0.95, green: 0.42, blue: 0.20, alpha: 1)
@@ -509,6 +515,7 @@ enum ConsumableKind: String, Codable, CaseIterable, Identifiable {
         case .quantumTeleporter: return UIColor(red: 0.68, green: 0.45, blue: 0.98, alpha: 1)
         }
     }
+#endif
 }
 
 // MARK: - Surface buildings
@@ -548,6 +555,7 @@ enum BuildingKind: String, Codable, CaseIterable, Identifiable {
         }
     }
 
+#if canImport(UIKit)
     var tint: UIColor {
         switch self {
         case .fuelStation: return UIColor(red: 0.25, green: 0.66, blue: 0.90, alpha: 1)
@@ -556,6 +564,7 @@ enum BuildingKind: String, Codable, CaseIterable, Identifiable {
         case .upgradeShop: return UIColor(red: 0.42, green: 0.80, blue: 0.55, alpha: 1)
         }
     }
+#endif
 
     /// Column of the building on the surface, at the original game's shops:
     /// the fuel station and the processor pair on the left, the junk shop and

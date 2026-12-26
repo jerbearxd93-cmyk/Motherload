@@ -84,6 +84,9 @@ jobs:
       - name: Generate Xcode project
         run: xcodegen generate --spec project.yml
 
+      - name: Run headless state checks
+        run: bash scripts/run_state_checks.sh
+
       - name: Build for device (unsigned)
         run: |
           xcodebuild build \

@@ -52,34 +52,35 @@ final class InputState {
 
 final class GameViewModel: ObservableObject {
 
-    // Persisted
-    @Published private(set) var save: SaveData
+    // Persisted: every change to the save goes through `transact`, which
+    // publishes once through `objectWillChange`.
+    private(set) var save: SaveData
 
     // Live telemetry written by the scene
-    @Published var fuel: Double = 0
-    @Published var hull: Double = 0
-    @Published var depth: Double = 0
-    @Published var isAtSurface: Bool = true
-    @Published var statusMessage: String? = nil
+    var fuel: Double = 0
+    var hull: Double = 0
+    var depth: Double = 0
+    var isAtSurface: Bool = true
+    var statusMessage: String? = nil
     /// Bumped each time Mr. Natas's bonus lands in the account, so the HUD's
     /// money reading can flash green as the wired money arrives.
-    @Published var bonusPulse: Int = 0
+    var bonusPulse: Int = 0
     /// Bumped each time the pod's depth passes a whole thousand feet, so the
     /// HUD's depth readout can tick white as the run goes deeper or back up.
-    @Published var depthPulse: Int = 0
+    var depthPulse: Int = 0
     /// Bumped each time the hull repair nanobots patch the hull while the pod
     /// is down in the mine, so the HUD's hull tank can flash green as the
     /// hull mends.
-    @Published var hullHealPulse: Int = 0
+    var hullHealPulse: Int = 0
     /// The last whole thousand feet the pod's depth passed.
     private var depthTier: Int = 0
-    @Published var bossHealth: Double = Boss.firstFormHealth
-    @Published var bossActive: Bool = false
-    @Published var hasStarted: Bool = false
+    var bossHealth: Double = Boss.firstFormHealth
+    var bossActive: Bool = false
+    var hasStarted: Bool = false
     /// True while the New Game intro plays: the iris, the mother ship and the
     /// pod's drop, before the HUD and the first transmission come in.
-    @Published var showingIntro: Bool = false
-    @Published var nearBuilding: BuildingKind? = nil
+    var showingIntro: Bool = false
+    var nearBuilding: BuildingKind? = nil
 
     /// The first transmission waits until this time after the intro, as the
     /// original pauses a moment before Mr. Natas calls in.
@@ -94,52 +95,64 @@ final class GameViewModel: ObservableObject {
     private var recordBroken = false
     /// The value of the cargo that was in the bay when a breach ended the run,
     /// kept for the HULL BREACHED card after the bay itself has been emptied.
-    @Published private(set) var lostCargoValue: Int = 0
+    private(set) var lostCargoValue: Int = 0
 
     /// Modal presentation
     @Published var activeBuilding: BuildingKind? = nil
-    @Published var activeTransmission: Transmission? = nil
+    var activeTransmission: Transmission? = nil
     /// True while the open transmission came in deep enough near the core for
     /// the radio to break up, so the overlay garbles it.
-    @Published var transmissionInterference: Bool = false
-    @Published var showingVictory: Bool = false
-    @Published var showingGameOver: Bool = false
-    @Published var showingMenu: Bool = true
-    @Published var podBreaking: Bool = false
+    var transmissionInterference: Bool = false
+    var showingVictory: Bool = false
+    var showingGameOver: Bool = false
+    var showingMenu: Bool = true
+    var podBreaking: Bool = false
     @Published var showingInventory: Bool = false
     @Published var showingHelp: Bool = false
     @Published var showingOptions: Bool = false
     /// The player left a run and came back: the pause card covers the scene
     /// until they pick RESUME or go back to the title.
-    @Published var showingPause: Bool = false
+    var showingPause: Bool = false
 
     // Audio
     @Published var isMusicMuted: Bool {
         didSet {
-            save.musicMuted = isMusicMuted
             AudioEngine.shared.isMusicMuted = isMusicMuted
-            SaveStore.save(save)
+            if save.musicMuted != isMusicMuted {
+                transact(foldWorld: false, announce: false) { draft in
+                    draft.musicMuted = isMusicMuted
+                }
+            }
         }
     }
     @Published var isSoundMuted: Bool {
         didSet {
-            save.soundMuted = isSoundMuted
             AudioEngine.shared.isSoundMuted = isSoundMuted
-            SaveStore.save(save)
+            if save.soundMuted != isSoundMuted {
+                transact(foldWorld: false, announce: false) { draft in
+                    draft.soundMuted = isSoundMuted
+                }
+            }
         }
     }
     @Published var musicVolume: Double {
         didSet {
-            save.musicVolume = musicVolume
             AudioEngine.shared.musicVolume = musicVolume
-            SaveStore.save(save)
+            if save.musicVolume != musicVolume {
+                transact(foldWorld: false, announce: false) { draft in
+                    draft.musicVolume = musicVolume
+                }
+            }
         }
     }
     @Published var soundVolume: Double {
         didSet {
-            save.soundVolume = soundVolume
             AudioEngine.shared.soundVolume = soundVolume
-            SaveStore.save(save)
+            if save.soundVolume != soundVolume {
+                transact(foldWorld: false, announce: false) { draft in
+                    draft.soundVolume = soundVolume
+                }
+            }
         }
     }
 
@@ -227,60 +240,111 @@ final class GameViewModel: ObservableObject {
             || showingInventory || showingHelp || showingOptions || showingPause
     }
 
+    // MARK: Transactional state path
+
+    /// Runs one transactional update of the state. Every money, cargo, upgrade,
+    /// consumable and world change goes through here: the live mine snapshot
+    /// is folded into a draft save first, `change` edits that draft, `live`
+    /// applies the matching live state, the finished save is written to disk
+    /// once and observers are notified once. High-frequency in-memory updates
+    /// such as an ore pickup or the run's record depth skip only the disk
+    /// write (`persist: false`); the next save point writes them.
+    @discardableResult
+    private func transact<Result>(
+        persist: Bool = true,
+        foldWorld: Bool? = nil,
+        status: String? = nil,
+        announce: Bool = true,
+        live: ((SaveData) -> Void)? = nil,
+        _ change: (inout SaveData) -> Result
+    ) -> Result {
+        var draft = save
+        if foldWorld ?? persist {
+            foldLiveWorld(into: &draft)
+        }
+        let result = change(&draft)
+        save = draft
+        if let status { setStatus(status) }
+        live?(draft)
+        if persist { persistSave(draft) }
+        if announce { objectWillChange.send() }
+        return result
+    }
+
+    /// Copies the scene's live mine into the save draft, so every save carries
+    /// the exact tunnels cleared so far and a breach cannot be written over an
+    /// older snapshot.
+    private func foldLiveWorld(into draft: inout SaveData) {
+        guard let state = liveWorld?() else { return }
+        if draft.worldSeed != state.seed || draft.minedTiles != state.mined {
+            draft.worldSeed = state.seed
+            draft.minedTiles = state.mined
+        }
+    }
+
+    /// The one place the save is written to disk.
+    private func persistSave(_ draft: SaveData) {
+        SaveStore.save(draft)
+    }
+
     // MARK: Session flow
 
     func beginGame() {
-        showingMenu = false
-        hasStarted = true
-        if fuel <= 0 { fuel = maxFuel }
-        if hull <= 0 { hull = maxHull }
-        save.runs = max(1, save.runs)
-        runDepth = 0
-        runStartEarned = save.totalEarned
-        recordDepth = save.maxDepth
-        recordBroken = false
-        lostCargoValue = 0
-        SaveStore.save(save)
+        transact(live: { _ in
+            self.showingMenu = false
+            self.hasStarted = true
+            if self.fuel <= 0 { self.fuel = self.maxFuel }
+            if self.hull <= 0 { self.hull = self.maxHull }
+            self.runDepth = 0
+            self.runStartEarned = self.save.totalEarned
+            self.recordDepth = self.save.maxDepth
+            self.recordBroken = false
+            self.lostCargoValue = 0
+        }) { draft in
+            draft.runs = max(1, draft.runs)
+        }
     }
 
     func startNewGame() {
         SaveStore.clear()
-        save = SaveData()
-        save.musicMuted = isMusicMuted
-        save.soundMuted = isSoundMuted
-        save.musicVolume = musicVolume
-        save.soundVolume = soundVolume
+        var fresh = SaveData()
+        fresh.musicMuted = isMusicMuted
+        fresh.soundMuted = isSoundMuted
+        fresh.musicVolume = musicVolume
+        fresh.soundVolume = soundVolume
+        fresh.recentRuns = []
         AudioEngine.shared.isMusicMuted = isMusicMuted
         AudioEngine.shared.isSoundMuted = isSoundMuted
         AudioEngine.shared.musicVolume = musicVolume
         AudioEngine.shared.soundVolume = soundVolume
         AudioEngine.shared.setDrillTier(0)
-        fuel = maxFuel
-        hull = maxHull
-        depth = 0
-        depthTier = 0
-        // A New Game starts a fresh log of the last runs.
-        save.recentRuns = []
-        runDepth = 0
-        runStartEarned = 0
-        recordDepth = 0
-        recordBroken = false
-        lostCargoValue = 0
-        bossHealth = Boss.firstFormHealth
-        bossActive = false
-        activeBuilding = nil
-        activeTransmission = nil
-        transmissionInterference = false
-        showingVictory = false
-        showingGameOver = false
-        showingMenu = false
-        hasStarted = true
-        showingPause = false
-        showingIntro = true
-        transmissionsAllowedAt = 0
-        input.reset()
-        input.push(.newGame)
-        SaveStore.save(save)
+        if activeBuilding != nil { activeBuilding = nil }
+        transact(persist: true, foldWorld: false, live: { _ in
+            self.fuel = self.maxFuel
+            self.hull = self.maxHull
+            self.depth = 0
+            self.depthTier = 0
+            self.runDepth = 0
+            self.runStartEarned = 0
+            self.recordDepth = 0
+            self.recordBroken = false
+            self.lostCargoValue = 0
+            self.bossHealth = Boss.firstFormHealth
+            self.bossActive = false
+            self.activeTransmission = nil
+            self.transmissionInterference = false
+            self.showingVictory = false
+            self.showingGameOver = false
+            self.showingMenu = false
+            self.hasStarted = true
+            self.showingPause = false
+            self.showingIntro = true
+            self.transmissionsAllowedAt = 0
+            self.input.reset()
+            self.input.push(.newGame)
+        }) { draft in
+            draft = fresh
+        }
     }
 
     /// The player comes back to a run they left: the scene waits on the pause
@@ -291,19 +355,22 @@ final class GameViewModel: ObservableObject {
         }
         showingPause = true
         input.reset()
+        objectWillChange.send()
     }
 
     /// RESUME puts the player back in the mine where they left off.
     func resumeRun() {
+        guard showingPause else { return }
         showingPause = false
+        objectWillChange.send()
     }
 
     /// BACK TO TITLE leaves the run and returns to the title menu.
     func leaveRun() {
         showingPause = false
-        saveProgress()
-        input.reset()
         showingMenu = true
+        input.reset()
+        saveProgress()
     }
 
     /// The intro's mother ship has left the pod at the surface: the HUD comes
@@ -312,20 +379,18 @@ final class GameViewModel: ObservableObject {
         guard showingIntro else { return }
         showingIntro = false
         transmissionsAllowedAt = Date().timeIntervalSinceReferenceDate + 1.1
+        objectWillChange.send()
     }
 
     func saveProgress() {
-        refreshWorld()
-        SaveStore.save(save)
+        transact { _ in }
     }
 
     /// The floating save device at the surface saves the run when the pod
     /// comes alongside it.
     func saveAtDevice() {
-        refreshWorld()
-        SaveStore.save(save)
+        transact(status: "Save device: progress saved") { _ in }
         AudioEngine.shared.play(.purchase)
-        flash("Save device: progress saved")
     }
 
     /// The scene's live mine state while a run is in progress, so a save taken
@@ -333,31 +398,32 @@ final class GameViewModel: ObservableObject {
     /// tunnel cleared so far instead of the last surface snapshot.
     var liveWorld: (() -> (seed: UInt64, mined: [Int])?)?
 
-    /// Copies the live mine into the save before it is written to disk, leaving
-    /// it alone when no scene is attached.
-    private func refreshWorld() {
-        guard let state = liveWorld?() else { return }
-        if save.worldSeed != state.seed || save.minedTiles != state.mined {
-            save.worldSeed = state.seed
-            save.minedTiles = state.mined
-        }
-    }
-
     // MARK: Telemetry from the scene
 
     func reportDepth(_ depth: Double, atSurface: Bool) {
-        if abs(self.depth - depth) > 0.5 { self.depth = depth }
-        if self.isAtSurface != atSurface { self.isAtSurface = atSurface }
+        var changed = false
+        if abs(self.depth - depth) > 0.5 {
+            self.depth = depth
+            changed = true
+        }
+        if self.isAtSurface != atSurface {
+            self.isAtSurface = atSurface
+            changed = true
+        }
+        if changed { objectWillChange.send() }
     }
 
     func setBossHealth(_ value: Double) {
         bossHealth = max(0, min(Boss.trueFormHealth, value))
         bossActive = true
+        objectWillChange.send()
     }
 
     func clearBoss() {
+        let changed = bossActive || bossHealth != Boss.firstFormHealth
         bossActive = false
         bossHealth = Boss.firstFormHealth
+        if changed { objectWillChange.send() }
     }
 
     // MARK: Haptics
@@ -371,14 +437,22 @@ final class GameViewModel: ObservableObject {
 
     // MARK: Status lines
 
-    func flash(_ message: String) {
+    /// Sets the status line without publishing yet, so a transaction's status
+    /// rides its one notification.
+    private func setStatus(_ message: String) {
         statusToken += 1
         let token = statusToken
         statusMessage = message
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.2) { [weak self] in
             guard let self, self.statusToken == token else { return }
             self.statusMessage = nil
+            self.objectWillChange.send()
         }
+    }
+
+    func flash(_ message: String) {
+        setStatus(message)
+        objectWillChange.send()
     }
 
     // MARK: Cargo / fuel / hull mutations
@@ -387,28 +461,36 @@ final class GameViewModel: ObservableObject {
     func collect(_ ore: OreKind) -> Bool {
         // The original treasures pay out at once and take no room in the cargo bay.
         if ore.isArtifact {
-            save.money += ore.value
-            save.totalEarned += ore.value
-            objectWillChange.send()
+            // The pickup is written to disk by the next save point.
+            transact(persist: false) { draft in
+                draft.money += ore.value
+                draft.totalEarned += ore.value
+            }
             return true
         }
         guard cargoWeight + ore.weight <= cargoCapacity else {
             flash("Cargo bay full — \(ore.displayName) left behind")
             return false
         }
-        save.cargo[ore.rawValue, default: 0] += 1
-        // keep the published object in sync for the HUD
-        objectWillChange.send()
+        transact(persist: false) { draft in
+            draft.cargo[ore.rawValue, default: 0] += 1
+        }
         return true
     }
 
     func consumeFuel(_ amount: Double) {
         guard amount > 0 else { return }
-        fuel = max(0, fuel - amount)
+        let next = max(0, fuel - amount)
+        guard next != fuel else { return }
+        fuel = next
+        objectWillChange.send()
     }
 
     func refillFuel(fraction: Double = 1.0) {
-        fuel = min(maxFuel, fuel + maxFuel * fraction)
+        let next = min(maxFuel, fuel + maxFuel * fraction)
+        guard next != fuel else { return }
+        fuel = next
+        objectWillChange.send()
     }
 
     @discardableResult
@@ -417,36 +499,42 @@ final class GameViewModel: ObservableObject {
         hull = max(0, hull - amount)
         if hull <= 0 {
             runTap(.breach)
-            endRun()
+            if !endRun() { objectWillChange.send() }
             return true
         }
+        objectWillChange.send()
         return false
     }
 
     /// The original kills the miner when the tank runs dry.
     func outOfFuel() {
         guard fuel <= 0, !showingGameOver else { return }
-        flash("Out of fuel")
-        endRun()
+        setStatus("Out of fuel")
+        if !endRun() { objectWillChange.send() }
     }
 
-    func endRun() {
-        guard !showingGameOver, !podBreaking else { return }
+    /// Ends the run in one transaction: the breach value is kept for the card
+    /// and the bay is emptied in the same update that logs the run and writes
+    /// the current mine snapshot, so the card, the log and the save never drift.
+    @discardableResult
+    private func endRun() -> Bool {
+        guard !showingGameOver, !podBreaking else { return false }
         input.reset()
         AudioEngine.shared.play(.explosion, volume: 1.0)
-        // A hull breach ends the run at once: the cargo bay is emptied and
-        // the run is written to the log before the save goes to disk, so
-        // quitting on the breach card can never bring the lost cargo back.
         lostCargoValue = cargoValue()
-        save.cargo.removeAll()
-        recordRun()
-        objectWillChange.send()
-        // Let the pod break up on screen before the breach card covers it.
         podBreaking = true
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) { [weak self] in
-            self?.podBreaking = false
-            self?.showingGameOver = true
+        transact { draft in
+            draft.cargo.removeAll()
+            self.recordRun(in: &draft)
         }
+        // Let the pod break up on screen before the breach card covers it.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) { [weak self] in
+            guard let self, self.podBreaking else { return }
+            self.podBreaking = false
+            self.showingGameOver = true
+            self.objectWillChange.send()
+        }
+        return true
     }
 
     // MARK: Transmissions
@@ -470,10 +558,11 @@ final class GameViewModel: ObservableObject {
                     }
                 } else {
                     // The radio call opens: its soft ping rings as it comes in,
-                    // before the letters type out.
+                    // before the letters print.
                     AudioEngine.shared.play(.radioPing, volume: 0.6)
                 }
                 AudioEngine.shared.play(.transmission)
+                objectWillChange.send()
                 return
             }
         }
@@ -483,25 +572,27 @@ final class GameViewModel: ObservableObject {
         guard let transmission = activeTransmission else { return }
         activeTransmission = nil
         transmissionInterference = false
-        // The call is only marked as seen as it closes, saved together with
-        // whatever bonus it carries, so closing the app while the radio panel
-        // is open cannot swallow the payout: the call reopens and pays once.
-        if !save.seenTransmissions.contains(transmission.id) {
-            save.seenTransmissions.append(transmission.id)
-        }
         let bonus = transmission.bonus
         if bonus > 0 {
-            // The original's intercom wires the bonus in as it closes: the money
-            // lands in the account and the top-left earnings rise with it.
-            save.money += bonus
-            save.totalEarned += bonus
             bonusPulse &+= 1
-            objectWillChange.send()
-            AudioEngine.shared.play(.purchase)
             // The popup rises at the pod in the mine as the original's does.
             input.push(.bonus(bonus))
         }
-        SaveStore.save(save)
+        // The call is only marked as seen as it closes, saved together with
+        // whatever bonus it carries, so closing the app while the radio panel
+        // is open cannot swallow the payout: the call reopens and pays once.
+        transact { draft in
+            if !draft.seenTransmissions.contains(transmission.id) {
+                draft.seenTransmissions.append(transmission.id)
+            }
+            if bonus > 0 {
+                // The original's intercom wires the bonus in as it closes: the
+                // money lands in the account and the top-left earnings rise.
+                draft.money += bonus
+                draft.totalEarned += bonus
+            }
+        }
+        if bonus > 0 { AudioEngine.shared.play(.purchase) }
     }
 
     // MARK: Consumables
@@ -513,8 +604,9 @@ final class GameViewModel: ObservableObject {
             flash("No \(kind.displayName) left — the Junk Shop sells them")
             return false
         }
-        save.consumables[kind.rawValue] = owned - 1
-        objectWillChange.send()
+        transact(persist: false) { draft in
+            draft.consumables[kind.rawValue] = owned - 1
+        }
         return true
     }
 
@@ -524,10 +616,11 @@ final class GameViewModel: ObservableObject {
             flash("Not enough cash for \(kind.displayName)")
             return false
         }
-        save.money -= kind.price
-        save.consumables[kind.rawValue, default: 0] += 1
+        transact { draft in
+            draft.money -= kind.price
+            draft.consumables[kind.rawValue, default: 0] += 1
+        }
         AudioEngine.shared.play(.purchase)
-        SaveStore.save(save)
         return true
     }
 
@@ -563,11 +656,12 @@ final class GameViewModel: ObservableObject {
             flash("Not enough cash to refuel")
             return false
         }
-        save.money -= price
-        fuel += litres
+        transact(status: "Refuelled \(litreText(litres)) L for $\(price)", live: { _ in
+            self.fuel += litres
+        }) { draft in
+            draft.money -= price
+        }
         AudioEngine.shared.play(.refuel)
-        SaveStore.save(save)
-        flash("Refuelled \(litreText(litres)) L for $\(price)")
         return true
     }
 
@@ -585,11 +679,12 @@ final class GameViewModel: ObservableObject {
             flash("Not enough cash to refuel")
             return false
         }
-        save.money -= price
-        fuel += litres
+        transact(status: "Refuelled \(litreText(litres)) L for $\(price)", live: { _ in
+            self.fuel += litres
+        }) { draft in
+            draft.money -= price
+        }
         AudioEngine.shared.play(.refuel)
-        SaveStore.save(save)
-        flash("Refuelled \(litreText(litres)) L for $\(price)")
         return true
     }
 
@@ -606,11 +701,12 @@ final class GameViewModel: ObservableObject {
             flash("Not enough cash to refuel")
             return false
         }
-        save.money -= price
-        fuel = maxFuel
+        transact(status: "Refuelled \(litreText(missing)) L for $\(price)", live: { _ in
+            self.fuel = self.maxFuel
+        }) { draft in
+            draft.money -= price
+        }
         AudioEngine.shared.play(.refuel)
-        SaveStore.save(save)
-        flash("Refuelled \(litreText(missing)) L for $\(price)")
         return true
     }
 
@@ -627,11 +723,12 @@ final class GameViewModel: ObservableObject {
             flash("Not enough cash for repairs")
             return false
         }
-        save.money -= price
-        hull = maxHull
+        transact(status: "Hull repaired for $\(price)", live: { _ in
+            self.hull = self.maxHull
+        }) { draft in
+            draft.money -= price
+        }
         AudioEngine.shared.play(.repair)
-        SaveStore.save(save)
-        flash("Hull repaired for $\(price)")
         return true
     }
 
@@ -649,11 +746,12 @@ final class GameViewModel: ObservableObject {
             flash("Not enough cash for repairs")
             return false
         }
-        save.money -= price
-        hull = min(maxHull, hull + points)
+        transact(status: "Hull repaired for $\(price)", live: { _ in
+            self.hull = min(self.maxHull, self.hull + points)
+        }) { draft in
+            draft.money -= price
+        }
         AudioEngine.shared.play(.repair)
-        SaveStore.save(save)
-        flash("Hull repaired for $\(price)")
         return true
     }
 
@@ -677,13 +775,12 @@ final class GameViewModel: ObservableObject {
             flash("The processor has nothing to buy")
             return 0
         }
-        save.money += total
-        save.totalEarned += total
-        save.cargo.removeAll()
-        objectWillChange.send()
+        transact(status: "Cargo sold for $\(total)") { draft in
+            draft.money += total
+            draft.totalEarned += total
+            draft.cargo.removeAll()
+        }
         AudioEngine.shared.play(.sale)
-        SaveStore.save(save)
-        flash("Cargo sold for $\(total)")
         return total
     }
 
@@ -707,14 +804,21 @@ final class GameViewModel: ObservableObject {
             flash("You need $\(price.formatted()) to buy \(category.name(forTier: target))")
             return false
         }
-        save.money -= price
-        save.tiers[category.rawValue] = target
+        transact(status: "\(category.displayName): \(category.name(forTier: target))", live: { draft in
+            switch category {
+            case .fuelTank:
+                self.fuel = UpgradeCategory.fuelTank.value(forTier: draft.tiers[category.rawValue] ?? 0)
+            case .hull:
+                self.hull = UpgradeCategory.hull.value(forTier: draft.tiers[category.rawValue] ?? 0)
+            default:
+                break
+            }
+        }) { draft in
+            draft.money -= price
+            draft.tiers[category.rawValue] = target
+        }
         if category == .drill { AudioEngine.shared.setDrillTier(target) }
         AudioEngine.shared.play(.upgrade)
-        if category == .fuelTank { fuel = maxFuel }
-        if category == .hull { hull = maxHull }
-        SaveStore.save(save)
-        flash("\(category.displayName): \(category.name(forTier: target))")
         return true
     }
 
@@ -723,16 +827,25 @@ final class GameViewModel: ObservableObject {
     var hasSavedGame: Bool { save.worldSeed != 0 }
 
     func setNearBuilding(_ kind: BuildingKind?) {
-        if nearBuilding != kind { nearBuilding = kind }
+        if nearBuilding != kind {
+            nearBuilding = kind
+            objectWillChange.send()
+        }
     }
 
     /// Records the depth readouts, and says true the moment the run passes
     /// the best depth recorded before it, so the scene can pop NEW DEPTH.
     @discardableResult
     func updateDepth(_ depth: Double, atSurface: Bool) -> Bool {
-        if abs(self.depth - depth) > 0.5 { self.depth = depth }
-        if isAtSurface != atSurface { isAtSurface = atSurface }
-        if depth > save.maxDepth { save.maxDepth = depth }
+        var visibleChanged = false
+        if abs(self.depth - depth) > 0.5 {
+            self.depth = depth
+            visibleChanged = true
+        }
+        if isAtSurface != atSurface {
+            isAtSurface = atSurface
+            visibleChanged = true
+        }
         if depth > runDepth { runDepth = depth }
         // Each whole thousand feet the pod passes on the way down or back up
         // ticks the depth readout; at the surface it settles back to zero.
@@ -743,21 +856,34 @@ final class GameViewModel: ObservableObject {
             if tier != depthTier {
                 depthTier = tier
                 depthPulse &+= 1
+                visibleChanged = true
             }
         }
-        guard !atSurface, !recordBroken, depth > recordDepth else { return false }
+        let deeper = depth > save.maxDepth
+        let passedRecord = !atSurface && !recordBroken && depth > recordDepth
+        if visibleChanged || deeper {
+            // The run record is in-memory only: it is written by the next save.
+            transact(persist: false) { draft in
+                if depth > draft.maxDepth { draft.maxDepth = depth }
+            }
+        }
+        guard passedRecord else { return false }
         recordBroken = true
         return true
     }
 
     func storeWorld(seed: UInt64, mined: [Int]) {
-        save.worldSeed = seed
-        save.minedTiles = mined
-        SaveStore.save(save)
+        transact(foldWorld: false) { draft in
+            draft.worldSeed = seed
+            draft.minedTiles = mined
+        }
     }
 
     func addFuel(_ amount: Double) {
-        fuel = min(maxFuel, fuel + amount)
+        let next = min(maxFuel, fuel + amount)
+        guard next != fuel else { return }
+        fuel = next
+        objectWillChange.send()
     }
 
     func heal(_ amount: Double) {
@@ -769,63 +895,66 @@ final class GameViewModel: ObservableObject {
         if !isAtSurface {
             hullHealPulse &+= 1
         }
+        objectWillChange.send()
     }
 
     /// Back to the surface after a breach (cargo lost) or a victory (cargo kept).
     func respawn(loseCargo: Bool) {
-        if loseCargo {
-            // The breach already emptied the cargo bay and logged the run as
-            // it happened; clearing again only keeps the return idempotent.
-            save.cargo.removeAll()
-        }
         lostCargoValue = 0
         runDepth = 0
-        runStartEarned = save.totalEarned
         depthTier = 0
-        recordDepth = save.maxDepth
         recordBroken = false
-        fuel = maxFuel
-        hull = maxHull
         showingGameOver = false
         showingVictory = false
         podBreaking = false
-        activeBuilding = nil
         activeTransmission = nil
         transmissionInterference = false
         input.reset()
         input.push(.respawn)
-        SaveStore.save(save)
+        if activeBuilding != nil { activeBuilding = nil }
+        transact(live: { draft in
+            self.runStartEarned = draft.totalEarned
+            self.recordDepth = draft.maxDepth
+            self.fuel = UpgradeCategory.fuelTank.value(forTier: draft.tiers[UpgradeCategory.fuelTank.rawValue] ?? 0)
+            self.hull = UpgradeCategory.hull.value(forTier: draft.tiers[UpgradeCategory.hull.rawValue] ?? 0)
+        }) { draft in
+            if loseCargo {
+                // The breach already emptied the cargo bay and logged the run as
+                // it happened; clearing again only keeps the return idempotent.
+                draft.cargo.removeAll()
+            }
+        }
     }
 
     // MARK: Victory
 
     func defeatBoss(bounty: Int) {
         guard !showingVictory else { return }
-        save.money += bounty
-        save.totalEarned += bounty
-        save.defeatedBoss = true
-        // The victory card ends the run; the log keeps its deepest depth
-        // and what it earned.
-        recordRun()
-        runDepth = 0
-        runStartEarned = save.totalEarned
-        recordDepth = save.maxDepth
-        recordBroken = false
-        input.reset()
-        SaveStore.save(save)
-        AudioEngine.shared.play(.victory)
         showingVictory = true
+        input.reset()
+        transact(live: { draft in
+            self.runDepth = 0
+            self.runStartEarned = draft.totalEarned
+            self.recordDepth = draft.maxDepth
+            self.recordBroken = false
+        }) { draft in
+            draft.money += bounty
+            draft.totalEarned += bounty
+            draft.defeatedBoss = true
+            // The victory card ends the run; the log keeps its deepest depth
+            // and what it earned.
+            self.recordRun(in: &draft)
+        }
+        AudioEngine.shared.play(.victory)
     }
 
     /// Writes the run just ended into the title screen's log of the last
     /// runs, newest first, keeping only the last three.
-    private func recordRun() {
-        let earned = max(0, save.totalEarned - runStartEarned)
-        save.recentRuns.insert(RunRecord(depth: runDepth, earned: earned), at: 0)
-        if save.recentRuns.count > 3 {
-            save.recentRuns.removeLast(save.recentRuns.count - 3)
+    private func recordRun(in draft: inout SaveData) {
+        let earned = max(0, draft.totalEarned - runStartEarned)
+        draft.recentRuns.insert(RunRecord(depth: runDepth, earned: earned), at: 0)
+        if draft.recentRuns.count > 3 {
+            draft.recentRuns.removeLast(draft.recentRuns.count - 3)
         }
-        SaveStore.save(save)
-        objectWillChange.send()
     }
 }

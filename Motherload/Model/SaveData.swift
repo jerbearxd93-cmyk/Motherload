@@ -79,10 +79,12 @@ struct SaveData: Codable {
 }
 
 enum SaveStore {
-    private static var fileURL: URL {
+    /// Where the save lives. The app keeps it in Documents; the headless state
+    /// checks point it at a temporary file instead.
+    static var fileURL: URL = {
         let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
         return dir.appendingPathComponent("motherload_save.json")
-    }
+    }()
 
     static func load() -> SaveData? {
         guard let data = try? Data(contentsOf: fileURL) else { return nil }
