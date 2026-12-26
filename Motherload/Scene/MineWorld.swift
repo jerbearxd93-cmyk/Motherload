@@ -35,6 +35,38 @@ final class MineWorld {
 
     var minedList: [Int] { mined.sorted() }
 
+    /// The rows the generator can roll each ore in, over every seed, worked
+    /// out from the rolls in `randomTile`: the lucky rolls start at mineral
+    /// value 8 (Silverium), so Ironium and Bronzium never roll as rock; a gas
+    /// pocket only releases Ironium when a chain bursts it, and gas only
+    /// starts rolling from row 401. Each rarer mineral needs the row's roll
+    /// range to reach it, and the artifacts need a row past 80. Rows 6..587
+    /// are the only rows the mine rolls.
+    static func oreRows(_ ore: OreKind) -> ClosedRange<Int>? {
+        switch ore {
+        case .ironium: return 401...587          // chain-burst gas pockets
+        case .bronzium: return nil               // never rolled by the table
+        case .silverium, .goldium, .platinum: return 6...587
+        case .einsteinium: return 130...587
+        case .emerald: return 195...587
+        case .ruby: return 260...587
+        case .diamond: return 325...587
+        case .amazonite: return 390...587
+        case .dinosaurBones, .treasure, .martianSkeleton, .religiousArtifact:
+            return 81...587
+        }
+    }
+
+    /// The depths, in feet, where the mine can actually place this ore, or
+    /// nil when it cannot appear at all. The range takes in the whole of the
+    /// first and last rows so no depth the ore can be met at is left out.
+    static func oreDepthRange(_ ore: OreKind) -> ClosedRange<Double>? {
+        guard let rows = oreRows(ore) else { return nil }
+        let low = floor(World.feet(forY: World.yTop(forRow: rows.lowerBound)))
+        let high = ceil(World.feet(forY: World.yTop(forRow: rows.upperBound + 1)))
+        return low...high
+    }
+
     // MARK: - Lookup
 
     /// Tile at a grid position. Outside the mine sideways and below the floor is solid.

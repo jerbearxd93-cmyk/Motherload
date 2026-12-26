@@ -1279,7 +1279,9 @@ struct InventoryView: View {
     }
 
     private func depthHint(for ore: OreKind) -> String {
-        let band = ore.depthBand
+        guard let band = MineWorld.oreDepthRange(ore) else {
+            return "Not found in the mine"
+        }
         return "\(Int(band.lowerBound).formatted())–\(Int(band.upperBound).formatted()) ft"
     }
 
