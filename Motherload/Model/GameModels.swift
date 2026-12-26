@@ -683,9 +683,27 @@ enum Transmissions {
 // MARK: - Final boss
 
 enum Boss {
-    static let health: Double = 140
+    /// Health of Mr. Natas and then of his true form: the first stage is the
+    /// shorter half and the true form is the real wall of the fight.
+    static let firstFormHealth: Double = 240
+    static let trueFormHealth: Double = 360
     static let bounty: Int = 250_000
-    static let contactDamage: Double = 18
+    /// Bumping into the guardian hurts less than its blows but knocks the
+    /// pod away, and it cannot land again for a moment.
+    static let contactDamage: Double = 10
+    static let contactCooldown: Double = 1.35
+    static let stickDamage: Double = 20
+    static let laserDamage: Double = 15
+    static let armDamage: Double = 22
+    static let fireballDamage: Double = 15
+    /// One bite of the drill into the guardian: the stock drill bites for 16
+    /// and each fitted drill adds 4 more, with a cooldown between bites, so a
+    /// better drill wins faster without tearing a stage down in a second.
+    static let ramCooldown: Double = 0.85
+    static func ramDamage(drillTier: Int) -> Double {
+        let tier = min(max(drillTier, 0), 6)
+        return 16 + Double(tier) * 4
+    }
     /// The boss hall is the original's blank rows under the stalactites.
     static let chamberRow: Int = 589
     static let chamberHeightRows: Int = 6

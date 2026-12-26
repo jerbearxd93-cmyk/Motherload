@@ -73,7 +73,7 @@ final class GameViewModel: ObservableObject {
     @Published var hullHealPulse: Int = 0
     /// The last whole thousand feet the pod's depth passed.
     private var depthTier: Int = 0
-    @Published var bossHealth: Double = Boss.health
+    @Published var bossHealth: Double = Boss.firstFormHealth
     @Published var bossActive: Bool = false
     @Published var hasStarted: Bool = false
     /// True while the New Game intro plays: the iris, the mother ship and the
@@ -266,7 +266,7 @@ final class GameViewModel: ObservableObject {
         recordDepth = 0
         recordBroken = false
         lostCargoValue = 0
-        bossHealth = Boss.health
+        bossHealth = Boss.firstFormHealth
         bossActive = false
         activeBuilding = nil
         activeTransmission = nil
@@ -351,13 +351,13 @@ final class GameViewModel: ObservableObject {
     }
 
     func setBossHealth(_ value: Double) {
-        bossHealth = max(0, min(Boss.health, value))
+        bossHealth = max(0, min(Boss.trueFormHealth, value))
         bossActive = true
     }
 
     func clearBoss() {
         bossActive = false
-        bossHealth = Boss.health
+        bossHealth = Boss.firstFormHealth
     }
 
     // MARK: Haptics

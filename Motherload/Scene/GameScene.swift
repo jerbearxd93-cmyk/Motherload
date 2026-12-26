@@ -205,10 +205,13 @@ final class GameScene: SKScene {
     /// its thud plays once per blocked attempt and not every frame.
     private var boulderBlocked = false
 
-    private var bossHP: Double = Boss.health
+    private var bossHP: Double = Boss.firstFormHealth
     private var bossTime: Double = 0
     private var bossStrikeCooldown: Double = 0
     private var bossRamCooldown: Double = 0
+    /// The attack the guardian used last, so it alternates its two attacks
+    /// in each form instead of rolling idle turns between them.
+    private var bossLastAttack: BossAction = .walk
     /// The guardian's health bar over its head: the dark backing and the red
     /// fill that drains as the pod's hits land and empties with its first
     /// stage, then refills for its true form.
@@ -228,25 +231,27 @@ final class GameScene: SKScene {
     }
 
     /// The original's guardian clips: how long each runs, when its blow lands
-    /// and how far it reaches.
+    /// and how far it reaches. Each attack keeps a clear windup before it can
+    /// land so the pod has time to read it and fly out of the way.
     private enum BossClip {
         static let intro: Double = 2.4
         static let appear: Double = 2.4
         static let death: Double = 1.4
-        static let stick: Double = 1.8
-        static let stickHit: Range<Double> = 1.0..<1.3
-        static let stickReach: CGFloat = World.tile * 3.2
-        static let laser: Double = 2.4
-        static let laserBeam: Range<Double> = 0.5..<2.0
-        static let laserSpin: CGFloat = 100 * .pi / 180
-        static let laserReach: CGFloat = World.tile * 8.5
+        static let stick: Double = 2.0
+        static let stickHit: Range<Double> = 1.15..<1.45
+        static let stickReach: CGFloat = World.tile * 3.0
+        static let laser: Double = 3.0
+        static let laserRaise: Double = 0.8
+        static let laserBeam: Range<Double> = 0.8..<2.6
+        static let laserSpin: CGFloat = 75 * .pi / 180
+        static let laserReach: CGFloat = World.tile * 8.0
         static let arm: Double = 3.8
         static let armHit: Range<Double> = 1.5..<2.2
-        static let armReach: CGFloat = World.tile * 4.2
-        static let fireball: Double = 2.286
-        static let fireballLaunch: Double = 1.286
-        static let fireballSpeed: CGFloat = 260
-        static let shotDamage: Double = 14
+        static let armReach: CGFloat = World.tile * 4.0
+        static let fireball: Double = 2.4
+        static let fireballLaunch: Double = 1.3
+        static let fireballSpeed: CGFloat = 220
+        static let fireballLife: Double = 2.6
     }
 
     private var bossForm: BossForm = .natas
@@ -3457,11 +3462,17 @@ final class GameScene: SKScene {
             bossBarNode.isHidden = true
             return
         }
-        let fraction = CGFloat(max(0, min(1, bossHP / max(1, Boss.health))))
+        let fraction = CGFloat(max(0, min(1, bossHP / max(1, bossMaxHP))))
         bossBarNode.isHidden = false
         bossBarNode.position = CGPoint(x: node.position.x, y: node.position.y + 72)
         bossBarFill.size = CGSize(width: bossBarWidth * fraction, height: 4)
         bossBarFill.isHidden = fraction <= 0.001
+    }
+
+    /// The guardian's health pool for the form it is in: Mr. Natas is the
+    /// shorter first stage and the true form is the longer, harder second.
+    private var bossMaxHP: Double {
+        bossForm == .natas ? Boss.firstFormHealth : Boss.trueFormHealth
     }
 
     private func updateBoss(_ dt: Double) {
@@ -3504,18 +3515,7 @@ final class GameScene: SKScene {
             driftBoss(node, toward: podPosition, dt: dt)
             bossAttackCooldown -= dt
             if bossAttackCooldown <= 0 {
-                let roll = Double.random(in: 0..<1)
-                if bossForm == .natas, roll < 0.34 {
-                    setBossAction(.stick)
-                } else if bossForm == .natas, roll < 0.67 {
-                    setBossAction(.laser)
-                } else if bossForm == .trueForm, roll < 0.34 {
-                    setBossAction(.arm)
-                } else if bossForm == .trueForm, roll < 0.67 {
-                    setBossAction(.fireball)
-                } else {
-                    bossAttackCooldown = 1.2
-                }
+                setBossAction(nextBossAttack())
             }
 
         case .stick:
@@ -3523,7 +3523,7 @@ final class GameScene: SKScene {
             if !bossStruck, BossClip.stickHit.contains(bossActionTime),
                inFront(of: node, pod: podPosition, reach: BossClip.stickReach) {
                 bossStruck = true
-                bossStrike(node, pod: podPosition, damage: Boss.contactDamage)
+                bossStrike(node, pod: podPosition, damage: Boss.stickDamage)
             }
             if bossActionTime >= BossClip.stick {
                 beginWandering()
@@ -3538,7 +3538,7 @@ final class GameScene: SKScene {
             if BossClip.laserBeam.contains(bossActionTime), !bossLaserStruck,
                inBeam(from: node.position, angle: bossLaserAngle, pod: podPosition) {
                 bossLaserStruck = true
-                bossStrike(node, pod: podPosition, damage: BossClip.shotDamage)
+                bossStrike(node, pod: podPosition, damage: Boss.laserDamage)
             }
             if bossActionTime >= BossClip.laser {
                 beginWandering()
@@ -3549,7 +3549,7 @@ final class GameScene: SKScene {
             if !bossStruck, BossClip.armHit.contains(bossActionTime),
                inFront(of: node, pod: podPosition, reach: BossClip.armReach) {
                 bossStruck = true
-                bossStrike(node, pod: podPosition, damage: Boss.contactDamage)
+                bossStrike(node, pod: podPosition, damage: Boss.armDamage)
             }
             if bossActionTime >= BossClip.arm {
                 beginWandering()
@@ -3572,7 +3572,7 @@ final class GameScene: SKScene {
         guard bossRect.intersects(bodyRect(at: podPosition)) else { return }
 
         if bossStrikeCooldown <= 0 {
-            bossStrikeCooldown = 1.2
+            bossStrikeCooldown = Boss.contactCooldown
             hurtHull(Boss.contactDamage)
             let away: CGFloat = podPosition.x < current.position.x ? -1 : 1
             velocity = CGVector(dx: away * 320, dy: 160)
@@ -3580,15 +3580,20 @@ final class GameScene: SKScene {
             model.runTap(.blast)
         }
 
-        // Drilling into the guardian cuts it down, as before.
+        // Drilling into the guardian cuts it down: only a firm push toward
+        // its body bites, one bite per cooldown, and the drill tier sets the
+        // damage without the cutting speed multiplying it.
         let input = model.input.direction
-        if bossRamCooldown <= 0, hypot(input.dx, input.dy) > 0.3 {
-            bossRamCooldown = 0.6
+        let towardBoss = (current.position.x - podPosition.x) * input.dx
+            + (current.position.y - podPosition.y) * input.dy
+        if bossRamCooldown <= 0, model.fuel > 0.01,
+           hypot(input.dx, input.dy) > 0.5, towardBoss > 0 {
+            bossRamCooldown = Boss.ramCooldown
             spawnBurst(at: podPosition, color: UIColor(red: 0.8, green: 0.5, blue: 1, alpha: 1),
                        count: 10, speed: 140)
             AudioEngine.shared.play(.drillHit)
             model.runTap(.breach)
-            damageBoss(22 * model.drillPower)
+            damageBoss(Boss.ramDamage(drillTier: model.tier(.drill)))
         }
     }
 
@@ -3605,8 +3610,9 @@ final class GameScene: SKScene {
         node.zPosition = 15
         worldNode.addChild(node)
         boss = node
-        bossHP = Boss.health
+        bossHP = Boss.firstFormHealth
         bossTime = 0
+        bossLastAttack = .walk
         // The original's intro: Mr. Natas stands in before the fight starts.
         setBossAction(.intro)
         model.setBossHealth(bossHP)
@@ -3620,6 +3626,12 @@ final class GameScene: SKScene {
         bossAction = action
         bossActionTime = 0
         bossStruck = false
+        switch action {
+        case .stick, .laser, .arm, .fireball:
+            bossLastAttack = action
+        case .intro, .appearing, .walk, .dying:
+            break
+        }
         node.removeAction(forKey: "boss")
         if action != .arm {
             retractBossArm()
@@ -3661,10 +3673,12 @@ final class GameScene: SKScene {
             }
             node.texture = frames[0]
             node.run(SKAction.sequence([
-                SKAction.animate(with: Array(frames[0..<5]), timePerFrame: 0.1,
+                SKAction.animate(with: Array(frames[0..<5]),
+                                 timePerFrame: BossClip.laserRaise / 5,
                                  resize: false, restore: false),
-                SKAction.wait(forDuration: BossClip.laserBeam.upperBound - 0.4),
-                SKAction.animate(with: Array(frames[5..<9]), timePerFrame: 0.1,
+                SKAction.wait(forDuration: BossClip.laserBeam.upperBound - BossClip.laserRaise),
+                SKAction.animate(with: Array(frames[5..<9]),
+                                 timePerFrame: (BossClip.laser - BossClip.laserBeam.upperBound) / 4,
                                  resize: false, restore: false),
             ]), withKey: "boss")
             aimLaser(node)
@@ -3698,7 +3712,20 @@ final class GameScene: SKScene {
 
     private func beginWandering() {
         setBossAction(.walk)
-        bossAttackCooldown = Double.random(in: 0.8...1.6)
+        bossAttackCooldown = bossForm == .natas
+            ? Double.random(in: 0.75...1.15)
+            : Double.random(in: 0.85...1.3)
+    }
+
+    /// Alternates the guardian's two attacks in each form so it keeps up the
+    /// pressure between clear windups instead of rolling idle turns.
+    private func nextBossAttack() -> BossAction {
+        switch bossForm {
+        case .natas:
+            return bossLastAttack == .stick ? .laser : .stick
+        case .trueForm:
+            return bossLastAttack == .arm ? .fireball : .arm
+        }
     }
 
     private func turnBoss(_ node: SKSpriteNode, at podX: CGFloat) {
@@ -3708,7 +3735,7 @@ final class GameScene: SKScene {
     private func driftBoss(_ node: SKSpriteNode, toward pod: CGPoint, dt: Double) {
         let step = CGFloat(dt)
         let dx = pod.x - node.position.x
-        var x = node.position.x + max(-120, min(120, dx * 1.2)) * step
+        var x = node.position.x + max(-85, min(85, dx * 1.2)) * step
         x = min(max(x, 48), World.widthPoints - 48)
         let midY = (chamberTop + chamberBottom) / 2
         let amplitude = (chamberTop - chamberBottom) / 2 - 70
@@ -3835,7 +3862,7 @@ final class GameScene: SKScene {
         fireballs.append((node: fireball,
                           velocity: CGVector(dx: dx / length * BossClip.fireballSpeed,
                                              dy: dy / length * BossClip.fireballSpeed),
-                          life: 2.2))
+                          life: BossClip.fireballLife))
         AudioEngine.shared.play(.bossHit, volume: 0.5)
     }
 
@@ -3851,7 +3878,7 @@ final class GameScene: SKScene {
                 && abs(fireball.node.position.y - podPosition.y) < 24
             let hitRock = collides(fireball.node.position)
             if hitPod {
-                hurtHull(BossClip.shotDamage)
+                hurtHull(Boss.fireballDamage)
                 spawnBurst(at: fireball.node.position,
                            color: UIColor(red: 1, green: 0.6, blue: 0.2, alpha: 1),
                            count: 10, speed: 160)
@@ -3898,7 +3925,8 @@ final class GameScene: SKScene {
                    count: 60, speed: 340)
         if bossForm == .natas {
             bossForm = .trueForm
-            bossHP = Boss.health
+            bossLastAttack = .walk
+            bossHP = Boss.trueFormHealth
             model.setBossHealth(bossHP)
             node.position = CGPoint(x: position.x, y: (chamberTop + chamberBottom) / 2)
             setBossAction(.appearing)
@@ -3924,7 +3952,8 @@ final class GameScene: SKScene {
         boss = nil
         bossAction = nil
         bossForm = .natas
-        bossHP = Boss.health
+        bossLastAttack = .walk
+        bossHP = Boss.firstFormHealth
         model.clearBoss()
     }
 }
