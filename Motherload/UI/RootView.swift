@@ -165,7 +165,8 @@ struct HUDView: View {
                                   value: Int(model.fuel),
                                   tint: Color(red: 0.86, green: 0.66, blue: 0.22),
                                   levelMarks: true,
-                                  blinking: model.isLowOnFuel)
+                                  blinking: model.isLowOnFuel,
+                                  markerFraction: fuelToClimbFraction)
                         Text(model.save.totalEarned.formatted())
                             .font(GameFont.font(.hud, size: 14))
                             .foregroundColor(.yellow)
@@ -239,6 +240,14 @@ struct HUDView: View {
         }
     }
 
+    /// Where on the fuel tank the climb back to the surface from the pod's
+    /// current depth begins, as a fraction of the tank; nil at the surface.
+    private var fuelToClimbFraction: Double? {
+        guard !model.isAtSurface, model.maxFuel > 0 else { return nil }
+        let needed = model.fuelToClimb(toSurfaceFrom: model.depth)
+        return min(1, max(0, needed / model.maxFuel))
+    }
+
     /// Pulses the depth readout white for a moment as the pod passes a whole
     /// thousand feet, then settles it back.
     private func pulseDepth() {
@@ -291,6 +300,9 @@ struct TankMeter: View {
     var levelMarks: Bool = false
     /// True while the tank warns that it is low: it pulses dim and bright.
     var blinking: Bool = false
+    /// Where on the tank the fuel needed to climb home sits, as a fraction:
+    /// drawn as a small light line across the tube, left off when nil.
+    var markerFraction: Double? = nil
     @State private var dimmed = false
 
     var body: some View {
@@ -303,6 +315,13 @@ struct TankMeter: View {
                     .frame(height: max(3, CGFloat(max(0, min(1, fraction))) * 30))
                 RoundedRectangle(cornerRadius: 6, style: .continuous)
                     .stroke(Color.white.opacity(0.5), lineWidth: 1)
+                if let marker = markerFraction {
+                    Rectangle()
+                        .fill(Color.white.opacity(0.92))
+                        .frame(width: 18, height: 2)
+                        .shadow(color: .black.opacity(0.8), radius: 1, x: 0, y: 1)
+                        .offset(y: -CGFloat(max(0, min(1, marker))) * 30)
+                }
             }
             .frame(width: 22, height: 34)
             .overlay(alignment: .leading) {
