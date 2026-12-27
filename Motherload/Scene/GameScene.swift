@@ -1504,7 +1504,8 @@ final class GameScene: SKScene {
         // A deliberate sideways push into rock cuts it instead of lifting the
         // pod: sideways intent wins over the thrust while a tile is in reach.
         var cuttingSide = false
-        if model.fuel > 0.01, let side = sideCutDirection(input), alignedForSideCut() {
+        if model.fuel > 0.01, let side = sideCutDirection(input), alignedForSideCut(),
+           overSolidGround() {
             cuttingSide = world.isDrillable(col: World.col(forX: podNode.position.x + side * tile),
                                             row: World.row(forY: podNode.position.y))
         }
@@ -1766,6 +1767,15 @@ final class GameScene: SKScene {
         return abs(podNode.position.y - centreY) <= Tuning.sideDrillAlign
     }
 
+    /// True when solid ground lies directly beneath the row the pod is in: a
+    /// pod hovering over an opening cannot drill sideways into the wall beside
+    /// the hole until it is down at ground level.
+    private func overSolidGround() -> Bool {
+        let col = World.col(forX: podNode.position.x)
+        let row = World.row(forY: podNode.position.y)
+        return world.isSolid(col: col, row: row + 1)
+    }
+
     /// Shows the warm outline over the tile the drill is about to bite: the
     /// tile already being cut, or the rock the stick is pushing the pod into.
     /// It pulses gently and stays hidden under overlays, during the intro and
@@ -1789,24 +1799,23 @@ final class GameScene: SKScene {
     /// Sideways and downward only; never upward.
     private func drillCandidate(_ input: CGVector) -> (col: Int, row: Int, dir: CGVector)? {
         let position = podNode.position
-        let hw = Tuning.podHalfWidth
         var candidates: [(col: Int, row: Int, dir: CGVector)] = []
 
         // Sideways: only along the row the pod's centre is in, only while
         // pushing level and hard enough, and only when lined up with a flat
-        // face, so gentle nudges just fly the pod.
-        if let side = sideCutDirection(input), alignedForSideCut() {
+        // face over solid ground, so gentle nudges just fly the pod.
+        if let side = sideCutDirection(input), alignedForSideCut(), overSolidGround() {
             let col = World.col(forX: position.x + side * tile)
             candidates.append((col: col, row: World.row(forY: position.y),
                                dir: CGVector(dx: side, dy: 0)))
         }
-        // Downward works from any height, including the surface layer.
+        // Downward: only straight into the ground under the pod's centre, so
+        // an opening beneath the pod lets it drop instead of latching onto the
+        // rock at the edge of the hole.
         if input.dy < -0.35 {
             let row = World.row(forY: position.y - tile)
-            for x in [position.x, position.x - hw + 3, position.x + hw - 3] {
-                candidates.append((col: World.col(forX: x), row: row,
-                                   dir: CGVector(dx: 0, dy: -1)))
-            }
+            candidates.append((col: World.col(forX: position.x), row: row,
+                               dir: CGVector(dx: 0, dy: -1)))
         }
         return candidates.first { world.isDrillable(col: $0.col, row: $0.row) }
     }
@@ -1826,18 +1835,15 @@ final class GameScene: SKScene {
     /// True when a tile the drill is pushing into is a solid boulder.
     private func boulderBlocksDrill(_ input: CGVector) -> Bool {
         let position = podNode.position
-        let hw = Tuning.podHalfWidth
         var candidates: [(col: Int, row: Int)] = []
 
-        if let side = sideCutDirection(input), alignedForSideCut() {
+        if let side = sideCutDirection(input), alignedForSideCut(), overSolidGround() {
             let col = World.col(forX: position.x + side * tile)
             candidates.append((col: col, row: World.row(forY: position.y)))
         }
         if input.dy < -0.35 {
             let row = World.row(forY: position.y - tile)
-            for x in [position.x, position.x - hw + 3, position.x + hw - 3] {
-                candidates.append((col: World.col(forX: x), row: row))
-            }
+            candidates.append((col: World.col(forX: position.x), row: row))
         }
         return candidates.contains { world.kind(col: $0.col, row: $0.row) == .boulder }
     }
