@@ -86,6 +86,10 @@ struct RootView: View {
                 OptionsView()
                     .transition(.asymmetric(insertion: .identity, removal: .opacity))
             }
+            if model.showingLeaderboard {
+                LeaderboardView()
+                    .transition(.asymmetric(insertion: .identity, removal: .opacity))
+            }
             if model.showingPause {
                 PauseView()
                     .transition(.asymmetric(insertion: .identity, removal: .opacity))
@@ -787,7 +791,7 @@ struct MenuView: View {
                             model.flash("Motherload — a recreation of XGen Studios' mining game")
                         }
                         FooterButton("LEADERBOARDS") {
-                            model.flash("No runs recorded yet — dig deep and set a record")
+                            model.showingLeaderboard = true
                         }
                     }
                     .padding(.horizontal, width * 0.06)
@@ -868,7 +872,7 @@ private struct HomeArt: View {
                 }
                 zone(CGRect(x: 518, y: 1533, width: 196, height: 62),
                      scale: scale, origin: CGPoint(x: originX, y: originY)) {
-                    model.flash("No runs recorded yet — dig deep and set a record")
+                    model.showingLeaderboard = true
                 }
 
                 if model.hasSavedGame {
@@ -1639,5 +1643,77 @@ struct PauseView: View {
                 .buttonStyle(.bordered)
             }
         }
+    }
+}
+
+
+
+/// The title screen's leaderboard card: the saved best run and the last
+/// logged runs, ranked with their deepest depth and earnings, or a short line
+/// when nothing has been recorded yet.
+struct LeaderboardView: View {
+    @EnvironmentObject var model: GameViewModel
+
+    private let green = Color(red: 0.42, green: 1.0, blue: 0.55)
+
+    /// The saved best run first, then the last logged runs as recorded.
+    private var entries: [RunRecord] {
+        var rows: [RunRecord] = []
+        if model.hasSavedGame, model.save.maxDepth > 0 || model.save.totalEarned > 0 {
+            rows.append(RunRecord(depth: model.save.maxDepth,
+                                  earned: model.save.totalEarned))
+        }
+        rows.append(contentsOf: model.save.recentRuns)
+        return rows
+    }
+
+    var body: some View {
+        OverlayCard(springsIn: true) {
+            Text("LEADERBOARDS")
+                .font(GameFont.font(.heading, size: 18))
+                .foregroundColor(.yellow)
+            if entries.isEmpty {
+                Text("No runs recorded yet")
+                    .font(GameFont.font(.terminal, size: 14))
+                    .foregroundColor(green)
+                    .padding(.vertical, 8)
+            } else {
+                VStack(spacing: 6) {
+                    row(rank: "Rank", depth: "Depth", earned: "Earned")
+                        .opacity(0.8)
+                    Rectangle()
+                        .fill(green.opacity(0.45))
+                        .frame(height: 1)
+                    ForEach(Array(entries.enumerated()), id: \.offset) { index, run in
+                        row(rank: "\(index + 1)",
+                            depth: "\(Int(run.depth).formatted()) ft",
+                            earned: "$\(run.earned.formatted())")
+                    }
+                }
+                .frame(maxWidth: .infinity)
+            }
+            Button("CLOSE") {
+                withAnimation(.easeOut(duration: 0.18)) {
+                    model.showingLeaderboard = false
+                }
+            }
+            .buttonStyle(.bordered)
+        }
+    }
+
+    /// One flat row of the board: rank, deepest depth and what it earned.
+    private func row(rank: String, depth: String, earned: String) -> some View {
+        HStack(spacing: 8) {
+            Text(rank)
+                .frame(width: 46, alignment: .leading)
+            Text(depth)
+                .frame(maxWidth: .infinity, alignment: .trailing)
+            Text(earned)
+                .frame(maxWidth: .infinity, alignment: .trailing)
+        }
+        .font(GameFont.font(.terminal, size: 13))
+        .foregroundColor(green)
+        .lineLimit(1)
+        .minimumScaleFactor(0.7)
     }
 }

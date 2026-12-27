@@ -110,6 +110,8 @@ final class GameViewModel: ObservableObject {
     @Published var showingInventory: Bool = false
     @Published var showingHelp: Bool = false
     @Published var showingOptions: Bool = false
+    /// The leaderboard card opened from the title screen's LEADERBOARDS button.
+    @Published var showingLeaderboard: Bool = false
     /// The player left a run and came back: the pause card covers the scene
     /// until they pick RESUME or go back to the title.
     var showingPause: Bool = false
@@ -300,6 +302,7 @@ final class GameViewModel: ObservableObject {
     func beginGame() {
         transact(live: { _ in
             self.showingMenu = false
+            self.showingLeaderboard = false
             self.hasStarted = true
             if self.fuel <= 0 { self.fuel = self.maxFuel }
             if self.hull <= 0 { self.hull = self.maxHull }
@@ -344,6 +347,7 @@ final class GameViewModel: ObservableObject {
             self.showingVictory = false
             self.showingGameOver = false
             self.showingMenu = false
+            self.showingLeaderboard = false
             self.hasStarted = true
             self.showingPause = false
             self.showingIntro = true
