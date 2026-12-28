@@ -213,10 +213,12 @@ struct HUDView: View {
                         ? Color(red: 0.36, green: 0.95, blue: 0.40)
                         : .yellow)
                     .shadow(color: .black.opacity(0.6), radius: 1, x: 0, y: 1)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
                     .scaleEffect(moneyGlowing ? 1.12 : 1)
                     .onChange(of: model.bonusPulse) { _ in pulseMoney() }
                 Spacer()
-                HStack(spacing: 6) {
+                HStack(spacing: 2) {
                     Button {
                         model.showingInventory = true
                     } label: {
@@ -412,7 +414,7 @@ struct HudIcon: View {
                         .lineLimit(1)
                 }
                 .foregroundColor(.white)
-                .frame(width: 44, height: 38)
+                .frame(width: 32, height: 28)
                 .background(
                     RoundedRectangle(cornerRadius: 8, style: .continuous)
                         .fill(Color(red: 0.25, green: 0.62, blue: 0.28).opacity(0.88))
@@ -423,7 +425,7 @@ struct HudIcon: View {
                 )
             }
         }
-        .frame(width: 48, height: 40)
+        .frame(width: 34, height: 30)
         .contentShape(Rectangle())
     }
 }
