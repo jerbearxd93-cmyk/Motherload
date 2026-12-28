@@ -53,5 +53,11 @@ side on a green screen, whose lower rotor turns through the loop.
 PixelArtFactory.saveProbeFrames keys out the screen and scales each frame to
 the probe's place in the world, and the scene plays them in a loop.
 
+The upgrade icons upgrade_<category>_<tier>.png (drill, hull, engine,
+fuelTank, radiator and cargoBay, one file per tier above the stock part) are
+the updated drawn sprites supplied for the game: each part was cut from its
+category sheet into its own picture with the navy sheet background keyed out,
+and the stock part keeps its original icon.
+
 Anything missing falls back to the procedural pixel art in PixelArtFactory, so
 the app always builds and looks complete.
