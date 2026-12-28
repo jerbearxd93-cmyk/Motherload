@@ -99,47 +99,9 @@ MineralsInCargo/Ruby.jpg|cargo_ruby.png
 MineralsInCargo/Diamond.jpg|cargo_diamond.png
 MineralsInCargo/Amazonite.jpg|cargo_amazonite.png
 
-# Upgrade shop pictures, one per tier, stock part first
-UI/upgradesShop/Drill/Stock Drill.jpg|upgrade_drill_0.png
-UI/upgradesShop/Drill/Silvide Drill.jpg|upgrade_drill_1.png
-UI/upgradesShop/Drill/Goldium Drill.jpg|upgrade_drill_2.png
-UI/upgradesShop/Drill/Emerald Drill.jpg|upgrade_drill_3.png
-UI/upgradesShop/Drill/Ruby Drill.jpg|upgrade_drill_4.png
-UI/upgradesShop/Drill/Diamond Drill.jpg|upgrade_drill_5.png
-UI/upgradesShop/Drill/Amazonite Drill.jpg|upgrade_drill_6.png
-UI/upgradesShop/Hull/Stock Hull.jpg|upgrade_hull_0.png
-UI/upgradesShop/Hull/Ironium Hull.jpg|upgrade_hull_1.png
-UI/upgradesShop/Hull/Bronzium Hull.jpg|upgrade_hull_2.png
-UI/upgradesShop/Hull/Steel Hull.jpg|upgrade_hull_3.png
-UI/upgradesShop/Hull/Platinium Hull.jpg|upgrade_hull_4.png
-UI/upgradesShop/Hull/Einsteinium Hull.jpg|upgrade_hull_5.png
-UI/upgradesShop/Hull/Energy-Shielded Hull.jpg|upgrade_hull_6.png
-UI/upgradesShop/Engine/Stock Engine.jpg|upgrade_engine_0.png
-UI/upgradesShop/Engine/V4 1600 cc.jpg|upgrade_engine_1.png
-UI/upgradesShop/Engine/V4 2.0 Ltr Turbo.jpg|upgrade_engine_2.png
-UI/upgradesShop/Engine/V6 3.8 Ltr.jpg|upgrade_engine_3.png
-UI/upgradesShop/Engine/V8 Supercharged 5.0 Ltr.jpg|upgrade_engine_4.png
-UI/upgradesShop/Engine/V12 6.0 Ltr.jpg|upgrade_engine_5.png
-UI/upgradesShop/Engine/V16 Jag Engine.jpg|upgrade_engine_6.png
-UI/upgradesShop/Fuel/Micro Tank.jpg|upgrade_fuelTank_0.png
-UI/upgradesShop/Fuel/Medium Tank.jpg|upgrade_fuelTank_1.png
-UI/upgradesShop/Fuel/Huge Tank.jpg|upgrade_fuelTank_2.png
-UI/upgradesShop/Fuel/Gigantic Tank.jpg|upgrade_fuelTank_3.png
-UI/upgradesShop/Fuel/Titanic Tank.jpg|upgrade_fuelTank_4.png
-UI/upgradesShop/Fuel/Leviathan Tank.jpg|upgrade_fuelTank_5.png
-UI/upgradesShop/Fuel/Liquid Compression Tank.jpg|upgrade_fuelTank_6.png
-UI/upgradesShop/Radiator/Stock Fan.jpg|upgrade_radiator_0.png
-UI/upgradesShop/Radiator/Dual Fans.jpg|upgrade_radiator_1.png
-UI/upgradesShop/Radiator/Single Turbine.jpg|upgrade_radiator_2.png
-UI/upgradesShop/Radiator/Dual Turbines.jpg|upgrade_radiator_3.png
-UI/upgradesShop/Radiator/Puron Cooling.jpg|upgrade_radiator_4.png
-UI/upgradesShop/Radiator/Tri-Turbine Freon Array.jpg|upgrade_radiator_5.png
-UI/upgradesShop/Cargo/Micro Bay.jpg|upgrade_cargoBay_0.png
-UI/upgradesShop/Cargo/Medium Bay.jpg|upgrade_cargoBay_1.png
-UI/upgradesShop/Cargo/Huge Bay.jpg|upgrade_cargoBay_2.png
-UI/upgradesShop/Cargo/Gigantic Bay.jpg|upgrade_cargoBay_3.png
-UI/upgradesShop/Cargo/Titanic Bay.jpg|upgrade_cargoBay_4.png
-UI/upgradesShop/Cargo/Leviathan Bay.jpg|upgrade_cargoBay_5.png
+# The upgrade shop pictures (upgrade_<category>_<tier>.png) and the HUD
+# buttons (hud_*.png) are the updated drawn sprites shipped in Motherload/Art,
+# so they are not imported.
 
 # The blast, pod-break and guardian frames are listed in scripts/import_art.sh.
 # Re-run: install them for the animated explosions, hull breach and boss.

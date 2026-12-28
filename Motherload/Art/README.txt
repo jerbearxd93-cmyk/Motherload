@@ -57,7 +57,7 @@ The upgrade icons upgrade_<category>_<tier>.png (drill, hull, engine,
 fuelTank, radiator and cargoBay, one file per tier above the stock part) are
 the updated drawn sprites supplied for the game: each part was cut from its
 category sheet into its own picture with the navy sheet background keyed out,
-and the stock part keeps its original icon.
+and the stock part keeps its original icon. They are no longer imported.
 
 The three HUD icons hud_inventory.png, hud_options.png and hud_help.png are
 the updated drawn sprites for the INV, OPTIONS and HELP buttons, cut from the
