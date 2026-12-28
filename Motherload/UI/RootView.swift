@@ -90,6 +90,10 @@ struct RootView: View {
                 LeaderboardView()
                     .transition(.asymmetric(insertion: .identity, removal: .opacity))
             }
+            if let mode = model.slotPickerMode {
+                SlotPickerView(mode: mode)
+                    .transition(.asymmetric(insertion: .identity, removal: .opacity))
+            }
             if model.showingPause {
                 PauseView()
                     .transition(.asymmetric(insertion: .identity, removal: .opacity))
@@ -699,7 +703,7 @@ struct MenuView: View {
     private let gold = Color(red: 0.98, green: 0.82, blue: 0.38)
 
     var body: some View {
-        if let art = PixelArtFactory.bundledImage("home_art") {
+        if let art = PixelArtFactory.bundledImage("home_art.jpg") {
             HomeArt(art: art)
         } else {
             drawn
@@ -756,12 +760,12 @@ struct MenuView: View {
                         MenuButton("NEW GAME", lit: true,
                                    leading: "chevron.left.2",
                                    trailing: "chevron.right.2") {
-                            model.startNewGame()
+                            model.slotPickerMode = .newGame
                         }
                         MenuButton("LOAD GAME", lit: false,
-                                   dimmed: !model.hasSavedGame,
+                                   dimmed: !model.hasAnySavedGame,
                                    trailing: "square.and.arrow.down.fill") {
-                            model.beginGame()
+                            model.slotPickerMode = .load
                         }
                         MenuButton("INSTRUCTIONS", lit: true,
                                    leading: "info.square.fill") {
@@ -830,47 +834,47 @@ private struct HomeArt: View {
         GeometryReader { geo in
             let size = geo.size
             let artSize = art.size
-            let scale = max(size.width / artSize.width, size.height / artSize.height)
+            let scale = min(size.width / artSize.width, size.height / artSize.height)
             let drawnWidth = artSize.width * scale
             let drawnHeight = artSize.height * scale
             let originX = (size.width - drawnWidth) / 2
             let originY = (size.height - drawnHeight) / 2
 
             ZStack(alignment: .topLeading) {
+                Color(red: 0.10, green: 0.07, blue: 0.05)
+                    .frame(width: size.width, height: size.height)
+
                 Image(uiImage: art)
                     .resizable()
                     .interpolation(.high)
-                    .scaledToFill()
-                    .frame(width: size.width, height: size.height)
-                    .clipped()
+                    .frame(width: drawnWidth, height: drawnHeight)
+                    .offset(x: originX, y: originY)
 
                 // Tap areas over the buttons the picture carries, given in the
-                // picture's own 760x1650 pixels and fitted to the buttons as
+                // picture's own 1152x2048 pixels and fitted to the buttons as
                 // the art draws them: the four menu plates down the middle and
                 // the two short buttons in the bottom corners.
-                zone(CGRect(x: 145, y: 981, width: 470, height: 101),
+                zone(CGRect(x: 248, y: 1240, width: 656, height: 100),
                      scale: scale, origin: CGPoint(x: originX, y: originY)) {
-                    model.startNewGame()
+                    model.slotPickerMode = .newGame
                 }
-                if model.hasSavedGame {
-                    zone(CGRect(x: 145, y: 1106, width: 470, height: 89),
-                         scale: scale, origin: CGPoint(x: originX, y: originY)) {
-                        model.beginGame()
-                    }
+                zone(CGRect(x: 248, y: 1380, width: 656, height: 100),
+                     scale: scale, origin: CGPoint(x: originX, y: originY)) {
+                    model.slotPickerMode = .load
                 }
-                zone(CGRect(x: 145, y: 1217, width: 470, height: 89),
+                zone(CGRect(x: 248, y: 1517, width: 656, height: 120),
                      scale: scale, origin: CGPoint(x: originX, y: originY)) {
                     model.showingHelp = true
                 }
-                zone(CGRect(x: 145, y: 1327, width: 470, height: 89),
+                zone(CGRect(x: 248, y: 1650, width: 656, height: 125),
                      scale: scale, origin: CGPoint(x: originX, y: originY)) {
                     model.showingOptions = true
                 }
-                zone(CGRect(x: 44, y: 1533, width: 150, height: 62),
+                zone(CGRect(x: 45, y: 1905, width: 240, height: 95),
                      scale: scale, origin: CGPoint(x: originX, y: originY)) {
                     model.flash("Motherload — a recreation of XGen Studios' mining game")
                 }
-                zone(CGRect(x: 518, y: 1533, width: 196, height: 62),
+                zone(CGRect(x: 800, y: 1905, width: 310, height: 95),
                      scale: scale, origin: CGPoint(x: originX, y: originY)) {
                     model.showingLeaderboard = true
                 }
@@ -885,9 +889,9 @@ private struct HomeArt: View {
                                 runs: model.save.recentRuns,
                                 green: Color(red: 0.42, green: 1.0, blue: 0.55),
                                 scale: scale)
-                        .frame(width: min(470 * scale, size.width - 24))
-                        .position(x: originX + 380 * scale,
-                                  y: originY + 842 * scale)
+                        .frame(width: min(712 * scale, size.width - 24))
+                        .position(x: originX + 576 * scale,
+                                  y: originY + 1050 * scale)
                 }
             }
         }
@@ -1483,6 +1487,7 @@ struct OptionsView: View {
     /// original's confirmation until OK closes the card.
     @State private var saved = false
     @State private var shown = false
+    @State private var confirmingNewGame = false
 
     private let screenGreen = Color(red: 0.09, green: 0.24, blue: 0.13)
     private let textGreen = Color(red: 0.36, green: 0.95, blue: 0.40)
@@ -1513,10 +1518,14 @@ struct OptionsView: View {
                         .accessibilityLabel("Music volume")
                         .padding(.horizontal, 4)
                     Button("New Game") {
-                        withAnimation(.easeOut(duration: 0.18)) {
-                            model.showingOptions = false
+                        if model.hasSavedGame {
+                            confirmingNewGame = true
+                        } else {
+                            withAnimation(.easeOut(duration: 0.18)) {
+                                model.showingOptions = false
+                            }
+                            model.startNewGame()
                         }
-                        model.startNewGame()
                     }
                     .buttonStyle(.bordered)
                     Button("Back") {
@@ -1544,6 +1553,17 @@ struct OptionsView: View {
             withAnimation(.spring(response: 0.32, dampingFraction: 0.8)) {
                 shown = true
             }
+        }
+        .alert("Start a New Game?", isPresented: $confirmingNewGame) {
+            Button("Erase & Start", role: .destructive) {
+                withAnimation(.easeOut(duration: 0.18)) {
+                    model.showingOptions = false
+                }
+                model.startNewGame()
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("The saved run in Slot \(model.activeSlot) will be erased.")
         }
     }
 
@@ -1715,5 +1735,108 @@ struct LeaderboardView: View {
         .foregroundColor(green)
         .lineLimit(1)
         .minimumScaleFactor(0.7)
+    }
+}
+
+/// The title's save-file card: the three save files, each with its best depth
+/// and earnings, to load or to start a new game in. Starting a new game in a
+/// file that already holds a run asks before erasing it.
+struct SlotPickerView: View {
+    let mode: SlotPickerMode
+    @EnvironmentObject var model: GameViewModel
+    @State private var slots: [SaveSlotSummary] = []
+    @State private var pendingOverwrite: SaveSlotSummary? = nil
+
+    private let green = Color(red: 0.42, green: 1.0, blue: 0.55)
+
+    private var heading: String {
+        mode == .newGame ? "NEW GAME" : "LOAD GAME"
+    }
+
+    var body: some View {
+        OverlayCard(springsIn: true) {
+            Text(heading)
+                .font(GameFont.font(.heading, size: 18))
+                .foregroundColor(.yellow)
+            VStack(spacing: 8) {
+                ForEach(slots) { slot in
+                    slotRow(slot)
+                }
+            }
+            .frame(maxWidth: .infinity)
+            Button("CLOSE") {
+                withAnimation(.easeOut(duration: 0.18)) {
+                    model.slotPickerMode = nil
+                }
+            }
+            .buttonStyle(.bordered)
+        }
+        .onAppear {
+            slots = model.slotSummaries()
+        }
+        .alert(item: $pendingOverwrite) { slot in
+            Alert(title: Text("Overwrite Slot \(slot.id)?"),
+                  message: Text("The saved run in Slot \(slot.id) will be erased."),
+                  primaryButton: .destructive(Text("Overwrite")) {
+                      model.startNewGame(inSlot: slot.id)
+                  },
+                  secondaryButton: .cancel())
+        }
+    }
+
+    /// One save file's row: its number, whether it is the file in use and its
+    /// best run, or that it is empty.
+    private func slotRow(_ slot: SaveSlotSummary) -> some View {
+        Button {
+            choose(slot)
+        } label: {
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 6) {
+                    Text("SLOT \(slot.id)")
+                        .font(GameFont.font(.terminal, size: 14, weight: .semibold))
+                        .foregroundColor(slot.hasSave ? green : Color(white: 0.62))
+                    if slot.id == model.activeSlot {
+                        Text("IN USE")
+                            .font(GameFont.font(.terminal, size: 10))
+                            .foregroundColor(.yellow)
+                    }
+                }
+                Text(slot.hasSave
+                     ? "BEST \(Int(slot.maxDepth).formatted()) FT · $\(slot.totalEarned.formatted())"
+                     : "Empty")
+                    .font(GameFont.font(.terminal, size: 11))
+                    .foregroundColor(slot.hasSave ? green.opacity(0.8) : Color(white: 0.5))
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .background(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(Color.black.opacity(0.35))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .stroke((slot.id == model.activeSlot ? Color.yellow : green).opacity(0.55),
+                            lineWidth: 1.5)
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(mode == .load && !slot.hasSave)
+        .opacity(mode == .load && !slot.hasSave ? 0.55 : 1)
+    }
+
+    private func choose(_ slot: SaveSlotSummary) {
+        switch mode {
+        case .load:
+            guard slot.hasSave else { return }
+            model.loadGame(slot: slot.id)
+        case .newGame:
+            if slot.hasSave {
+                pendingOverwrite = slot
+            } else {
+                model.startNewGame(inSlot: slot.id)
+            }
+        }
     }
 }

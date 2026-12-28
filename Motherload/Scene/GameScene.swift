@@ -938,6 +938,25 @@ final class GameScene: SKScene {
         autosaveDirty = false
     }
 
+    /// Swaps the scene's mine over to the mine of the save file just loaded
+    /// from the title screen: its seed and every cleared tile come back, with
+    /// the pod set down on the surface above them.
+    private func loadWorld(seed: UInt64, mined: [Int]) {
+        for node in tileNodes.values {
+            node.removeFromParent()
+        }
+        tileNodes.removeAll()
+        removeBoss()
+        warpRunning = false
+        let restored = seed == 0 ? MineWorld.newSeed() : seed
+        world = MineWorld(seed: restored, mined: mined)
+        if restored != seed {
+            model.storeWorld(seed: restored, mined: mined)
+        }
+        placePodAtSurface()
+        autosaveDirty = false
+    }
+
     // MARK: - Frame loop
 
     override func update(_ currentTime: TimeInterval) {
@@ -1413,6 +1432,9 @@ final class GameScene: SKScene {
             case .newGame:
                 rebuildWorld()
                 startIntro()
+            case .loadWorld(let seed, let mined):
+                loadWorld(seed: seed, mined: mined)
+                model.worldDidLoad()
             case .bonus(let amount):
                 bonusPopup(amount)
             }

@@ -23,6 +23,8 @@ final class InputState {
         case quantumTeleporter
         case respawn
         case newGame
+        /// Restores a loaded save file's mine into the scene.
+        case loadWorld(seed: UInt64, mined: [Int])
         /// Mr. Natas's wired bonus, popped up at the pod in the mine.
         case bonus(Int)
     }
@@ -49,6 +51,21 @@ final class InputState {
 }
 
 // MARK: - View model
+
+/// Which choice the title screen's save-file card is making.
+enum SlotPickerMode: String, Identifiable, Equatable {
+    case load
+    case newGame
+    var id: String { rawValue }
+}
+
+/// One save file's line in the title's slot picker.
+struct SaveSlotSummary: Identifiable {
+    let id: Int
+    let hasSave: Bool
+    let maxDepth: Double
+    let totalEarned: Int
+}
 
 final class GameViewModel: ObservableObject {
 
@@ -112,6 +129,9 @@ final class GameViewModel: ObservableObject {
     @Published var showingOptions: Bool = false
     /// The leaderboard card opened from the title screen's LEADERBOARDS button.
     @Published var showingLeaderboard: Bool = false
+    /// The save-file card on the title screen: loading an existing file or
+    /// choosing which file a new game starts in.
+    @Published var slotPickerMode: SlotPickerMode? = nil
     /// The player left a run and came back: the pause card covers the scene
     /// until they pick RESUME or go back to the title.
     var showingPause: Bool = false
@@ -160,6 +180,9 @@ final class GameViewModel: ObservableObject {
 
     let input = InputState()
     private var statusToken = 0
+    /// Set while another save file is being loaded and the scene has not yet
+    /// switched its mine over, so the outgoing mine is not folded into it.
+    private var awaitingWorldLoad = false
 
     init() {
         let loaded = SaveStore.load() ?? SaveData()
@@ -285,10 +308,40 @@ final class GameViewModel: ObservableObject {
     /// the exact tunnels cleared so far and a breach cannot be written over an
     /// older snapshot.
     private func foldLiveWorld(into draft: inout SaveData) {
-        guard let state = liveWorld?() else { return }
+        guard !awaitingWorldLoad, let state = liveWorld?() else { return }
         if draft.worldSeed != state.seed || draft.minedTiles != state.mined {
             draft.worldSeed = state.seed
             draft.minedTiles = state.mined
+        }
+    }
+
+    /// The scene has restored the mine of the save file just loaded, so live
+    /// world snapshots can be folded into that file again.
+    func worldDidLoad() {
+        awaitingWorldLoad = false
+    }
+
+    /// The save file currently in use (1 to `SaveStore.slotCount`).
+    var activeSlot: Int { SaveStore.currentSlot }
+
+    /// Every save file's summary for the title's slot picker.
+    func slotSummaries() -> [SaveSlotSummary] {
+        (1...SaveStore.slotCount).map { slot in
+            if let data = SaveStore.load(slot: slot), data.worldSeed != 0 {
+                return SaveSlotSummary(id: slot, hasSave: true,
+                                       maxDepth: data.maxDepth,
+                                       totalEarned: data.totalEarned)
+            }
+            return SaveSlotSummary(id: slot, hasSave: false,
+                                   maxDepth: 0, totalEarned: 0)
+        }
+    }
+
+    /// True when any save file holds a run, so LOAD GAME can open the picker.
+    var hasAnySavedGame: Bool {
+        (1...SaveStore.slotCount).contains { slot in
+            guard let data = SaveStore.load(slot: slot) else { return false }
+            return data.worldSeed != 0
         }
     }
 
@@ -303,6 +356,7 @@ final class GameViewModel: ObservableObject {
         transact(live: { _ in
             self.showingMenu = false
             self.showingLeaderboard = false
+            self.slotPickerMode = nil
             self.hasStarted = true
             if self.fuel <= 0 { self.fuel = self.maxFuel }
             if self.hull <= 0 { self.hull = self.maxHull }
@@ -316,6 +370,9 @@ final class GameViewModel: ObservableObject {
         }
     }
 
+    /// Starts a brand-new game in the save file currently in use. The title's
+    /// slot picker and the options card confirm first when that file already
+    /// holds a run, so another save is never erased by accident.
     func startNewGame() {
         SaveStore.clear()
         var fresh = SaveData()
@@ -330,6 +387,7 @@ final class GameViewModel: ObservableObject {
         AudioEngine.shared.soundVolume = soundVolume
         AudioEngine.shared.setDrillTier(0)
         if activeBuilding != nil { activeBuilding = nil }
+        awaitingWorldLoad = false
         transact(persist: true, foldWorld: false, live: { _ in
             self.fuel = self.maxFuel
             self.hull = self.maxHull
@@ -348,6 +406,7 @@ final class GameViewModel: ObservableObject {
             self.showingGameOver = false
             self.showingMenu = false
             self.showingLeaderboard = false
+            self.slotPickerMode = nil
             self.hasStarted = true
             self.showingPause = false
             self.showingIntro = true
@@ -357,6 +416,58 @@ final class GameViewModel: ObservableObject {
         }) { draft in
             draft = fresh
         }
+    }
+
+    /// Starts a brand-new game in the chosen save file; the other files are
+    /// left as they are.
+    func startNewGame(inSlot slot: Int) {
+        guard (1...SaveStore.slotCount).contains(slot) else { return }
+        SaveStore.currentSlot = slot
+        startNewGame()
+    }
+
+    /// Loads a save file from the title's slot picker and starts its run. The
+    /// chosen file becomes the one later saves are written to.
+    func loadGame(slot: Int) {
+        guard (1...SaveStore.slotCount).contains(slot),
+              let loaded = SaveStore.load(slot: slot),
+              loaded.worldSeed != 0 else { return }
+        SaveStore.currentSlot = slot
+        awaitingWorldLoad = true
+        transact(foldWorld: false, live: { _ in
+            self.showingLeaderboard = false
+            self.slotPickerMode = nil
+            self.showingIntro = false
+            self.showingVictory = false
+            self.showingGameOver = false
+            self.showingPause = false
+            self.podBreaking = false
+            self.activeTransmission = nil
+            self.transmissionInterference = false
+            self.activeBuilding = nil
+            self.depth = 0
+            self.depthTier = 0
+            self.bossActive = false
+            self.bossHealth = Boss.firstFormHealth
+            self.fuel = self.maxFuel
+            self.hull = self.maxHull
+        }) { draft in
+            draft = loaded
+        }
+        // The loaded file carries its own music and sound settings.
+        isMusicMuted = loaded.musicMuted
+        isSoundMuted = loaded.soundMuted
+        musicVolume = loaded.musicVolume
+        soundVolume = loaded.soundVolume
+        AudioEngine.shared.isMusicMuted = loaded.musicMuted
+        AudioEngine.shared.isSoundMuted = loaded.soundMuted
+        AudioEngine.shared.musicVolume = loaded.musicVolume
+        AudioEngine.shared.soundVolume = loaded.soundVolume
+        AudioEngine.shared.setDrillTier(tier(.drill))
+        // The scene swaps its mine over to the loaded save's tunnels next frame.
+        input.reset()
+        input.push(.loadWorld(seed: loaded.worldSeed, mined: loaded.minedTiles))
+        beginGame()
     }
 
     /// The player comes back to a run they left: the scene waits on the pause

@@ -147,26 +147,64 @@ struct SaveData: Codable {
 }
 
 enum SaveStore {
-    /// Where the save lives. The app keeps it in Documents; the headless state
-    /// checks point it at a temporary file instead.
+    /// How many save files the player can keep side by side.
+    static let slotCount = 3
+    private static let slotKey = "motherloadSaveSlot"
+
+    /// The save file currently in use, remembered between launches.
+    static var currentSlot: Int {
+        get {
+            let stored = UserDefaults.standard.integer(forKey: slotKey)
+            return (1...slotCount).contains(stored) ? stored : 1
+        }
+        set {
+            UserDefaults.standard.set(min(max(1, newValue), slotCount), forKey: slotKey)
+        }
+    }
+
+    /// Where slot 1's save lives. The app keeps it in Documents; the headless
+    /// state checks point it at a temporary file instead.
     static var fileURL: URL = {
         let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
         return dir.appendingPathComponent("motherload_save.json")
     }()
+
+    /// The file for a save slot: slot 1 keeps the original save's name and the
+    /// other slots sit beside it as their own files.
+    static func url(for slot: Int) -> URL {
+        guard slot > 1 else { return fileURL }
+        let base = fileURL.deletingPathExtension().lastPathComponent
+        return fileURL.deletingLastPathComponent()
+            .appendingPathComponent("\(base)_slot\(slot).json")
+    }
 
     /// Every disk operation runs one at a time on this background queue, so a
     /// save never sits on the frame path and later saves always land in order.
     private static let queue = DispatchQueue(label: "Motherload.SaveStore", qos: .utility)
 
     static func load() -> SaveData? {
+        load(slot: currentSlot)
+    }
+
+    static func load(slot: Int) -> SaveData? {
         // Let any queued save finish first so a reload sees what was written.
         queue.sync {}
-        guard let data = try? Data(contentsOf: fileURL) else { return nil }
+        guard let data = try? Data(contentsOf: url(for: slot)) else { return nil }
         return try? JSONDecoder().decode(SaveData.self, from: data)
     }
 
+    /// True when a slot has a save file on disk.
+    static func hasSave(slot: Int) -> Bool {
+        queue.sync {}
+        return FileManager.default.fileExists(atPath: url(for: slot).path)
+    }
+
     static func save(_ data: SaveData) {
-        let url = fileURL
+        save(data, slot: currentSlot)
+    }
+
+    static func save(_ data: SaveData, slot: Int) {
+        let url = url(for: slot)
         let token = beginBackgroundTask()
         queue.async {
             defer { endBackgroundTask(token) }
@@ -188,7 +226,11 @@ enum SaveStore {
     }
 
     static func clear() {
-        let url = fileURL
+        clear(slot: currentSlot)
+    }
+
+    static func clear(slot: Int) {
+        let url = url(for: slot)
         queue.async {
             try? FileManager.default.removeItem(at: url)
         }
