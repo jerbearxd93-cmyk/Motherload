@@ -3011,9 +3011,10 @@ final class GameScene: SKScene {
     }
 
     /// The original's exhaust: while the pod thrusts up, slips sideways or
-    /// hovers it blows a steady stream of small green puffs out of its rear,
-    /// each drifting a short way and fading; a single puff marks a turn to
-    /// face the other way, and nothing comes out while it falls or cuts rock.
+    /// hovers it blows a steady stream of pale grey smoke puffs out of its
+    /// rear, each drifting a short way and fading; a single puff marks a turn
+    /// to face the other way, and nothing comes out while it falls or cuts
+    /// rock.
     private func updateExhaust(dt: Double, thrusting: Bool, drilling: Bool, heading: CGFloat) {
         // Turning round to face the other way puffs once.
         let side = heading > 0.2 ? 1 : (heading < -0.2 ? -1 : 0)
@@ -3044,15 +3045,16 @@ final class GameScene: SKScene {
         spawnExhaustPuff(intensity: thrusting ? 1 : 0.5, sideways: flyingSideways)
     }
 
-    /// One green exhaust puff from the pod's rear: behind it when it slips
-    /// sideways, under its thruster when it climbs or hangs.
+    /// One smokey exhaust puff from the pod's rear: behind it when it slips
+    /// sideways, under its thruster when it climbs or hangs. The puffs come
+    /// out in a range of sizes so the stream reads as loose smoke.
     private func spawnExhaustPuff(intensity: CGFloat, sideways: Bool = false) {
-        let size = 7 + 4 * intensity
+        let size = (8 + 5 * intensity) * CGFloat.random(in: 0.8...1.6)
         let puff = SKSpriteNode(texture: PixelArtFactory.smoke(),
                                 size: CGSize(width: size, height: size))
-        puff.color = UIColor(red: 0.52, green: 0.95, blue: 0.55, alpha: 1)
-        puff.colorBlendFactor = 0.7
-        puff.alpha = 0.35 + 0.45 * intensity
+        puff.color = UIColor(red: 0.85, green: 0.86, blue: 0.88, alpha: 1)
+        puff.colorBlendFactor = 0.8
+        puff.alpha = min(0.78, (0.38 + 0.4 * intensity) * CGFloat.random(in: 0.85...1.15))
         puff.zPosition = 29
 
         var origin = CGPoint(x: podNode.position.x + CGFloat.random(in: -3...3),
