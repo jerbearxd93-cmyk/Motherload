@@ -882,6 +882,15 @@ final class GameScene: SKScene {
         return surfaceSpawn
     }
 
+    /// A spot the quantum teleporter can drop the pod onto: a random surface
+    /// column whose ground is still solid, so it lands on the ground instead
+    /// of dropping straight down a shaft the player dug.
+    private func quantumLandingX() -> CGFloat {
+        let solid = (0..<World.cols).filter { world.isSolid(col: $0, row: World.surfaceRow) }
+        let col = solid.randomElement() ?? World.cols / 2
+        return (CGFloat(col) + 0.5) * tile
+    }
+
     private var isAtSurface: Bool {
         podNode.position.y > World.yTop(forRow: World.surfaceRow)
     }
@@ -2646,8 +2655,13 @@ final class GameScene: SKScene {
             warpArrived = true
             // The pod arrives where the original's teleport puts it.
             if warpRisky {
-                let x = CGFloat.random(in: tile...(World.widthPoints - tile))
-                podNode.position = CGPoint(x: x, y: surfaceSpawn.y)
+                // The risky teleporter pops the pod out high over the surface
+                // already falling, so it drops out of the sky onto the ground
+                // with a hard landing and a slight knock to the hull.
+                let ground = World.yTop(forRow: World.surfaceRow)
+                podNode.position = CGPoint(x: quantumLandingX(), y: ground + tile * 4)
+                velocity = CGVector(dx: CGFloat.random(in: -40...40),
+                                    dy: -CGFloat.random(in: 30...60))
                 cameraNode.position = podNode.position
                 autosaveDirty = true
                 model.flash("Quantum teleport: somewhere above the surface")
