@@ -18,9 +18,7 @@ final class GameScene: SKScene {
     private let worldNode = SKNode()
     private let podNode = SKSpriteNode()
     private let flameNode = SKSpriteNode()
-    /// The fitted shop parts worn on the pod: the hull plating of the fitted
-    /// hull and the faint rim of the top energy-shielded hull.
-    private let hullPlateNode = SKSpriteNode()
+    /// The faint rim worn on the pod by the top energy-shielded hull.
     private let hullRimNode = SKSpriteNode()
     private let nanobotSwarm = SKNode()
     /// The upgrade tiers the pod's look was last dressed for.
@@ -793,14 +791,6 @@ final class GameScene: SKScene {
         hullRimNode.zPosition = -2
         hullRimNode.isHidden = true
         podNode.addChild(hullRimNode)
-        // The fitted parts are drawn on the art's own 70-pixel grid, so they
-        // shift with the art's centred anchor.
-        let partShift: CGFloat = podArtHasFlame ? -44 * (45.0 / 70.0 - 0.5) : 0
-        hullPlateNode.size = CGSize(width: 44, height: 44)
-        hullPlateNode.position = CGPoint(x: partShift, y: 0)
-        hullPlateNode.zPosition = 1
-        hullPlateNode.isHidden = true
-        podNode.addChild(hullPlateNode)
         setPodAnimation(.flying)
     }
 
@@ -1320,21 +1310,15 @@ final class GameScene: SKScene {
 
     // MARK: - Fitted upgrades
 
-    /// Dresses the pod in the parts fitted at the Upgrade Shop: the heavier
-    /// plating and shield rim of the fitted hull, and the engine flame the
-    /// fitted engine burns. It runs every frame, so a part bought at the shop
-    /// shows at once and a loaded save or a new pod comes out dressed as it
-    /// was.
+    /// Dresses the pod in the parts fitted at the Upgrade Shop: the faint rim
+    /// of the top energy-shielded hull, and the engine flame the fitted engine
+    /// burns. It runs every frame, so a part bought at the shop shows at once
+    /// and a loaded save or a new pod comes out dressed as it was.
     private func updatePodUpgrades() {
         let hullTier = model.tier(.hull)
         let engineTier = model.tier(.engine)
         guard hullTier != shownHullTier || engineTier != shownEngineTier else { return }
-        if hullTier != shownHullTier {
-            shownHullTier = hullTier
-            if hullTier > 0 {
-                hullPlateNode.texture = PixelArtFactory.podPlating(tier: hullTier)
-            }
-        }
+        shownHullTier = hullTier
         if engineTier != shownEngineTier {
             shownEngineTier = engineTier
             dressPodEngine(engineTier)
@@ -1363,7 +1347,6 @@ final class GameScene: SKScene {
     /// Shows the fitted parts the current tiers call for, unless the pod is
     /// playing the original's own break-up or teleporter frames.
     private func refreshPodParts() {
-        hullPlateNode.isHidden = podPartsHidden || shownHullTier <= 0
         hullRimNode.isHidden = podPartsHidden
             || shownHullTier < UpgradeCategory.hull.maxTier
     }
