@@ -1840,6 +1840,18 @@ final class GameScene: SKScene {
         hint.alpha = 0.72 + 0.28 * CGFloat(sin(drillHintTime * 5.2))
     }
 
+    /// True when the stick is asking for a cut straight down. At the surface
+    /// the pod only digs down on a deliberate, steep downward push, so moving
+    /// left and right along the ground does not dig; in the mine the usual
+    /// downward push still cuts.
+    private func wantsDownDrill(_ input: CGVector) -> Bool {
+        if isAtSurface {
+            return input.dy < -Tuning.surfaceDrillDown
+                && input.dy < -abs(input.dx) * Tuning.surfaceDrillSlope
+        }
+        return input.dy < -0.35
+    }
+
     /// The drillable tile the pod is pushing into, and the way it cuts it.
     /// Sideways and downward only; never upward.
     private func drillCandidate(_ input: CGVector) -> (col: Int, row: Int, dir: CGVector)? {
@@ -1857,7 +1869,7 @@ final class GameScene: SKScene {
         // Downward: only straight into the ground under the pod's centre, so
         // an opening beneath the pod lets it drop instead of latching onto the
         // rock at the edge of the hole.
-        if input.dy < -0.35 {
+        if wantsDownDrill(input) {
             let row = World.row(forY: position.y - tile)
             candidates.append((col: World.col(forX: position.x), row: row,
                                dir: CGVector(dx: 0, dy: -1)))
@@ -1886,7 +1898,7 @@ final class GameScene: SKScene {
             let col = World.col(forX: position.x + side * tile)
             candidates.append((col: col, row: World.row(forY: position.y)))
         }
-        if input.dy < -0.35 {
+        if wantsDownDrill(input) {
             let row = World.row(forY: position.y - tile)
             candidates.append((col: World.col(forX: position.x), row: row))
         }

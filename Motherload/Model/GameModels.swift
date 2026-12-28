@@ -756,6 +756,12 @@ enum Tuning {
     static let sideDrillPush: CGFloat = 0.85
     static let sideDrillLevel: CGFloat = 0.38
     static let sideDrillDown: CGFloat = 0.28
+    /// At the surface the pod digs down only on a deliberate downward push:
+    /// the stick has to pass this depth and point steeper down than sideways,
+    /// so steering left and right along the ground never digs an accidental
+    /// hole.
+    static let surfaceDrillDown: CGFloat = 0.5
+    static let surfaceDrillSlope: CGFloat = 0.8
     /// How close the pod's centre must sit to its row's centre line before
     /// the drill can bite a wall beside it: only a flat face lined up with
     /// the pod is cut, not an uneven ledge it happens to fly past.
