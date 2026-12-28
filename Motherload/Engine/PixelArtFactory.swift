@@ -504,20 +504,6 @@ enum PixelArtFactory {
 
     // MARK: - Fitted upgrades on the pod
 
-    /// The metal of the original shop's drill tiers, stock drill first: the
-    /// silvide, goldium, emerald, ruby, diamond and amazonite drills each cut
-    /// in their own ore's colour.
-    private static func drillTierMetal(_ tier: Int) -> UIColor {
-        switch tier {
-        case 1: return rgb(188, 204, 226)
-        case 2: return rgb(252, 208, 62)
-        case 3: return rgb(44, 218, 118)
-        case 4: return rgb(232, 48, 74)
-        case 5: return rgb(190, 238, 255)
-        default: return rgb(62, 214, 232)
-        }
-    }
-
     /// The metal of the original shop's hull tiers, stock hull first: ironium,
     /// bronzium, steel, platinium and einsteinium, then the pale energy of the
     /// shielded top hull.
@@ -529,35 +515,6 @@ enum PixelArtFactory {
         case 4: return rgb(216, 228, 242)
         case 5: return rgb(104, 232, 130)
         default: return rgb(176, 232, 255)
-        }
-    }
-
-    /// The tip of the fitted drill, coloured in its tier's metal and drawn on
-    /// the pod art's own 70-pixel grid so it sits on the drill's point in
-    /// every pod frame. The stock drill shows the pod art's own tip.
-    static func podDrillTip(tier: Int) -> SKTexture {
-        let clamped = min(max(tier, 1), 6)
-        return texture("pod_drill_tip_\(clamped)", pixels: 70) { ctx, _ in
-            let metal = drillTierMetal(clamped)
-            let light = metal.lighter(by: 0.32)
-            let dark = metal.darker(by: 0.42)
-            // The blade tapers down to its point as the original drill frames do.
-            let rows: [(y: Int, x0: Int, x1: Int)] = [
-                (63, 34, 55), (64, 35, 54), (65, 37, 53),
-                (66, 39, 51), (67, 42, 48), (68, 44, 47),
-            ]
-            for (index, row) in rows.enumerated() {
-                let width = row.x1 - row.x0 + 1
-                fill(ctx, row.x0, row.y, width, 1, metal)
-                // Light down the left of the blade, shadow on its right edge
-                // and across the shoulders where it meets the pod.
-                fill(ctx, row.x0, row.y, max(2, width / 3), 1, light)
-                fill(ctx, row.x1 - 1, row.y, 2, 1, dark)
-                if index == 0 {
-                    fill(ctx, row.x0, row.y, width, 1, dark)
-                }
-            }
-            fill(ctx, 45, 67, 2, 1, .white.withAlphaComponent(0.8))
         }
     }
 

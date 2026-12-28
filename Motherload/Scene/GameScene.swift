@@ -18,15 +18,12 @@ final class GameScene: SKScene {
     private let worldNode = SKNode()
     private let podNode = SKSpriteNode()
     private let flameNode = SKSpriteNode()
-    /// The fitted shop parts worn on the pod: the drill tip in its tier's
-    /// metal, the hull plating of the fitted hull and the faint rim of the
-    /// top energy-shielded hull.
-    private let drillTipNode = SKSpriteNode()
+    /// The fitted shop parts worn on the pod: the hull plating of the fitted
+    /// hull and the faint rim of the top energy-shielded hull.
     private let hullPlateNode = SKSpriteNode()
     private let hullRimNode = SKSpriteNode()
     private let nanobotSwarm = SKNode()
     /// The upgrade tiers the pod's look was last dressed for.
-    private var shownDrillTier = -1
     private var shownHullTier = -1
     private var shownEngineTier = -1
     /// True while the pod plays a clip of its own — its break-up or a warp —
@@ -799,14 +796,11 @@ final class GameScene: SKScene {
         // The fitted parts are drawn on the art's own 70-pixel grid, so they
         // shift with the art's centred anchor.
         let partShift: CGFloat = podArtHasFlame ? -44 * (45.0 / 70.0 - 0.5) : 0
-        for part in [hullPlateNode, drillTipNode] {
-            part.size = CGSize(width: 44, height: 44)
-            part.position = CGPoint(x: partShift, y: 0)
-            part.zPosition = 1
-            part.isHidden = true
-            podNode.addChild(part)
-        }
-        drillTipNode.zPosition = 2
+        hullPlateNode.size = CGSize(width: 44, height: 44)
+        hullPlateNode.position = CGPoint(x: partShift, y: 0)
+        hullPlateNode.zPosition = 1
+        hullPlateNode.isHidden = true
+        podNode.addChild(hullPlateNode)
         setPodAnimation(.flying)
     }
 
@@ -1326,23 +1320,15 @@ final class GameScene: SKScene {
 
     // MARK: - Fitted upgrades
 
-    /// Dresses the pod in the parts fitted at the Upgrade Shop: the drill tip
-    /// in the metal of the fitted drill, the heavier plating and shield rim of
-    /// the fitted hull, and the engine flame the fitted engine burns. It runs
-    /// every frame, so a part bought at the shop shows at once and a loaded
-    /// save or a new pod comes out dressed as it was.
+    /// Dresses the pod in the parts fitted at the Upgrade Shop: the heavier
+    /// plating and shield rim of the fitted hull, and the engine flame the
+    /// fitted engine burns. It runs every frame, so a part bought at the shop
+    /// shows at once and a loaded save or a new pod comes out dressed as it
+    /// was.
     private func updatePodUpgrades() {
-        let drillTier = model.tier(.drill)
         let hullTier = model.tier(.hull)
         let engineTier = model.tier(.engine)
-        guard drillTier != shownDrillTier || hullTier != shownHullTier
-            || engineTier != shownEngineTier else { return }
-        if drillTier != shownDrillTier {
-            shownDrillTier = drillTier
-            if drillTier > 0 {
-                drillTipNode.texture = PixelArtFactory.podDrillTip(tier: drillTier)
-            }
-        }
+        guard hullTier != shownHullTier || engineTier != shownEngineTier else { return }
         if hullTier != shownHullTier {
             shownHullTier = hullTier
             if hullTier > 0 {
@@ -1377,7 +1363,6 @@ final class GameScene: SKScene {
     /// Shows the fitted parts the current tiers call for, unless the pod is
     /// playing the original's own break-up or teleporter frames.
     private func refreshPodParts() {
-        drillTipNode.isHidden = podPartsHidden || shownDrillTier <= 0
         hullPlateNode.isHidden = podPartsHidden || shownHullTier <= 0
         hullRimNode.isHidden = podPartsHidden
             || shownHullTier < UpgradeCategory.hull.maxTier
