@@ -1447,7 +1447,7 @@ struct HelpView: View {
         Section(title: "Use Nanobots",
                 text: "Tap REP and the hull repair nanobots patch up to 30 points of hull, anywhere you are."),
         Section(title: "Use Dynamite",
-                text: "Hold DYN for a moment to set off a stick of dynamite: it clears a small pocket of rock, and the pod takes a knock if it is close."),
+                text: "Hold DYN for a moment to set off a stick of dynamite: it clears a small pocket of rock around the pod."),
         Section(title: "Use Plastic Explosives",
                 text: "Hold C4 for a moment to set off the plastic explosives: a much bigger blast that clears a wide area around the pod."),
         Section(title: "Use Quantum Teleporter",

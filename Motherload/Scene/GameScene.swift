@@ -138,7 +138,6 @@ final class GameScene: SKScene {
     /// the blast it will set off, and the fuse spitting sparks at the pod.
     private var fuseTime: Double = 0
     private var fuseRadius: CGFloat = 0
-    private var fuseSelfDamage: Double = 0
     private var fuseBossDamage: Double = 0
     private var fuseSparkTimer: Double = 0
     private var fuseSpark: SKNode? = nil
@@ -1346,11 +1345,11 @@ final class GameScene: SKScene {
             switch action {
             case .dynamite:
                 if live, fuseTime <= 0, model.useConsumable(.dynamite) {
-                    lightFuse(radius: 1.6, selfDamage: 6, bossDamage: 40)
+                    lightFuse(radius: 1.6, bossDamage: 40)
                 }
             case .plasticExplosive:
                 if live, fuseTime <= 0, model.useConsumable(.plasticExplosive) {
-                    lightFuse(radius: 2.6, selfDamage: 12, bossDamage: 80)
+                    lightFuse(radius: 2.6, bossDamage: 80)
                 }
             case .reserveFuel:
                 if live, model.useConsumable(.reserveFuel) {
@@ -1956,10 +1955,9 @@ final class GameScene: SKScene {
     /// Sets off a charge: its fuse spits sparks at the pod for the moment
     /// before the blast goes off, so the charge reads as live before it
     /// detonates. The bigger plastic explosive burns a touch longer.
-    private func lightFuse(radius: CGFloat, selfDamage: Double, bossDamage: Double) {
+    private func lightFuse(radius: CGFloat, bossDamage: Double) {
         fuseTime = radius > 2.2 ? 0.65 : 0.5
         fuseRadius = radius
-        fuseSelfDamage = selfDamage
         fuseBossDamage = bossDamage
         fuseSparkTimer = 0
 
@@ -1998,10 +1996,9 @@ final class GameScene: SKScene {
         fuseTime -= dt
         guard fuseTime > 0 else {
             let radius = fuseRadius
-            let selfDamage = fuseSelfDamage
             let bossDamage = fuseBossDamage
             cancelFuse()
-            detonate(radius: radius, selfDamage: selfDamage, bossDamage: bossDamage)
+            detonate(radius: radius, bossDamage: bossDamage)
             return
         }
 
@@ -2512,7 +2509,7 @@ final class GameScene: SKScene {
         return false
     }
 
-    private func detonate(radius: CGFloat, selfDamage: Double, bossDamage: Double) {
+    private func detonate(radius: CGFloat, bossDamage: Double) {
         let center = podNode.position
         let originCol = World.col(forX: center.x)
         let originRow = World.row(forY: center.y)
@@ -2542,7 +2539,6 @@ final class GameScene: SKScene {
         model.runTap(.blast)
         velocity.dy = max(velocity.dy, 200)
         grounded = false
-        hurtHull(selfDamage)
 
         if let node = boss, hypot(node.position.x - center.x, node.position.y - center.y) < 110 {
             damageBoss(bossDamage)
