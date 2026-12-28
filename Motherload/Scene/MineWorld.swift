@@ -152,8 +152,9 @@ final class MineWorld {
         let mineralRate = 65
         let height = Double(World.rows)
 
-        if rng.nextInt(upperBound: 5) == 0 {
-            // Lucky: a mineral, a better one the luckier, or a rare find.
+        if rng.nextInt(upperBound: 7) == 0 {
+            // Lucky: a mineral, a better one the luckier, or a rare find. One
+            // cell in seven is ore, so a seam reads as a find.
             if rng.nextInt(upperBound: 5) == 0 {
                 if rng.nextInt(upperBound: 5) == 0 {
                     if rng.nextInt(upperBound: 4) == 0 && row > 80 {
