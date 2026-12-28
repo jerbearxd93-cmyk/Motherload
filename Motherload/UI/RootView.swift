@@ -242,12 +242,6 @@ struct HUDView: View {
                 }
             }
 
-            if model.isAtSurface && model.activeBuilding == nil && model.statusMessage == nil {
-                Text("SAVE GAME")
-                    .font(GameFont.font(.hud, size: 12))
-                    .foregroundColor(Color(red: 0.36, green: 0.95, blue: 0.40))
-            }
-
             if let message = model.statusMessage {
                 Text(message)
                     .font(GameFont.font(.hud, size: 12, weight: .semibold))
