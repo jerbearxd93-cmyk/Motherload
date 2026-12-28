@@ -128,10 +128,12 @@ final class GameViewModel: ObservableObject {
     @Published var showingHelp: Bool = false
     @Published var showingOptions: Bool = false
     /// The leaderboard card opened from the title screen's LEADERBOARDS button.
-    @Published var showingLeaderboard: Bool = false
+    /// Like the other screen flags it is a plain value, notified through the
+    /// model, so a transaction that closes it still publishes just once.
+    var showingLeaderboard: Bool = false
     /// The save-file card on the title screen: loading an existing file or
     /// choosing which file a new game starts in.
-    @Published var slotPickerMode: SlotPickerMode? = nil
+    var slotPickerMode: SlotPickerMode? = nil
     /// The player left a run and came back: the pause card covers the scene
     /// until they pick RESUME or go back to the title.
     var showingPause: Bool = false
@@ -573,6 +575,20 @@ final class GameViewModel: ObservableObject {
 
     func flash(_ message: String) {
         setStatus(message)
+        objectWillChange.send()
+    }
+
+    // MARK: Title screens
+
+    /// Opens or closes the title's leaderboard card, publishing the change.
+    func showLeaderboard(_ show: Bool = true) {
+        showingLeaderboard = show
+        objectWillChange.send()
+    }
+
+    /// Opens the title's save-file slot picker, or closes it with nil.
+    func showSlotPicker(_ mode: SlotPickerMode?) {
+        slotPickerMode = mode
         objectWillChange.send()
     }
 

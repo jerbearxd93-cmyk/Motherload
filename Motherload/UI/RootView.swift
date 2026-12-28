@@ -774,12 +774,12 @@ struct MenuView: View {
                         MenuButton("NEW GAME", lit: true,
                                    leading: "chevron.left.2",
                                    trailing: "chevron.right.2") {
-                            model.slotPickerMode = .newGame
+                            model.showSlotPicker(.newGame)
                         }
                         MenuButton("LOAD GAME", lit: false,
                                    dimmed: !model.hasAnySavedGame,
                                    trailing: "square.and.arrow.down.fill") {
-                            model.slotPickerMode = .load
+                            model.showSlotPicker(.load)
                         }
                         MenuButton("INSTRUCTIONS", lit: true,
                                    leading: "info.square.fill") {
@@ -809,7 +809,7 @@ struct MenuView: View {
                             model.flash("Motherload — a recreation of XGen Studios' mining game")
                         }
                         FooterButton("LEADERBOARDS") {
-                            model.showingLeaderboard = true
+                            model.showLeaderboard()
                         }
                     }
                     .padding(.horizontal, width * 0.06)
@@ -870,11 +870,11 @@ private struct HomeArt: View {
                 // the two short buttons in the bottom corners.
                 zone(CGRect(x: 248, y: 1240, width: 656, height: 100),
                      scale: scale, origin: CGPoint(x: originX, y: originY)) {
-                    model.slotPickerMode = .newGame
+                    model.showSlotPicker(.newGame)
                 }
                 zone(CGRect(x: 248, y: 1380, width: 656, height: 100),
                      scale: scale, origin: CGPoint(x: originX, y: originY)) {
-                    model.slotPickerMode = .load
+                    model.showSlotPicker(.load)
                 }
                 zone(CGRect(x: 248, y: 1517, width: 656, height: 120),
                      scale: scale, origin: CGPoint(x: originX, y: originY)) {
@@ -890,7 +890,7 @@ private struct HomeArt: View {
                 }
                 zone(CGRect(x: 800, y: 1905, width: 310, height: 95),
                      scale: scale, origin: CGPoint(x: originX, y: originY)) {
-                    model.showingLeaderboard = true
+                    model.showLeaderboard()
                 }
 
                 if model.hasSavedGame {
@@ -1728,7 +1728,7 @@ struct LeaderboardView: View {
             }
             Button("CLOSE") {
                 withAnimation(.easeOut(duration: 0.18)) {
-                    model.showingLeaderboard = false
+                    model.showLeaderboard(false)
                 }
             }
             .buttonStyle(.bordered)
@@ -1780,7 +1780,7 @@ struct SlotPickerView: View {
             .frame(maxWidth: .infinity)
             Button("CLOSE") {
                 withAnimation(.easeOut(duration: 0.18)) {
-                    model.slotPickerMode = nil
+                    model.showSlotPicker(nil)
                 }
             }
             .buttonStyle(.bordered)
