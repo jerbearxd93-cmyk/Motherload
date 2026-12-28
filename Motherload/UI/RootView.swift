@@ -216,32 +216,25 @@ struct HUDView: View {
                     .scaleEffect(moneyGlowing ? 1.12 : 1)
                     .onChange(of: model.bonusPulse) { _ in pulseMoney() }
                 Spacer()
-                VStack(alignment: .trailing, spacing: 4) {
-                    HStack(spacing: 6) {
-                        Button {
-                            model.showingInventory = true
-                        } label: {
-                            HudIcon("INV", systemImage: "shippingbox.fill")
-                        }
-                        .buttonStyle(.plain)
-                        Button {
-                            model.showingHelp = true
-                        } label: {
-                            HudIcon("HELP", systemImage: "questionmark.circle.fill")
-                        }
-                        .buttonStyle(.plain)
-                        Button {
-                            model.showingOptions = true
-                        } label: {
-                            HudIcon("OPTIONS", systemImage: "gearshape.fill")
-                        }
-                        .buttonStyle(.plain)
+                HStack(spacing: 6) {
+                    Button {
+                        model.showingInventory = true
+                    } label: {
+                        HudIcon("INV", systemImage: "shippingbox.fill", art: "hud_inventory")
                     }
-                    if model.isAtSurface {
-                        Text("MORE SHOPS >>")
-                            .font(GameFont.font(.hud, size: 9))
-                            .foregroundColor(Color(red: 0.2, green: 0.55, blue: 0.2))
+                    .buttonStyle(.plain)
+                    Button {
+                        model.showingHelp = true
+                    } label: {
+                        HudIcon("HELP", systemImage: "questionmark.circle.fill", art: "hud_help")
                     }
+                    .buttonStyle(.plain)
+                    Button {
+                        model.showingOptions = true
+                    } label: {
+                        HudIcon("OPTIONS", systemImage: "gearshape.fill", art: "hud_options")
+                    }
+                    .buttonStyle(.plain)
                 }
             }
 
@@ -392,34 +385,46 @@ struct TankMeter: View {
     }
 }
 
-/// A green icon button in the top-right corner, like the original's.
+/// A HUD button in the top-right corner, drawn with the original's icon art.
 struct HudIcon: View {
     private let title: String
     private let systemImage: String
+    private let art: String
 
-    init(_ title: String, systemImage: String) {
+    init(_ title: String, systemImage: String, art: String) {
         self.title = title
         self.systemImage = systemImage
+        self.art = art
     }
 
     var body: some View {
-        VStack(spacing: 1) {
-            Image(systemName: systemImage)
-                .font(.system(size: 14, weight: .bold))
-            Text(title)
-                .font(GameFont.font(.hud, size: 7))
-                .lineLimit(1)
+        Group {
+            if let image = PixelArtFactory.bundledImage(art) {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFit()
+            } else {
+                VStack(spacing: 1) {
+                    Image(systemName: systemImage)
+                        .font(.system(size: 14, weight: .bold))
+                    Text(title)
+                        .font(GameFont.font(.hud, size: 7))
+                        .lineLimit(1)
+                }
+                .foregroundColor(.white)
+                .frame(width: 44, height: 38)
+                .background(
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(Color(red: 0.25, green: 0.62, blue: 0.28).opacity(0.88))
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .stroke(Color.black.opacity(0.55), lineWidth: 1)
+                )
+            }
         }
-        .foregroundColor(.white)
-        .frame(width: 44, height: 38)
-        .background(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(Color(red: 0.25, green: 0.62, blue: 0.28).opacity(0.88))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .stroke(Color.black.opacity(0.55), lineWidth: 1)
-        )
+        .frame(width: 48, height: 40)
+        .contentShape(Rectangle())
     }
 }
 

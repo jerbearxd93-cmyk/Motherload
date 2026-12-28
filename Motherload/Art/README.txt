@@ -59,5 +59,10 @@ the updated drawn sprites supplied for the game: each part was cut from its
 category sheet into its own picture with the navy sheet background keyed out,
 and the stock part keeps its original icon.
 
+The three HUD icons hud_inventory.png, hud_options.png and hud_help.png are
+the updated drawn sprites for the INV, OPTIONS and HELP buttons, cut from the
+supplied reference sheet with its grid background keyed out. They replace the
+original's small interface pictures and are not taken from the import list.
+
 Anything missing falls back to the procedural pixel art in PixelArtFactory, so
 the app always builds and looks complete.

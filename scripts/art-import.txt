@@ -82,9 +82,6 @@ UI/DeathScreen/829.png|death_screen_0.png
 UI/DeathScreen/831.png|death_screen_1.png
 
 # Interface buttons and shop panels
-UI/HUD/Inv.png|hud_inventory.png
-UI/HUD/Help.png|hud_help.png
-UI/HUD/Options.png|hud_options.png
 UI/fuelShop/Main.png|shop_fuel.png
 UI/itemShop/Main.png|shop_items.png
 UI/upgradesShop/Main.png|shop_upgrades.png
