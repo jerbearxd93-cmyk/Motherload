@@ -190,7 +190,19 @@ struct HUDView: View {
                         .onChange(of: model.depthPulse) { _ in pulseDepth() }
                     GaugeBar(label: "CARGO", fraction: model.cargoCapacityFraction, tint: .orange)
                         .frame(width: 140)
-                    CargoIcons()
+                    HStack(spacing: 6) {
+                        CargoIcons()
+                        if model.cargoUnitCount > 0 {
+                            // What the mineral processor would pay for the ore
+                            // aboard, beside its icons and hidden while empty.
+                            Text("$" + model.cargoValue().formatted())
+                                .font(GameFont.font(.hud, size: 10))
+                                .foregroundColor(.yellow)
+                                .shadow(color: .black.opacity(0.6), radius: 1, x: 0, y: 1)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.7)
+                        }
+                    }
                 }
                 Spacer()
                 Text("$" + model.money.formatted())
