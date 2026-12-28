@@ -50,8 +50,10 @@ enum LoopSound: Hashable, CaseIterable {
     case thruster
 }
 
-/// The original game's music: one loop for the mine, the shops and the boss.
+/// The game's music: one loop for the title screen, the mine, the shops and
+/// the boss.
 enum SoundTrack: String {
+    case home = "music_home"
     case level = "music_level"
     case shop = "music_shop"
     case boss = "music_boss"
@@ -337,7 +339,7 @@ final class AudioEngine: ObservableObject {
     /// Where the original game's file for a sound lives, when it is bundled.
     private static func fileURL(_ name: String) -> URL? {
         for folder in ["Audio", nil] as [String?] {
-            for ext in ["mp3", "wav"] {
+            for ext in ["mp3", "m4a", "wav"] {
                 if let url = Bundle.main.url(forResource: name, withExtension: ext, subdirectory: folder) {
                     return url
                 }

@@ -130,10 +130,12 @@ struct RootView: View {
         .onChange(of: model.showingGameOver) { _ in updateMusic() }
     }
 
-    /// The original plays the mine music underground and the shop music while
-    /// a shop is open, and falls quiet on the menu and the end-of-run cards.
+    /// The title screen plays the home music, the shops play the shop music
+    /// while one is open, and the end-of-run cards fall quiet.
     private func updateMusic() {
-        if model.showingMenu || model.showingGameOver || model.showingVictory {
+        if model.showingMenu {
+            AudioEngine.shared.setMusic(.home)
+        } else if model.showingGameOver || model.showingVictory {
             AudioEngine.shared.setMusic(nil)
         } else if model.activeBuilding != nil {
             AudioEngine.shared.setMusic(.shop)
