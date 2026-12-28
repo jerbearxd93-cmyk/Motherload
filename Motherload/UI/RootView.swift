@@ -161,7 +161,7 @@ struct HUDView: View {
 
     var body: some View {
         VStack(spacing: 6) {
-            HStack(alignment: .top, spacing: 10) {
+            HStack(alignment: .top, spacing: 4) {
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 8) {
                         TankMeter(label: "Hull", fraction: model.hullFraction,
@@ -218,17 +218,11 @@ struct HUDView: View {
                     .scaleEffect(moneyGlowing ? 1.12 : 1)
                     .onChange(of: model.bonusPulse) { _ in pulseMoney() }
                 Spacer()
-                HStack(spacing: 2) {
+                HStack(spacing: 0) {
                     Button {
                         model.showingInventory = true
                     } label: {
                         HudIcon("INV", systemImage: "shippingbox.fill", art: "hud_inventory")
-                    }
-                    .buttonStyle(.plain)
-                    Button {
-                        model.showingHelp = true
-                    } label: {
-                        HudIcon("HELP", systemImage: "questionmark.circle.fill", art: "hud_help")
                     }
                     .buttonStyle(.plain)
                     Button {
@@ -237,6 +231,14 @@ struct HUDView: View {
                         HudIcon("OPTIONS", systemImage: "gearshape.fill", art: "hud_options")
                     }
                     .buttonStyle(.plain)
+                    .offset(y: 4)
+                    Button {
+                        model.showingHelp = true
+                    } label: {
+                        HudIcon("HELP", systemImage: "questionmark.circle.fill", art: "hud_help")
+                    }
+                    .buttonStyle(.plain)
+                    .offset(y: -4)
                 }
             }
 
@@ -414,7 +416,7 @@ struct HudIcon: View {
                         .lineLimit(1)
                 }
                 .foregroundColor(.white)
-                .frame(width: 32, height: 28)
+                .frame(width: 42, height: 34)
                 .background(
                     RoundedRectangle(cornerRadius: 8, style: .continuous)
                         .fill(Color(red: 0.25, green: 0.62, blue: 0.28).opacity(0.88))
@@ -425,7 +427,7 @@ struct HudIcon: View {
                 )
             }
         }
-        .frame(width: 34, height: 30)
+        .frame(width: 44, height: 36)
         .contentShape(Rectangle())
     }
 }
