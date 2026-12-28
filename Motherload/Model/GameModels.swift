@@ -27,6 +27,9 @@ enum World {
     static let maxFeet: Double = 10_000
     /// The stalactite row that hangs over the boss hall.
     static let stalactiteRow: Int = 588
+    /// The opening in the hall's stalactite ceiling, on the right side of the
+    /// mine, where the pod drops into the guardian's hall.
+    static let bossEntrance: ClosedRange<Int> = 30...31
     /// The row of souls under the boss hall.
     static let soulsRow: Int = 595
     /// Row where the floor of the world, the original's darkness, begins.

@@ -125,7 +125,11 @@ final class MineWorld {
                 } else if row == World.surfaceRow {
                     grid[index] = Tile(kind: .dirt)
                 } else if row == World.stalactiteRow {
-                    grid[index] = Tile(kind: .stalactite)
+                    // The ceiling over the boss hall leaves an opening on the
+                    // right side so the pod can drop down into the hall.
+                    grid[index] = World.bossEntrance.contains(col)
+                        ? Tile(kind: .empty)
+                        : Tile(kind: .stalactite)
                 } else if row > World.stalactiteRow, row < World.soulsRow {
                     // The blank rows the original leaves open for the boss hall.
                     grid[index] = Tile(kind: .empty)

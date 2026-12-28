@@ -18,15 +18,9 @@ final class GameScene: SKScene {
     private let worldNode = SKNode()
     private let podNode = SKSpriteNode()
     private let flameNode = SKSpriteNode()
-    /// The faint rim worn on the pod by the top energy-shielded hull.
-    private let hullRimNode = SKSpriteNode()
     private let nanobotSwarm = SKNode()
-    /// The upgrade tiers the pod's look was last dressed for.
-    private var shownHullTier = -1
+    /// The engine tier the pod's flame was last dressed for.
     private var shownEngineTier = -1
-    /// True while the pod plays a clip of its own — its break-up or a warp —
-    /// so the fitted parts step out of the way of those frames.
-    private var podPartsHidden = false
     /// The pod's lamp glow on the rock around it deep in the mine.
     private let lampGlowNode = SKSpriteNode()
     /// The soft warm glows over unbroken lava pockets close to the pod: a
@@ -777,20 +771,6 @@ final class GameScene: SKScene {
                                                                     restore: true)))
         }
         podNode.addChild(flameNode)
-
-        // The fitted shop parts ride on the pod: the faint rim of the top
-        // energy-shielded hull sits behind the pod art, while the plating and
-        // the drill tip are drawn over it in the pod art's own grid.
-        hullRimNode.texture = PixelArtFactory.glow()
-        hullRimNode.size = CGSize(width: 54, height: 54)
-        hullRimNode.color = UIColor(red: 0.7, green: 0.92, blue: 1, alpha: 1)
-        hullRimNode.colorBlendFactor = 1
-        hullRimNode.blendMode = .add
-        hullRimNode.alpha = 0.28
-        hullRimNode.position = CGPoint(x: podArtHasFlame ? 0.3 : 0, y: -5.3)
-        hullRimNode.zPosition = -2
-        hullRimNode.isHidden = true
-        podNode.addChild(hullRimNode)
         setPodAnimation(.flying)
     }
 
@@ -1294,7 +1274,6 @@ final class GameScene: SKScene {
         if podBreaking {
             let frames = PixelArtFactory.deathFrames()
             guard frames.count > 1 else { return }
-            setPodPartsHidden(true)
             podNode.removeAction(forKey: "pod")
             podNode.run(SKAction.repeatForever(SKAction.animate(with: frames,
                                                                  timePerFrame: 0.05,
@@ -1302,7 +1281,6 @@ final class GameScene: SKScene {
                                                                  restore: false)),
                         withKey: "pod")
         } else {
-            setPodPartsHidden(false)
             podAnimation = nil
             setPodAnimation(.flying)
         }
@@ -1310,20 +1288,14 @@ final class GameScene: SKScene {
 
     // MARK: - Fitted upgrades
 
-    /// Dresses the pod in the parts fitted at the Upgrade Shop: the faint rim
-    /// of the top energy-shielded hull, and the engine flame the fitted engine
-    /// burns. It runs every frame, so a part bought at the shop shows at once
-    /// and a loaded save or a new pod comes out dressed as it was.
+    /// Dresses the pod with the engine flame the fitted engine burns: it runs
+    /// every frame, so a part bought at the shop shows at once and a loaded
+    /// save or a new pod comes out dressed as it was.
     private func updatePodUpgrades() {
-        let hullTier = model.tier(.hull)
         let engineTier = model.tier(.engine)
-        guard hullTier != shownHullTier || engineTier != shownEngineTier else { return }
-        shownHullTier = hullTier
-        if engineTier != shownEngineTier {
-            shownEngineTier = engineTier
-            dressPodEngine(engineTier)
-        }
-        refreshPodParts()
+        guard engineTier != shownEngineTier else { return }
+        shownEngineTier = engineTier
+        dressPodEngine(engineTier)
     }
 
     /// The engine's flame sits dim and orange on the stock engine, then grows
@@ -1342,20 +1314,6 @@ final class GameScene: SKScene {
             flameNode.size = CGSize(width: side, height: side)
         }
         flameNode.alpha = 0.35 + 0.55 * climb
-    }
-
-    /// Shows the fitted parts the current tiers call for, unless the pod is
-    /// playing the original's own break-up or teleporter frames.
-    private func refreshPodParts() {
-        hullRimNode.isHidden = podPartsHidden
-            || shownHullTier < UpgradeCategory.hull.maxTier
-    }
-
-    /// Steps the fitted parts out of the way while the pod plays its own clips.
-    private func setPodPartsHidden(_ hidden: Bool) {
-        guard hidden != podPartsHidden else { return }
-        podPartsHidden = hidden
-        refreshPodParts()
     }
 
     /// 0 in full daylight, rising to 1 once the sun has set.
@@ -1441,7 +1399,7 @@ final class GameScene: SKScene {
     private func swarmNanobots() {
         nanobotSwarm.removeAllActions()
         nanobotSwarm.removeAllChildren()
-        nanobotSwarm.position = hullRimNode.position
+        nanobotSwarm.position = CGPoint(x: podArtHasFlame ? 0.3 : 0, y: -5.3)
         nanobotSwarm.zPosition = 3
         if nanobotSwarm.parent == nil { podNode.addChild(nanobotSwarm) }
 
@@ -2659,7 +2617,6 @@ final class GameScene: SKScene {
         warpTime = 0
         warpArrived = false
         flameNode.isHidden = true
-        setPodPartsHidden(true)
         podFacing = 0
         podNode.zRotation = 0
 
@@ -2717,7 +2674,6 @@ final class GameScene: SKScene {
 
         if warpArrived, warpTime >= half * 2 {
             warpRunning = false
-            setPodPartsHidden(false)
             podAnimation = nil
             setPodAnimation(.flying)
         }
@@ -2802,9 +2758,9 @@ final class GameScene: SKScene {
         case .souls:
             return PixelArtFactory.souls(variant)
         case .empty:
-            // The sky and the blank boss hall stay open; dug cells get the
-            // original's earth-wall backdrop.
-            if row < World.surfaceRow || row >= Boss.chamberRow {
+            // The sky, the boss hall and its ceiling opening stay open; dug
+            // cells get the original's earth-wall backdrop.
+            if row < World.surfaceRow || row >= World.stalactiteRow {
                 return PixelArtFactory.blank()
             }
             return PixelArtFactory.tunnel(tunnelCode(col: col, row: row))
