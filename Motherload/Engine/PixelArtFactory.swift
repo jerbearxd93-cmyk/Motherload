@@ -1501,6 +1501,37 @@ enum PixelArtFactory {
         cache["vignette"] = texture
         return texture
     }
+
+    /// The warm orange-red glow around a lava pocket: a soft round light,
+    /// warmest at its centre and fading smoothly out into the rock around it.
+    static func lavaGlow() -> SKTexture {
+        if let cached = cache["lavaGlow"] { return cached }
+        let side = 64
+        let format = UIGraphicsImageRendererFormat.default()
+        format.scale = 1
+        format.opaque = false
+        let renderer = UIGraphicsImageRenderer(size: CGSize(width: side, height: side),
+                                               format: format)
+        let image = renderer.image { context in
+            let cg = context.cgContext
+            let colours = [
+                UIColor(red: 1, green: 0.52, blue: 0.2, alpha: 0.85).cgColor,
+                UIColor(red: 1, green: 0.3, blue: 0.1, alpha: 0.36).cgColor,
+                UIColor(red: 1, green: 0.2, blue: 0.05, alpha: 0).cgColor,
+            ] as CFArray
+            let locations: [CGFloat] = [0, 0.45, 1]
+            guard let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(),
+                                             colors: colours, locations: locations) else { return }
+            let centre = CGPoint(x: CGFloat(side) / 2, y: CGFloat(side) / 2)
+            cg.drawRadialGradient(gradient, startCenter: centre, startRadius: 0,
+                                  endCenter: centre, endRadius: CGFloat(side) / 2,
+                                  options: [])
+        }
+        let texture = SKTexture(image: image)
+        texture.filteringMode = .linear
+        cache["lavaGlow"] = texture
+        return texture
+    }
 }
 
 // MARK: - Colour helpers

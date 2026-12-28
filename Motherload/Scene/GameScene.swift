@@ -34,6 +34,11 @@ final class GameScene: SKScene {
     private var podPartsHidden = false
     /// The pod's lamp glow on the rock around it deep in the mine.
     private let lampGlowNode = SKSpriteNode()
+    /// The soft warm glows over unbroken lava pockets close to the pod: a
+    /// small pool of nodes reused as the pod flies past, lighting the rock
+    /// around a hot pocket before the drill breaks into it.
+    private var lavaGlowNodes: [SKSpriteNode] = []
+    private var lavaGlowTime: Double = 0
     /// The soft oval shadow the pod casts on the floor beneath it: it follows
     /// the pod, shrinking and fading as the pod rises away from the floor.
     private let podShadowNode = SKSpriteNode()
@@ -326,6 +331,7 @@ final class GameScene: SKScene {
         buildSurface()
         buildSky()
         buildPod()
+        buildLavaGlow()
         buildBossBar()
         placePodAtSurface()
 
@@ -674,6 +680,22 @@ final class GameScene: SKScene {
         }
     }
 
+    /// The soft warm glows over unbroken lava pockets close to the pod: a few
+    /// reusable nodes that sit over the tiles and behind the pod, dimmed and
+    /// reused as the pod flies past.
+    private func buildLavaGlow() {
+        for _ in 0..<8 {
+            let glow = SKSpriteNode(texture: PixelArtFactory.lavaGlow())
+            glow.size = CGSize(width: tile * 2.6, height: tile * 2.6)
+            glow.blendMode = .add
+            glow.alpha = 0
+            glow.zPosition = 1.5
+            glow.isHidden = true
+            worldNode.addChild(glow)
+            lavaGlowNodes.append(glow)
+        }
+    }
+
     private func buildPod() {
         // The lamp lights the rock around the pod deep in the mine: a soft
         // pool of warm light over the tiles and behind the pod itself.
@@ -997,6 +1019,7 @@ final class GameScene: SKScene {
         }
         updateBossWake()
         updateLampGlow(dt)
+        updateLavaGlow(dt)
         updateDustMotes(dt)
         updateDepthVignette()
         updateDamageRim(dt)
@@ -3285,6 +3308,54 @@ final class GameScene: SKScene {
         lampGlowNode.position = podNode.position
         lampGlowNode.alpha = level * 0.55
         lampGlowNode.isHidden = level <= 0.001
+    }
+
+    /// Unbroken lava pockets close to the pod light the rock around them with
+    /// a soft warm orange-red glow that pulses gently and fades with distance,
+    /// so a hot pocket lights its walls before the drill breaks into it. The
+    /// glows sit over the tiles and behind the pod and HUD, stay small and
+    /// dim, and hide at the surface and while a menu or overlay covers the mine.
+    private func updateLavaGlow(_ dt: Double) {
+        guard model.isRunLive, !isAtSurface else {
+            for glow in lavaGlowNodes where !glow.isHidden {
+                glow.alpha = 0
+                glow.isHidden = true
+            }
+            return
+        }
+        lavaGlowTime += dt
+        let position = podNode.position
+        let podCol = World.col(forX: position.x)
+        let podRow = World.row(forY: position.y)
+        let reach = tile * 4.0
+        var spots: [(centre: CGPoint, distance: CGFloat)] = []
+        for row in (podRow - 4)...(podRow + 4) {
+            for col in (podCol - 4)...(podCol + 4) {
+                guard col >= 0, col < World.cols,
+                      row >= 0, row < World.rows else { continue }
+                guard world.kind(col: col, row: row) == .lava else { continue }
+                let centre = tileCenter(col: col, row: row)
+                let distance = hypot(centre.x - position.x, centre.y - position.y)
+                if distance < reach {
+                    spots.append((centre: centre, distance: distance))
+                }
+            }
+        }
+        spots.sort { $0.distance < $1.distance }
+        for (index, glow) in lavaGlowNodes.enumerated() {
+            guard index < spots.count else {
+                glow.alpha = 0
+                glow.isHidden = true
+                continue
+            }
+            let spot = spots[index]
+            let fade = max(0, min(1, 1 - spot.distance / reach))
+            let phase = Double(index) * 0.9
+            let pulse = 0.68 + 0.32 * CGFloat(sin(lavaGlowTime * 1.6 + phase))
+            glow.position = spot.centre
+            glow.alpha = 0.2 * fade * pulse
+            glow.isHidden = glow.alpha <= 0.004
+        }
     }
 
     /// Deep below the sunlit upper mine a soft dark vignette closes around
