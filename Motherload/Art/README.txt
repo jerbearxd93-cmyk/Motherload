@@ -35,6 +35,13 @@ Naming, as looked up by PixelArtFactory:
   drill_0.png .. drill_3.png      DrillingDown        70x70  pod, drilling down
   boss.png                        P2Standing          150x200 Mr. Natas
 
+The guardian's animation frames are the original's boss clips, imported whole:
+boss_walk_0..9.png (true form walking), boss_walk_natas_0..9.png (Mr. Natas
+walking), boss_stick_0..17.png (stick swing), boss_laser_0..8.png (eye-laser
+raise and put away), boss_beam_0..32.png (the beam sweeping the hall),
+boss_p1_death_0.png, boss_p2_intro_0.jpg, boss_arm_body_0..3.png,
+boss_arm_0..19.png, boss_fireball_0..15.png and boss_p2_death_0..10.png.
+
 Every animation frame is its own file in the original, so the frames are listed
 by name rather than sliced from a strip. A dug cell is backed by the tunnel
 sprite the original picks from the eight cells around it

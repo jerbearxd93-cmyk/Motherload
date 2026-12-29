@@ -97,12 +97,15 @@ final class MineWorld {
         return clear(col: col, row: row)
     }
 
-    /// Removes any tile except air and bedrock (explosives use this). Returns the removed tile.
+    /// Removes any tile except air, bedrock and the boss hall's own cavern
+    /// walls (the stalactite ceiling and the souls floor), which explosives
+    /// cannot blow up. Returns the removed tile.
     func clear(col: Int, row: Int) -> Tile? {
         guard col >= 0, col < World.cols, row >= 0, row < World.rows else { return nil }
         let index = MineWorld.index(col: col, row: row)
         let cell = tiles[index]
-        guard cell.kind != .empty, cell.kind != .bedrock else { return nil }
+        guard cell.kind != .empty, cell.kind != .bedrock,
+              cell.kind != .stalactite, cell.kind != .souls else { return nil }
         tiles[index] = Tile(kind: .empty)
         mined.insert(index)
         return cell

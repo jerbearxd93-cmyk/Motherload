@@ -165,9 +165,6 @@ final class GameScene: SKScene {
     private var gasSeepTimer: Double = Double.random(in: 0.6...1.4)
     private var gasHissTimer: Double = Double.random(in: 1.2...2.4)
 
-    /// How long until the next faint cave drip falls deep in the mine.
-    private var caveDripTimer: Double = 0
-
     /// How long until the next soft gust of night wind sighs over the surface.
     private var nightWindTimer: Double = Double.random(in: 4.5...9.5)
 
@@ -971,7 +968,6 @@ final class GameScene: SKScene {
             updateLavaTicks(dt)
             updateGasSeeps(dt)
             updateGasHisses(dt)
-            updateCaveDrips(dt)
             updateNightWind(dt)
             updateCrickets(dt)
             updateHullCreaks(dt)
@@ -2325,18 +2321,6 @@ final class GameScene: SKScene {
         ])
         ember.run(SKAction.sequence([SKAction.group([rise, drift, fade]),
                                      SKAction.removeFromParent()]))
-    }
-
-    /// Deep in the mine, well below the sunlit upper rows, a faint cave drip
-    /// falls now and then: sparse soft low plops, quiet at the surface and
-    /// while a shop or other overlay covers the mine.
-    private func updateCaveDrips(_ dt: Double) {
-        caveDripTimer -= dt
-        guard caveDripTimer <= 0 else { return }
-        caveDripTimer = Double.random(in: 1.8...4.2)
-        guard !isAtSurface,
-              World.feet(forY: podNode.position.y) > 3_000 else { return }
-        AudioEngine.shared.play(.caveDrip, volume: 0.35)
     }
 
     /// At night on the surface a soft low wind gust sighs now and then, so the

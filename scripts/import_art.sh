@@ -129,7 +129,7 @@ for n in 1878 1880 1882 1884 1892 1894 1896 1898 1900 1903 1906 1909 1912 1915 1
     i=$((i + 1))
 done
 i=0
-for n in 1878 1880 1882 1884 1892 1894 1896 1898 1900; do
+for n in 1878 1880 1882 1884 1917 1918 1919 1921 1923; do
     copy "Assets/Resources/BossAnimation/P1LaserAttack/$n.png" "boss_laser_$i.png"
     i=$((i + 1))
 done

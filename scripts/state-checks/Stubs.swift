@@ -40,7 +40,6 @@ enum Sound: Hashable {
     case surfaceChime
     case radioPing
     case radioStatic
-    case caveDrip
     case guardianAlert
     case boulderThud
     case nightWind
