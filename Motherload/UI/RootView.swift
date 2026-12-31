@@ -1496,8 +1496,10 @@ struct HelpView: View {
 }
 
 /// The options card: the original's Quantum Particle State Analyzer 6000, a
-/// dark green screen in a grey frame that asks about saving, with the mute
-/// toggle, New Game and Back kept beneath the save section.
+/// dark green screen in a grey frame that asks about saving during a run,
+/// with the mute toggle, New Game and Back kept beneath the save section.
+/// Opened from the home screen's Options & Audio button it leaves the save
+/// question out.
 struct OptionsView: View {
     @EnvironmentObject var model: GameViewModel
     /// True once YES has written the save: the screen then shows the
@@ -1524,7 +1526,9 @@ struct OptionsView: View {
                     .background(Color(white: 0.42))
 
                 VStack(spacing: 14) {
-                    saveSection
+                    if !model.showingMenu {
+                        saveSection
+                    }
                     Toggle(isOn: $model.isMusicMuted) {
                         Text("MUSIC")
                             .font(GameFont.font(.terminal, size: 13))
